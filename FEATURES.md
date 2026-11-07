@@ -2,7 +2,7 @@
 
 What MZGram adds to the regular Telegram apps, and how it differs from them. MZGram is an unofficial client: MZGram for Android is based on Telegram for Android, MZGram Desktop on Telegram Desktop. Everything here is in the code today; nothing planned is listed.
 
-"Since" is the first MZGram release with the feature. "Next release" means it is done and tested but not released yet (Android 1.0.10, Desktop 1.0.11).
+"Since" is the first MZGram release with the feature. "Next release" means it is done and tested but not released yet (Android 1.0.11, Desktop 1.0.11).
 
 Most switches are under **Settings > MZGram**, grouped into topic pages. This file is the same in both repositories; it is updated together with every change to a feature.
 
@@ -147,7 +147,7 @@ Each item has its own switch.
 | Feature | What it does | Since |
 |---|---|---|
 | Signed releases | Every release APK is signed with the MZGram key, with a key rotation from the earlier key so it installs over earlier MZGram builds and keeps their data (up to 1.0.3; the next release has its own package and is installed beside them). `SHA256SUMS` and the signing certificate are published with each release. | 1.0.0 |
-| Telegram for Android base | Based on Telegram for Android 13.0.3. It needs Android 6.0 or newer: Telegram 13.0 dropped Android 5. | 1.0.7 |
+| Telegram for Android base | Based on Telegram for Android 13.1.1 (from 1.0.10; 13.0.3 in 1.0.7 to 1.0.9). It needs Android 6.0 or newer: Telegram 13.0 dropped Android 5. | 1.0.7 |
 
 ## Desktop
 
