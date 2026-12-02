@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/qt/qt_common_adapters.h"
 #include "base/qt/qt_string_view.h"
+#include "mzgram/mzgram_hidden_regions.h"
 
 namespace Countries {
 namespace {
@@ -272,6 +273,9 @@ const CountriesInstance::Map &CountriesInstance::byCode() const {
 	if (_byCode.empty()) {
 		_byCode.reserve(list().size());
 		for (const auto &entry : list()) {
+			if (MZGram::IsHiddenCountry(entry.iso2)) {
+				continue;
+			}
 			for (const auto &code : entry.codes) {
 				_byCode.insert(code.callingCode, &entry);
 			}

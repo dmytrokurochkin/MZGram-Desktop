@@ -473,7 +473,6 @@ QString CurrencyEnglishName(const QString &currency) {
 		{ u"QAR"_q, u"Qatari Riyal"_q },
 		{ u"RON"_q, u"Romanian Leu"_q },
 		{ u"RSD"_q, u"Serbian Dinar"_q },
-		{ u"RUB"_q, u"Russian Ruble"_q },
 		{ u"SAR"_q, u"Saudi Riyal"_q },
 		{ u"SEK"_q, u"Swedish Krona"_q },
 		{ u"SGD"_q, u"Singapore Dollar"_q },

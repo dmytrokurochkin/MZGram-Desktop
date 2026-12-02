@@ -1672,6 +1672,7 @@ PRIVATE
     mzgram/mzgram_message_store.h
     mzgram/mzgram_options.cpp
     mzgram/mzgram_options.h
+    mzgram/mzgram_hidden_regions.h
     mzgram/mzgram_presence.cpp
     mzgram/mzgram_presence.h
     mzgram/mzgram_presence_rules.cpp

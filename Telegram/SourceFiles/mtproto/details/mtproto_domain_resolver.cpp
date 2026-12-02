@@ -32,8 +32,6 @@ const std::vector<QString> &DnsDomains() {
 	static const auto kResult = std::vector<QString>{
 		"google.com",
 		"www.google.com",
-		"google.ru",
-		"www.google.ru",
 	};
 	return kResult;
 }

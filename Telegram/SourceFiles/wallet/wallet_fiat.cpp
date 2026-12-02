@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_instance.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_hidden_regions.h"
 #include "platform/platform_specific.h"
 #include "ui/controls/ton_common.h"
 #include "ui/text/format_values.h"
@@ -161,7 +162,9 @@ CurrencyNames LookupCurrencyNames(const QString &currency) {
 std::vector<QString> TopCurrencies(not_null<Main::Session*> session) {
 	auto result = std::vector<QString>{ u"USD"_q, u"EUR"_q };
 	const auto add = [&](const QString &code) {
-		if (!code.isEmpty() && !ranges::contains(result, code)) {
+		if (!code.isEmpty()
+			&& !MZGram::IsHiddenCurrency(code)
+			&& !ranges::contains(result, code)) {
 			result.push_back(code);
 		}
 	};

@@ -52,7 +52,7 @@ std::vector<Check> RatesChecks() {
 				{ u"USD"_q, 1. },
 				{ u"TON"_q, 0.711227243 },
 				{ u"EUR"_q, 0.86686 },
-				{ u"RUB"_q, 79.306265 },
+				{ u"UAH"_q, 79.306265 },
 				{ u"CNY"_q, 6.751304 },
 				{ u"XXX"_q, 0. },
 			});
@@ -70,7 +70,7 @@ std::vector<Check> RatesChecks() {
 				{ u"USD"_q, 1.34507, 0.74345573092850192 },
 				{ u"TON"_q, 0.95665042774200992, 0.52876596980082813 },
 				{ u"EUR"_q, 1.1659873802, 0.64447203491268112 },
-				{ u"RUB"_q, 106.67247786355, 58.96069721278446 },
+				{ u"UAH"_q, 106.67247786355, 58.96069721278446 },
 				{ u"CNY"_q, 9.0809764712799996, 5.0192956500405188 },
 			};
 			for (const auto &entry : conversions) {
@@ -168,7 +168,7 @@ std::vector<Check> RatesChecks() {
 			}
 			const auto empty = CurrencyRates();
 			const auto negative = MakeRates({ { u"USD"_q, -2. } });
-			if (ComputePerGram(rates, u"RUB"_q, kUsdPerGram)) {
+			if (ComputePerGram(rates, u"UAH"_q, kUsdPerGram)) {
 				return u"absent code: expected nullopt"_q;
 			} else if (ComputePerGram(empty, u"USD"_q, kUsdPerGram)) {
 				return u"empty rates: expected nullopt"_q;
@@ -230,7 +230,7 @@ std::vector<Check> RatesChecks() {
 				{ u"USD"_q, 0. },
 				{ u"TON"_q, -2. },
 				{ u"EUR"_q, NAN },
-				{ u"RUB"_q, INFINITY },
+				{ u"UAH"_q, INFINITY },
 			})) {
 				return u"invalid entries: expected nullopt"_q;
 			}

@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_hidden_regions.h"
 #include "storage/storage_account.h"
 #include "ui/text/format_values.h"
 
@@ -52,7 +53,7 @@ std::vector<QString> Rates::currencies() {
 	result.reserve(_rates->values.size() + 1);
 	auto found = false;
 	for (const auto &[code, value] : _rates->values) {
-		if (!Ui::KnownCurrency(code)) {
+		if (!Ui::KnownCurrency(code) || MZGram::IsHiddenCurrency(code)) {
 			continue;
 		} else if (code == selected) {
 			found = true;
@@ -69,7 +70,8 @@ std::vector<QString> Rates::currencies() {
 void Rates::setCurrency(const QString &code) {
 	ensureStarted();
 	const auto normalized = code.toUpper();
-	if (normalized == _value.current().currency) {
+	if (normalized == _value.current().currency
+		|| MZGram::IsHiddenCurrency(normalized)) {
 		return;
 	}
 	_session->local().writePref<QString>(kFiatCurrencyPref, normalized);
@@ -87,7 +89,9 @@ void Rates::ensureStarted() {
 		kFiatCurrencyPref,
 		kDefaultFiatCurrency.utf16());
 	auto code = stored.toUpper();
-	if (code.isEmpty() || !Ui::KnownCurrency(code)) {
+	if (code.isEmpty()
+		|| !Ui::KnownCurrency(code)
+		|| MZGram::IsHiddenCurrency(code)) {
 		code = kDefaultFiatCurrency.utf16();
 	}
 	_value = FiatRate{ code, 0. };
