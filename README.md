@@ -2,7 +2,7 @@
 
 MZGram is an unofficial Telegram client for desktop that keeps deleted and edited messages, adds a ghost mode and many small extras.
 
-> **Disclaimer.** MZGram is an unofficial client. It is not affiliated with, endorsed by or supported by Telegram. It is a fork of [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) (the Android version is a fork of [Telegram for Android](https://github.com/DrKLO/Telegram): [MZGram for Android](https://github.com/dmytrokurochkin/MZGram-Android)). MZGram uses its own name and its own `api_id`. The Telegram name and logo are trademarks of Telegram, and MZGram does not use the Telegram logo as its own; the app icon is still the one inherited from upstream and is to be replaced.
+> **Disclaimer.** MZGram is an unofficial client. It is not affiliated with, endorsed by or supported by Telegram. It is a fork of [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) (the Android version is a fork of [Telegram for Android](https://telegram.org/android): [MZGram for Android](https://github.com/dmytrokurochkin/MZGram-Android)). MZGram uses its own name and its own `api_id`. The Telegram name and logo are trademarks of Telegram, and MZGram does not use the Telegram logo as its own; the app icon is still the one inherited from upstream and is to be replaced.
 
 Built in CI for Windows x64, Windows ARM64 and Linux x64.
 

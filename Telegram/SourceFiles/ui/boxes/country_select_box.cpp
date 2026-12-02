@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/invoke_queued.h"
 #include "countries/countries_instance.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_hidden_regions.h"
 #include "ui/accessible/ui_accessible_item.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/widgets/multi_select.h"
@@ -267,6 +268,9 @@ void CountrySelectBox::Inner::init() {
 	const auto &byISO2 = Countries::Instance().byISO2();
 
 	const auto extractEntries = [&](const Countries::Info &info) {
+		if (MZGram::IsHiddenCountry(info.iso2)) {
+			return;
+		}
 		for (const auto &code : info.codes) {
 			_list.push_back(Entry{
 				.country = info.name,

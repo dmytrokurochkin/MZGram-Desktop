@@ -224,7 +224,6 @@
 30;GR;Greece;30 XX XXXX XXXX;12;
 27;ZA;South Africa;27 XX XXX XXXX;11;
 20;EG;Egypt;20 XX XXX XXXX;11;
-7;RU;Russian Federation;7 XXX XXX XX XX;11;
 7;KZ;Kazakhstan;7 XXX XXX XX XX;11
 1;US;USA;1 XXX XXX XXXX;11;
 1;PR;Puerto Rico;1 XXX XXX XXXX;11;

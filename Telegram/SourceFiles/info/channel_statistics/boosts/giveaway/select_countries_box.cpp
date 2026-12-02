@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "countries/countries_instance.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_hidden_regions.h"
 #include "ui/emoji_config.h"
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
@@ -90,6 +91,9 @@ void SelectCountriesBox(
 	auto buttons = std::vector<Entry>();
 	buttons.reserve(countries.size());
 	for (const auto &country : countries) {
+		if (MZGram::IsHiddenCountry(country.iso2)) {
+			continue;
+		}
 		const auto flag = instance.flagEmojiByISO2(country.iso2);
 		if (!Ui::Emoji::Find(flag)) {
 			continue;
