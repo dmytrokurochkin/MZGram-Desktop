@@ -901,8 +901,9 @@ win:
 """)
 
 # Somehow in x86 Debug build dav1d crashes on AV1 10bpc videos.
+# MZGram: 1.5.5 instead of 1.5.4, it builds with MSVC 14.52 (upstream too).
 stage('dav1d', """
-    git clone -b 1.5.4 https://code.videolan.org/videolan/dav1d.git
+    git clone -b 1.5.5 https://code.videolan.org/videolan/dav1d.git
     cd dav1d
 win32:
     SET "TARGET=x86"
@@ -1497,11 +1498,13 @@ mac:
     cmake --install . --config MinSizeRel
 """)
 
+# MZGram: a newer openal-soft on Windows, it builds with MSVC 14.52 (upstream
+# commit 9520d33615).
 stage('openal-soft', """
     git clone https://github.com/telegramdesktop/openal-soft.git
     cd openal-soft
 win:
-    git checkout 00cb9b649c
+    git checkout d9dc53ab10
     cmake -B build . ^
         -D LIBTYPE:STRING=STATIC ^
         -D FORCE_STATIC_VCRT=ON ^
