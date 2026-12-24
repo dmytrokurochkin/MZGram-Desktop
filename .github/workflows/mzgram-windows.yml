@@ -151,8 +151,10 @@ jobs:
 
       # skip-release is what keeps this inside the runner's disk. qt6 is not a
       # preference: prepare.py builds no Qt5 for the ARM64 target.
+      # mzgram_run_logged.py shows the errors on the run's page, here and below
       - name: Libraries.
         run: |
+          python %TBUILD%\%REPO_NAME%\.github\scripts\mzgram_run_logged.py ^
           %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent qt6
 
       # The release code of the newest v* tag (0 before the first one): the
@@ -226,12 +228,14 @@ jobs:
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON ^
           -D DESKTOP_APP_TEST_APPS=ON
 
+          python ..\.github\scripts\mzgram_run_logged.py ^
           cmake --build ..\out --config Debug --parallel
 
       # mzgram_tests is a headless console app (see cmake/mzgram_tests.cmake):
       # no window, prints PASS/FAIL per case, exits non-zero on any failure.
       - name: Run MZGram unit tests.
         run: |
+          python %TBUILD%\%REPO_NAME%\.github\scripts\mzgram_run_logged.py ^
           %TBUILD%\%REPO_NAME%\out\Debug\mzgram_tests.exe
 
       # Every DLL MZGram.exe and Updater.exe import comes with Windows: the zip

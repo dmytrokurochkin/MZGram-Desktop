@@ -138,11 +138,13 @@ jobs:
       # The container runs as the runner user. Creating the ccache directory
       # first keeps Docker from creating it as root on a cache miss.
       # MZGRAM_API is left unquoted on purpose: it splits into -D arguments.
+      # mzgram_run_logged.py shows the errors on the run's page.
       - name: Build.
         run: |
           mkdir -p "$CCACHE_DIR"
           ccache -z
 
+          python3 .github/scripts/mzgram_run_logged.py \
           docker run --rm \
           -u $(id -u) \
           -v $PWD:/usr/src/tdesktop \
