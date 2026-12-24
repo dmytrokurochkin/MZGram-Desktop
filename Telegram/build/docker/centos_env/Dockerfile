@@ -1037,10 +1037,11 @@ cargo new --lib --vcs none tdesktop_rust
 cd tdesktop_rust
 printf 'pub use ::tlottie;\npub use ::wallet_engine;\n' > src/lib.rs
 # MZGram: wallet-engine needs exactly serde 1.0.229, which is yanked from
-# crates.io. Cargo takes a yanked version only from a lock file.
+# crates.io. Cargo takes a yanked version only from a lock file, and every
+# cargo add drops what is unused so far, so wallet-engine is added first.
 cp ../wallet-engine/Cargo.lock .
-cargo add --path ../tlottie --features c-api
 cargo add --path ../wallet-engine
+cargo add --path ../tlottie --features c-api
 cargo rustc --lib --release \
 	--crate-type staticlib --crate-type cdylib \
 	--config "profile.release.opt-level={% if MINSIZE %}'z'{% else %}3{% endif %}" \

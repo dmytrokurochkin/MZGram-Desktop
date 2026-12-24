@@ -2158,7 +2158,8 @@ win_mac:
 # The wallet-engine patch rewrites those sources, so it is a dependency here.
 # MZGram: wallet-engine needs exactly serde 1.0.229, which is yanked from
 # crates.io. Cargo takes a yanked version only from a lock file, so the one
-# of wallet-engine is copied first.
+# of wallet-engine is copied first. Every cargo add drops what is unused so
+# far from it, so wallet-engine is also added first.
 stage('tdesktop_rust', """
 version: 2.""" + tlottieRevision + '.' + walletEngineRevision + """
 depends:patches/wallet-engine.patch
@@ -2184,8 +2185,8 @@ win:
     echo pub use ::tlottie;> src\\lib.rs
     echo pub use ::wallet_engine;>> src\\lib.rs
     copy /Y ..\\wallet-engine\\Cargo.lock .
-    cargo add --path ..\\tlottie --features c-api
     cargo add --path ..\\wallet-engine
+    cargo add --path ..\\tlottie --features c-api
     cargo rustc --lib --release ^
         --crate-type staticlib --crate-type cdylib ^
         %RUST_BUILD_STD% ^
@@ -2213,8 +2214,8 @@ mac:
     cd tdesktop_rust
     printf 'pub use ::tlottie;\\npub use ::wallet_engine;\\n' > src/lib.rs
     cp ../wallet-engine/Cargo.lock .
-    cargo add --path ../tlottie --features c-api
     cargo add --path ../wallet-engine
+    cargo add --path ../tlottie --features c-api
     buildOneArch() {
         cargo rustc --lib --release \\
             --crate-type staticlib --crate-type cdylib \\
