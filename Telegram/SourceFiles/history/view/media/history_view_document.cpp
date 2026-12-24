@@ -558,7 +558,8 @@ QSize Document::countOptimalSize() {
 						? Ui::Text::LottieEmojiContext(std::move(descriptor))
 						: Ui::Text::MarkedContext());
 				hasTranscribe = true;
-				if (const auto skipBlockWidth = _parent->hasVisibleText()
+				if (const auto skipBlockWidth = (_parent->hasVisibleText()
+						|| !isBubbleBottom())
 					? 0
 					: _parent->skipBlockWidth()) {
 					voice->transcribeText.updateSkipBlock(
@@ -1812,6 +1813,30 @@ QSize Document::sizeForGrouping(int width) const {
 		height += captioned->caption.countHeight(captionw);
 	}
 	return { maxWidth(), height };
+}
+
+// MZGram: the deleted and edited marks and the seconds make the date line
+// wider than the layout of the last row leaves room for. A single file checks
+// the same in countCurrentSize.
+bool Document::groupingInfoNeedsLine(int width) const {
+	const auto thumbed = Get<HistoryDocumentThumbed>();
+	const auto &st = thumbed
+		? st::msgFileThumbLayoutGrouped
+		: st::msgFileLayoutGrouped;
+	const auto link = thumbedLinkMaxWidth();
+	const auto text = link
+		? link
+		: std::max(
+			MaxStatusWidth(_data),
+			st::normalFont->width(_statusText));
+	const auto needed = st.padding.left()
+		+ st.thumbSize
+		+ st.thumbSkip
+		+ text
+		+ st.thumbSkip
+		+ _parent->bottomInfoFirstLineWidth()
+		+ st.padding.right();
+	return (width < needed);
 }
 
 void Document::drawGrouped(

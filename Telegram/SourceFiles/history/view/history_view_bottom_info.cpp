@@ -774,7 +774,7 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	if (IsAnchoredEphemeral(item)) {
 		result.flags |= Flag::Updated;
 	}
-	if (MZGram::IsPreservedDeleted(item)) {
+	if (MZGram::DeletedShownIn(message) != MZGram::DeletedShown::None) {
 		result.flags |= Flag::Deleted;
 	}
 	if (const auto views = item->Get<HistoryMessageViews>()) {

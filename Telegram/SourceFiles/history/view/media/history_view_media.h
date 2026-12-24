@@ -242,6 +242,11 @@ public:
 	[[nodiscard]] virtual QSize sizeForGrouping(int width) const {
 		Unexpected("Grouping method call.");
 	}
+	// MZGram: whether the date line would cover the text of this last file
+	// of an album, so the album needs one more line for it.
+	[[nodiscard]] virtual bool groupingInfoNeedsLine(int width) const {
+		return false;
+	}
 	virtual void drawGrouped(
 			Painter &p,
 			const PaintContext &context,

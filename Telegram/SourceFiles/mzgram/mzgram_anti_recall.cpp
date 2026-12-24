@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_archive_rules.h"
 #include "mzgram/mzgram_lang.h"
 
+#include "base/flat_set.h"
+#include "data/data_groups.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
@@ -37,6 +39,26 @@ namespace {
 	return KeepsEdit(item->isService(), item->out(), SourceOfItem(item));
 }
 
+// The date line keeps its text until the view is told that the data changed.
+// The first message of an album draws the line for all of them, so it is told
+// too. The main view is told directly: its chat may be loaded, but not open.
+void RefreshDeletedMarks(const std::vector<not_null<HistoryItem*>> &kept) {
+	auto changed = base::flat_set<not_null<HistoryItem*>>();
+	for (const auto &item : kept) {
+		changed.emplace(item);
+		const auto &groups = item->history()->owner().groups();
+		if (const auto group = groups.find(item)) {
+			changed.emplace(group->items.front());
+		}
+	}
+	for (const auto &item : changed) {
+		if (const auto view = item->mainView()) {
+			view->itemDataChanged();
+		}
+		item->history()->owner().notifyItemDataChange(item);
+	}
+}
+
 } // namespace
 
 MessageKey KeyFor(not_null<const HistoryItem*> item) {
@@ -52,6 +74,7 @@ void FilterPreserved(std::vector<not_null<HistoryItem*>> &toDestroy) {
 		return;
 	}
 	auto &store = MessageStore::Instance();
+	auto kept = std::vector<not_null<HistoryItem*>>();
 	std::erase_if(toDestroy, [&](not_null<HistoryItem*> item) {
 		if (item->isService() || !ChatQualifies(item)) {
 			return false;
@@ -61,14 +84,29 @@ void FilterPreserved(std::vector<not_null<HistoryItem*>> &toDestroy) {
 			item->from()->id.value,
 			item->date(),
 			item->originalText().text);
-		// The deleted badge is read during layout, so only a resize shows it.
-		item->history()->owner().requestItemResize(item);
+		kept.push_back(item);
 		return true;
 	});
+	// After all are recorded, so an album is refreshed with its final state.
+	RefreshDeletedMarks(kept);
 }
 
 bool IsPreservedDeleted(not_null<const HistoryItem*> item) {
 	return AntiRecall() && MessageStore::Instance().isDeleted(KeyFor(item));
+}
+
+DeletedShown DeletedShownIn(not_null<const HistoryView::Element*> view) {
+	if (!AntiRecall()) {
+		return DeletedShown::None;
+	}
+	const auto item = view->data();
+	const auto group = item->history()->owner().groups().find(item);
+	if (!group || group->items.front() != item) {
+		return DeletedShownFor(IsPreservedDeleted(item) ? 1 : 0, 1);
+	}
+	return DeletedShownFor(
+		int(ranges::count_if(group->items, IsPreservedDeleted)),
+		int(group->items.size()));
 }
 
 HistoryItem *NewestPreservedItem(not_null<History*> history) {

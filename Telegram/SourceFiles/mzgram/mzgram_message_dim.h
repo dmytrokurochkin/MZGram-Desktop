@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+class HistoryItem;
 class Painter;
 
 namespace Ui {
@@ -25,5 +26,18 @@ void DrawMessage(
 	Painter &p,
 	not_null<const HistoryView::Element*> view,
 	const Ui::ChatPaintContext &context);
+
+// Whether an album has both deleted and other files, so it dims the deleted
+// ones itself, see DrawAlbumPart.
+[[nodiscard]] bool DimsAlbumParts(
+	not_null<const HistoryView::Element*> view);
+
+// Draws one file of such an album, taking this rect: semi-transparent when
+// its own message is deleted.
+void DrawAlbumPart(
+	Painter &p,
+	not_null<const HistoryItem*> item,
+	QRect rect,
+	Fn<void(Painter&)> draw);
 
 } // namespace MZGram

@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/basic_types.h"
 
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 
 #include <vector>
 
@@ -153,5 +154,20 @@ struct ChatListCandidate {
 // (the chat goes as usual).
 [[nodiscard]] int KeptChatListMessage(
 	const std::vector<ChatListCandidate> &items);
+
+// How deleted files of an album are shown. The album has one bubble and one
+// date line: the mark is there once any file is deleted, the bubble is
+// semi-transparent only when all of them are, else only the deleted files.
+enum class DeletedShown {
+	None,
+	Part,
+	All,
+};
+[[nodiscard]] DeletedShown DeletedShownFor(int deleted, int total);
+
+// Whether a file lies in one of the folders, at any depth.
+[[nodiscard]] bool InsideFolders(
+	const QString &path,
+	const QStringList &folders);
 
 } // namespace MZGram

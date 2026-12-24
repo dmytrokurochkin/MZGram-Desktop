@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/options.h"
 
+#include <QtCore/QDir>
+
 namespace MZGram {
 namespace {
 
@@ -356,6 +358,35 @@ int KeptChatListMessage(const std::vector<ChatListCandidate> &items) {
 		}
 	}
 	return result;
+}
+
+DeletedShown DeletedShownFor(int deleted, int total) {
+	return (deleted <= 0)
+		? DeletedShown::None
+		: (deleted < total)
+		? DeletedShown::Part
+		: DeletedShown::All;
+}
+
+bool InsideFolders(const QString &path, const QStringList &folders) {
+	if (path.isEmpty()) {
+		return false;
+	}
+#ifdef Q_OS_WIN
+	constexpr auto kCase = Qt::CaseInsensitive;
+#else // Q_OS_WIN
+	constexpr auto kCase = Qt::CaseSensitive;
+#endif // Q_OS_WIN
+	const auto clean = [](const QString &value) {
+		return QDir::cleanPath(QDir::fromNativeSeparators(value));
+	};
+	const auto file = clean(path);
+	for (const auto &folder : folders) {
+		if (!folder.isEmpty() && file.startsWith(clean(folder) + '/', kCase)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 } // namespace MZGram
