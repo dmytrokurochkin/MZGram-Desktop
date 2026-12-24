@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "mzgram/mzgram_archive_rules.h"
 #include "mzgram/mzgram_message_store.h"
 
 class History;
@@ -16,6 +17,10 @@ struct TextWithEntities;
 namespace Ui {
 class PopupMenu;
 } // namespace Ui
+
+namespace HistoryView {
+class Element;
+} // namespace HistoryView
 
 namespace Window {
 class SessionController;
@@ -30,6 +35,10 @@ namespace MZGram {
 void FilterPreserved(std::vector<not_null<HistoryItem*>> &toDestroy);
 
 [[nodiscard]] bool IsPreservedDeleted(not_null<const HistoryItem*> item);
+
+// The same for a message view, with all files of an album taken together.
+[[nodiscard]] DeletedShown DeletedShownIn(
+	not_null<const HistoryView::Element*> view);
 
 // History::setLastServerMessage, when the server says a chat has no last
 // message: the newest kept deleted message loaded in it (KeptChatListMessage),

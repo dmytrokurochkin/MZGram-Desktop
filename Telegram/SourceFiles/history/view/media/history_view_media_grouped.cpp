@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_options.h"
 #include "ui/painter.h"
 #include "ui/power_saving.h"
+#include "mzgram/mzgram_message_dim.h"
 #include "layout/layout_selection.h"
 #include "styles/style_chat.h"
 
@@ -153,12 +154,15 @@ QSize GroupedMedia::countOptimalSize() {
 			media->initDimensions();
 			accumulate_max(maxWidth, media->maxWidth());
 		}
+		const auto infoOnBottom = isBubbleBottom();
 		auto index = 0;
 		for (const auto &part : _parts) {
 			const auto last = (++index == _parts.size());
 			accumulate_max(
 				maxWidth,
-				part.content->widenGroupingMaxWidth(maxWidth, last));
+				part.content->widenGroupingMaxWidth(
+					maxWidth,
+					last && infoOnBottom));
 		}
 	}
 	auto index = 0;
@@ -195,7 +199,8 @@ QSize GroupedMedia::countOptimalSize() {
 		if ((msgsigned && !msgsigned->isAnonymousRank)
 			|| (views
 				&& (views->views.count >= 0 || views->replies.count > 0))
-			|| displayedEditBadge()) {
+			|| displayedEditBadge()
+			|| _parts.back().content->groupingInfoNeedsLine(maxWidth)) {
 			minHeight += st::msgDateFont->height - st::msgDateDelta.y();
 		}
 	}
@@ -224,36 +229,13 @@ QSize GroupedMedia::countCurrentSize(int newWidth) {
 		}
 		newHeight = top;
 	} else {
-		const auto initialSpacing = st::historyGroupSkip;
 		const auto factor = newWidth / float64(maxWidth());
-		const auto scale = [&](int value) {
-			return int(base::SafeRound(value * factor));
-		};
-		const auto spacing = scale(initialSpacing);
 		for (auto &part : _parts) {
-			const auto sides = part.sides;
-			const auto initialGeometry = part.initialGeometry;
-			const auto needRightSkip = !(sides & RectPart::Right);
-			const auto needBottomSkip = !(sides & RectPart::Bottom);
-			const auto initialLeft = initialGeometry.x();
-			const auto initialTop = initialGeometry.y();
-			const auto initialRight = initialLeft
-				+ initialGeometry.width()
-				+ (needRightSkip ? initialSpacing : 0);
-			const auto initialBottom = initialTop
-				+ initialGeometry.height()
-				+ (needBottomSkip ? initialSpacing : 0);
-			const auto left = scale(initialLeft);
-			const auto top = scale(initialTop);
-			const auto width = scale(initialRight)
-				- left
-				- (needRightSkip ? spacing : 0);
-			const auto height = scale(initialBottom)
-				- top
-				- (needBottomSkip ? spacing : 0);
-			part.geometry = QRect(left, top, width, height);
-
-			accumulate_max(newHeight, top + height);
+			part.geometry = Ui::ScaleGroupMediaGeometry(
+				{ part.initialGeometry, part.sides },
+				factor,
+				st::historyGroupSkip);
+			accumulate_max(newHeight, part.geometry.bottom() + 1);
 		}
 	}
 	if (_mode == Mode::Column
@@ -265,7 +247,8 @@ QSize GroupedMedia::countCurrentSize(int newWidth) {
 		if ((msgsigned && !msgsigned->isAnonymousRank)
 			|| (views
 				&& (views->views.count >= 0 || views->replies.count > 0))
-			|| displayedEditBadge()) {
+			|| displayedEditBadge()
+			|| _parts.back().content->groupingInfoNeedsLine(newWidth)) {
 			newHeight += st::msgDateFont->height - st::msgDateDelta.y();
 		}
 	}
@@ -434,6 +417,7 @@ void GroupedMedia::draw(Painter &p, const PaintContext &context) const {
 	const auto tagged = lookupSpoilerTagMedia();
 	auto fullRect = QRect();
 	const auto subpartHighlight = IsSubGroupSelection(highlight);
+	const auto dimParts = MZGram::DimsAlbumParts(_parent);
 	for (auto i = 0, count = int(_parts.size()); i != count; ++i) {
 		const auto &part = _parts[i];
 		auto partContext = context.withSelection(fullSelection
@@ -460,15 +444,23 @@ void GroupedMedia::draw(Painter &p, const PaintContext &context) const {
 		if (!part.cache.isNull()) {
 			wasCache = true;
 		}
-		part.content->drawGrouped(
-			p,
-			partContext,
-			part.geometry.translated(0, groupPadding.top()),
-			part.sides,
-			applyRoundingSides(rounding, part.sides),
-			highlightOpacity,
-			&part.cacheKey,
-			&part.cache);
+		const auto geometry = part.geometry.translated(0, groupPadding.top());
+		const auto drawPart = [&](Painter &to) {
+			part.content->drawGrouped(
+				to,
+				partContext,
+				geometry,
+				part.sides,
+				applyRoundingSides(rounding, part.sides),
+				highlightOpacity,
+				&part.cacheKey,
+				&part.cache);
+		};
+		if (dimParts) {
+			MZGram::DrawAlbumPart(p, part.item, geometry, drawPart);
+		} else {
+			drawPart(p);
+		}
 		if (!part.cache.isNull()) {
 			nowCache = true;
 		}

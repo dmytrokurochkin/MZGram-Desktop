@@ -22,10 +22,30 @@ namespace {
 // Only deleted messages are dimmed (kDeletedOpacity, 75%). Edited ones still
 // exist for everyone, so they get the edited mark in their date instead,
 // see history_view_bottom_info.cpp.
-[[nodiscard]] float64 MessageOpacity(not_null<const HistoryItem*> item) {
-	return (SemiTransparentDeleted() && IsPreservedDeleted(item))
-		? kDeletedOpacity
-		: 1.;
+//
+// Message painting sets the painter opacity back to 1 in many places, so
+// a plain setOpacity would dim only parts of the bubble. The content is drawn
+// into a layer instead and the layer is composed once. The layer keeps the
+// coordinates of the painter, so patterns sampled from the viewport line up.
+void DrawDimmed(Painter &p, QRect rect, Fn<void(Painter&)> draw) {
+	if (rect.isEmpty()) {
+		return;
+	}
+	const auto ratio = style::DevicePixelRatio();
+	auto layer = QImage(
+		rect.size() * ratio,
+		QImage::Format_ARGB32_Premultiplied);
+	layer.setDevicePixelRatio(ratio);
+	layer.fill(Qt::transparent);
+	{
+		Painter q(&layer);
+		q.translate(-rect.topLeft());
+		draw(q);
+	}
+	const auto was = p.opacity();
+	p.setOpacity(was * kDeletedOpacity);
+	p.drawImage(rect.topLeft(), layer);
+	p.setOpacity(was);
 }
 
 } // namespace
@@ -34,31 +54,32 @@ void DrawMessage(
 		Painter &p,
 		not_null<const HistoryView::Element*> view,
 		const Ui::ChatPaintContext &context) {
-	const auto opacity = MessageOpacity(view->data());
-	if (opacity >= 1.) {
+	if (!SemiTransparentDeleted()
+		|| (DeletedShownIn(view) != DeletedShown::All)) {
 		view->draw(p, context);
 		return;
 	}
-	const auto size = QSize(view->width(), view->height());
-	if (size.isEmpty()) {
-		return;
-	}
-	// Message painting sets the painter opacity back to 1 in many places, so
-	// a plain setOpacity would dim only parts of the bubble. The view is drawn
-	// into a layer instead and the layer is composed once. Painter and context
-	// share the same origin, so patterns sampled from the viewport line up.
-	const auto ratio = style::DevicePixelRatio();
-	auto layer = QImage(size * ratio, QImage::Format_ARGB32_Premultiplied);
-	layer.setDevicePixelRatio(ratio);
-	layer.fill(Qt::transparent);
-	{
-		Painter q(&layer);
+	DrawDimmed(p, QRect(0, 0, view->width(), view->height()), [&](
+			Painter &q) {
 		view->draw(q, context);
+	});
+}
+
+bool DimsAlbumParts(not_null<const HistoryView::Element*> view) {
+	return SemiTransparentDeleted()
+		&& (DeletedShownIn(view) == DeletedShown::Part);
+}
+
+void DrawAlbumPart(
+		Painter &p,
+		not_null<const HistoryItem*> item,
+		QRect rect,
+		Fn<void(Painter&)> draw) {
+	if (IsPreservedDeleted(item)) {
+		DrawDimmed(p, rect, std::move(draw));
+	} else {
+		draw(p);
 	}
-	const auto was = p.opacity();
-	p.setOpacity(was * opacity);
-	p.drawImage(0, 0, layer);
-	p.setOpacity(was);
 }
 
 } // namespace MZGram
