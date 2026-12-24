@@ -118,6 +118,7 @@ const std::vector<Phrase> kPhrases = {
 	{ "archive_export_failed", "Could not export the archive.", "Не вдалося експортувати архів." },
 	{ "archive_imported", "Archive imported.", "Архів імпортовано." },
 	{ "archive_import_failed", "Could not import the archive.", "Не вдалося імпортувати архів." },
+	{ "save_media_failed", "Could not save the file.", "Не вдалося зберегти файл." },
 	{ "import_archive_confirm",
 		"This replaces the current local archive with a previously "
 		"exported file. This cannot be undone. Continue?",

@@ -22,6 +22,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_instance.h"
+#include "mzgram/mzgram_archive.h"
+#include "mzgram/mzgram_context_actions.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
 #include "ui/effects/path_shift_gradient.h"
@@ -208,15 +210,35 @@ PreviewWrap::PreviewWrap(
 		close->setFullRadius(true);
 		close->setClickedCallback(closeCallback);
 
+		// MZGram: what stays in the chat can be saved right here as well
+		const auto save = (MZGram::KeepsTimedMedia(item)
+			&& !item->forbidsSaving())
+			? Ui::CreateChild<Ui::RoundButton>(
+				this,
+				tr::lng_mediaview_save_as(),
+				st::ttlMediaButton)
+			: nullptr;
+		if (save) {
+			save->setFullRadius(true);
+			save->setClickedCallback([=] { MZGram::SaveMediaAs(_item); });
+		}
+
 		rpl::combine(
 			sizeValue(),
 			_elementInner.value()
 		) | rpl::on_next([=](QSize size, QRect inner) {
-			close->moveToLeft(
-				inner.x() + (inner.width() - close->width()) / 2,
-				(size.height()
-					- close->height()
-					- st::ttlMediaButtonBottomSkip));
+			const auto skip = st::ttlMediaButtonBottomSkip;
+			const auto saveWidth = save ? (save->width() + skip) : 0;
+			const auto full = saveWidth + close->width();
+			const auto center = inner.x() + (inner.width() - full) / 2;
+			const auto left = save
+				? std::max(std::min(center, size.width() - full - skip), skip)
+				: center;
+			const auto top = size.height() - close->height() - skip;
+			if (save) {
+				save->moveToLeft(left, top);
+			}
+			close->moveToLeft(left + saveWidth, top);
 		}, close->lifetime());
 	}
 

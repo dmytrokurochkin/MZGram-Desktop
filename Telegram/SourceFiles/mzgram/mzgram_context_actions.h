@@ -84,10 +84,27 @@ void AddForwardNoQuoteAction(
 	not_null<HistoryItem*> item,
 	not_null<Window::SessionController*> controller);
 
+// Saves a message's photo or file to a path the user chooses, from the
+// archive's copy when the server no longer gives the file.
+void SaveMediaAs(not_null<HistoryItem*> item);
+
+// Whether AddSaveMediaAction adds its item, so Telegram's own "Save as" is
+// not added. The files of an album keep Telegram's item: it is made for the
+// file under the cursor.
+[[nodiscard]] bool OffersSaveMedia(not_null<const HistoryItem*> item);
+
+// "Save as" for kept view-once and timed media and for the media of kept
+// deleted messages (AsksWhereToSave), wherever on the message the menu is
+// opened: a covered photo and a round message have no link to save by.
+void AddSaveMediaAction(
+	not_null<Ui::PopupMenu*> menu,
+	not_null<HistoryItem*> item);
+
 // The MZGram items of one message's menu, the same in the main chat and in
-// topics, replies and other sections: Repeat, Details, Save Message, Set a
-// reminder, Forward without sender, Copy Photo, Delete Downloaded File,
-// each behind its own switch, and Ask AI where copying is allowed.
+// topics, replies and other sections: Save as for kept media, then Repeat,
+// Details, Save Message, Set a reminder, Forward without sender, Copy
+// Photo, Delete Downloaded File, each behind its own switch, and Ask AI
+// where copying is allowed.
 void AddMessageMenuActions(
 	not_null<Ui::PopupMenu*> menu,
 	not_null<HistoryItem*> item,

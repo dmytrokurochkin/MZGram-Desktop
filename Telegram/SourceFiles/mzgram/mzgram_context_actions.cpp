@@ -8,10 +8,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_context_actions.h"
 #include "mzgram/mzgram_ai.h"
 #include "mzgram/mzgram_ai_rules.h"
+#include "mzgram/mzgram_archive.h"
 #include "mzgram/mzgram_lang.h"
 
 #include "api/api_common.h"
 #include "apiwrap.h"
+#include "base/call_delayed.h"
 #include "base/unixtime.h"
 #include "base/timer.h"
 #include "core/application.h"
@@ -34,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_send_details.h"
+#include "platform/platform_file_utilities.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_presence.h"
 #include "ui/boxes/confirm_box.h"
@@ -47,8 +50,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_widgets.h"
 
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 
@@ -378,25 +383,31 @@ void CopyToClipboard(QImage image) {
 }
 
 // The large photo, once downloaded: a menu item does not wait for it.
-void CopyPhotoWhenLoaded(
+void WhenPhotoLoaded(
 		std::shared_ptr<Data::PhotoMedia> media,
-		FullMsgId origin) {
+		FullMsgId origin,
+		Fn<void()> done,
+		Fn<void()> failed = nullptr) {
 	media->wanted(Data::PhotoSize::Large, origin);
-	const auto copy = [=] {
-		if (const auto image = media->image(Data::PhotoSize::Large)) {
-			CopyToClipboard(image->original());
+	const auto check = [=] {
+		if (media->image(Data::PhotoSize::Large)) {
+			done();
 			return true;
 		}
 		return false;
 	};
-	if (copy()) {
+	if (check()) {
 		return;
 	}
 	const auto tries = std::make_shared<int>(0);
 	const auto timer = std::make_shared<base::Timer>();
 	timer->setCallback([=] {
-		if (copy() || ++*tries > 120) {
+		const auto loaded = check();
+		if (loaded || ++*tries > 120) {
 			timer->cancel();
+			if (!loaded && failed) {
+				failed();
+			}
 			// The timer holds itself in its callback: let go of it later
 			crl::on_main([timer] {
 				timer->setCallback(nullptr);
@@ -406,7 +417,112 @@ void CopyPhotoWhenLoaded(
 	timer->callEach(250);
 }
 
+void CopyPhotoWhenLoaded(
+		std::shared_ptr<Data::PhotoMedia> media,
+		FullMsgId origin) {
+	WhenPhotoLoaded(media, origin, [=] {
+		CopyToClipboard(media->image(Data::PhotoSize::Large)->original());
+	});
+}
+
+void SavePhotoAs(not_null<HistoryItem*> item, not_null<PhotoData*> photo) {
+	const auto itemId = item->fullId();
+	const auto media = photo->createMediaView();
+	const auto archived = SavedMediaPath(item);
+	const auto save = [=](const QString &path) {
+		if (path.isEmpty()
+			|| (!archived.isEmpty()
+				&& QFileInfo(path) == QFileInfo(archived))) {
+			return;
+		}
+		const auto failed = [] {
+			Ui::Toast::Show(MZGram::TrNow("save_media_failed"));
+		};
+		if (QFileInfo::exists(archived)) {
+			QFile::remove(path);
+			if (QFile::copy(archived, path)) {
+				Platform::File::PostprocessDownloaded(
+					QFileInfo(path).absoluteFilePath());
+			} else {
+				failed();
+			}
+			return;
+		}
+		WhenPhotoLoaded(media, itemId, [=] {
+			if (!media->saveToFile(path)) {
+				failed();
+			}
+		}, failed);
+	};
+	FileDialog::GetWritePath(
+		Core::App().getFileDialogParent(),
+		tr::lng_save_photo(tr::now),
+		u"JPEG Image (*.jpg);;"_q + FileDialog::AllFilesFilter(),
+		filedialogDefaultName(
+			u"photo"_q,
+			u".jpg"_q,
+			QString(),
+			false,
+			item->date()),
+		crl::guard(&photo->session(), save));
+}
+
 } // namespace
+
+void SaveMediaAs(not_null<HistoryItem*> item) {
+	const auto media = item->media();
+	if (!media || item->forbidsSaving()) {
+		return;
+	}
+	// A copy saved before may be gone: back to the archive's one
+	RestoreSavedMedia(item);
+	if (const auto photo = media->photo()) {
+		if (!photo->isNull()) {
+			SavePhotoAs(item, photo);
+		}
+	} else if (const auto document = media->document()) {
+		DocumentSaveClickHandler::SaveAndTrack(
+			item->fullId(),
+			document,
+			DocumentSaveClickHandler::Mode::ToNewFile);
+	}
+}
+
+bool OffersSaveMedia(not_null<const HistoryItem*> item) {
+	return !item->groupId() && AsksWhereToSave(item);
+}
+
+void AddSaveMediaAction(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<HistoryItem*> item) {
+	if (!OffersSaveMedia(item)
+		|| item->forbidsSaving()
+		|| !item->history()->peer->allowsForwarding()) {
+		return;
+	}
+	const auto document = item->media()->document();
+	if (document && document->loading()) {
+		return; // The menu has "Cancel download" then
+	}
+	const auto text = !document
+		? tr::lng_context_save_image(tr::now)
+		: document->isVideoFile()
+		? tr::lng_context_save_video(tr::now)
+		: document->isVoiceMessage()
+		? tr::lng_context_save_audio(tr::now)
+		: document->isAudioFile()
+		? tr::lng_context_save_audio_file(tr::now)
+		: tr::lng_context_save_file(tr::now);
+	const auto itemId = item->fullId();
+	const auto session = &item->history()->session();
+	// After the menu is hidden, as Telegram's own: the dialog stops it
+	const auto duration = st::defaultDropdownMenu.menu.ripple.hideDuration;
+	menu->addAction(text, base::fn_delayed(duration, session, [=] {
+		if (const auto current = session->data().message(itemId)) {
+			SaveMediaAs(current);
+		}
+	}), document ? &st::menuIconDownload : &st::menuIconSaveImage);
+}
 
 void AddCopyPhotoAction(
 		not_null<Ui::PopupMenu*> menu,
@@ -516,6 +632,7 @@ void AddMessageMenuActions(
 		not_null<HistoryItem*> item,
 		not_null<Window::SessionController*> controller,
 		bool copyRestricted) {
+	AddSaveMediaAction(menu, item);
 	AddRepeatMessageAction(menu, item, controller);
 	AddMessageDetailsAction(menu, item, controller);
 	AddSaveMessageAction(menu, item, controller);

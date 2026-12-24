@@ -3130,9 +3130,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 		const auto media = photo->activeMediaView();
 		const auto itemId = item ? item->fullId() : FullMsgId();
 		if (!photo->isNull() && media && media->loaded() && !hasCopyMediaRestriction(item)) {
-			_menu->addAction(tr::lng_context_save_image(tr::now), base::fn_delayed(st::defaultDropdownMenu.menu.ripple.hideDuration, this, [=] {
-				savePhotoToFile(photo);
-			}), &st::menuIconSaveImage);
+			// MZGram: its Save as stands for this for kept media
+			if (!item || !MZGram::OffersSaveMedia(item)) {
+				_menu->addAction(tr::lng_context_save_image(tr::now), base::fn_delayed(st::defaultDropdownMenu.menu.ripple.hideDuration, this, [=] {
+					savePhotoToFile(photo);
+				}), &st::menuIconSaveImage);
+			}
 			// MZGram: its Copy Photo stands for this while its switch is on
 			if (!MZGram::CopyPhotoAction()) {
 				_menu->addAction(tr::lng_context_copy_image(tr::now), [=] {
@@ -3193,11 +3196,14 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				item,
 				document,
 				controller);
-			HistoryView::AddSaveDocumentAction(
-				Ui::Menu::CreateAddActionCallback(_menu),
-				item,
-				document,
-				controller);
+			// MZGram: its Save as stands for this for kept media
+			if (!MZGram::OffersSaveMedia(item)) {
+				HistoryView::AddSaveDocumentAction(
+					Ui::Menu::CreateAddActionCallback(_menu),
+					item,
+					document,
+					controller);
+			}
 			HistoryView::AddCopyFilename(
 				_menu,
 				document,

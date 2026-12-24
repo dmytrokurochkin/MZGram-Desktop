@@ -3125,9 +3125,7 @@ void HistoryItem::clearMediaAsExpired() {
 	unarmMediaDestroy();
 	// MZGram: every burn path (viewer close, voice playback end, timer, a
 	// read on another device) ends here, so one check keeps the media.
-	if (MZGram::KeepSelfDestructing()
-		&& MZGram::SavesChat(_history->peer)
-		&& !out()) {
+	if (MZGram::KeepsTimedMedia(this)) {
 		return;
 	}
 	auto &owner = _history->owner();
@@ -3540,7 +3538,8 @@ bool HistoryItem::forbidsSaving() const {
 	if (forbidsForward()) {
 		return true;
 	} else if (_media && _media->ttlSeconds()) {
-		return true;
+		// MZGram: what stays in the chat may be saved
+		return !MZGram::KeepsTimedMedia(this);
 	} else if (const auto invoice = _media ? _media->invoice() : nullptr) {
 		return HasExtendedMedia(*invoice);
 	}

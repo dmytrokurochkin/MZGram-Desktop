@@ -376,13 +376,16 @@ void AddPhotoActions(
 		not_null<ListWidget*> list) {
 	const auto contextId = item ? item->fullId() : FullMsgId();
 	if (!list->hasCopyMediaRestriction(item)) {
-		menu->addAction(
-			tr::lng_context_save_image(tr::now),
-			base::fn_delayed(
-				st::defaultDropdownMenu.menu.ripple.hideDuration,
-				&photo->session(),
-				[=] { SavePhotoToFile(photo); }),
-			&st::menuIconSaveImage);
+		// MZGram: its Save as stands for this for kept media
+		if (!item || !MZGram::OffersSaveMedia(item)) {
+			menu->addAction(
+				tr::lng_context_save_image(tr::now),
+				base::fn_delayed(
+					st::defaultDropdownMenu.menu.ripple.hideDuration,
+					&photo->session(),
+					[=] { SavePhotoToFile(photo); }),
+				&st::menuIconSaveImage);
+		}
 		// MZGram: its Copy Photo stands for this while its switch is on
 		if (!MZGram::CopyPhotoAction()) {
 			menu->addAction(tr::lng_context_copy_image(tr::now), [=] {

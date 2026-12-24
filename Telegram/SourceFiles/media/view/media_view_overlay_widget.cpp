@@ -101,6 +101,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "base/qt_signal_producer.h"
 #include "base/event_filter.h"
+#include "mzgram/mzgram_archive.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_lang.h"
 #include "main/main_account.h"
@@ -1729,7 +1730,10 @@ bool OverlayWidget::computeSaveButtonVisible() const {
 	} else if (_photo) {
 		return _photo->hasVideo() || _photoMedia->loaded();
 	} else if (_document) {
-		return _document->filepath(true).isEmpty() && !_document->loading();
+		// MZGram: a file that only the archive saved can still be saved
+		const auto path = _document->filepath(true);
+		return (path.isEmpty() || MZGram::InArchive(path))
+			&& !_document->loading();
 	} else {
 		return false;
 	}
@@ -3370,9 +3374,14 @@ void OverlayWidget::saveAs() {
 		const auto &location = _document->location(true);
 		const auto bytes = _documentMedia->bytes();
 		if (!bytes.isEmpty() || location.accessEnable()) {
-			QFileInfo alreadyInfo(location.name());
+			// MZGram: the archive's copy is saved under the file's own name
+			const auto archived = MZGram::InArchive(location.name());
+			QFileInfo alreadyInfo(archived ? QString() : location.name());
 			QDir alreadyDir(alreadyInfo.dir());
-			QString name = alreadyInfo.fileName(), filter;
+			QString name = archived
+				? _document->filename()
+				: alreadyInfo.fileName();
+			QString filter;
 			const auto mimeType = Core::MimeTypeForName(_document->mimeString());
 			QStringList p = mimeType.globPatterns();
 			QString pattern = p.isEmpty() ? QString() : p.front();
@@ -3540,7 +3549,9 @@ void OverlayWidget::shareAtTime() {
 void OverlayWidget::downloadMedia() {
 	if (!_photo && !_document) {
 		return;
-	} else if (Core::App().settings().askDownloadPath()) {
+	} else if (Core::App().settings().askDownloadPath()
+		// MZGram: view-once and deleted media, the path is always chosen
+		|| (_message && MZGram::AsksWhereToSave(_message))) {
 		return saveAs();
 	} else if (hasCopyMediaRestriction()) {
 		if (_stories && !hasCopyMediaRestriction(true)) {
