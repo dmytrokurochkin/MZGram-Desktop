@@ -2156,6 +2156,9 @@ win_mac:
 # revisions ride in the version for that, and the counter in front of them
 # flushes a cache whose generated source the CI prune had already deleted.
 # The wallet-engine patch rewrites those sources, so it is a dependency here.
+# MZGram: wallet-engine needs exactly serde 1.0.229, which is yanked from
+# crates.io. Cargo takes a yanked version only from a lock file, so the one
+# of wallet-engine is copied first.
 stage('tdesktop_rust', """
 version: 2.""" + tlottieRevision + '.' + walletEngineRevision + """
 depends:patches/wallet-engine.patch
@@ -2180,6 +2183,7 @@ win:
     cd tdesktop_rust
     echo pub use ::tlottie;> src\\lib.rs
     echo pub use ::wallet_engine;>> src\\lib.rs
+    copy /Y ..\\wallet-engine\\Cargo.lock .
     cargo add --path ..\\tlottie --features c-api
     cargo add --path ..\\wallet-engine
     cargo rustc --lib --release ^
@@ -2208,6 +2212,7 @@ mac:
     cargo new --lib --vcs none tdesktop_rust
     cd tdesktop_rust
     printf 'pub use ::tlottie;\\npub use ::wallet_engine;\\n' > src/lib.rs
+    cp ../wallet-engine/Cargo.lock .
     cargo add --path ../tlottie --features c-api
     cargo add --path ../wallet-engine
     buildOneArch() {

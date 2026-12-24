@@ -1036,6 +1036,9 @@ cd ..
 cargo new --lib --vcs none tdesktop_rust
 cd tdesktop_rust
 printf 'pub use ::tlottie;\npub use ::wallet_engine;\n' > src/lib.rs
+# MZGram: wallet-engine needs exactly serde 1.0.229, which is yanked from
+# crates.io. Cargo takes a yanked version only from a lock file.
+cp ../wallet-engine/Cargo.lock .
 cargo add --path ../tlottie --features c-api
 cargo add --path ../wallet-engine
 cargo rustc --lib --release \
