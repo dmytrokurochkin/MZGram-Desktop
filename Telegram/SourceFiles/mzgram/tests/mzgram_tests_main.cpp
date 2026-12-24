@@ -2094,6 +2094,85 @@ void TestDeletedChatStays() {
 		problems.join(u", "_q).toStdString().c_str());
 }
 
+// An album has one bubble for several messages: the deleted mark is there
+// once any file is deleted, only the deleted files are semi-transparent.
+void TestDeletedInAlbum() {
+	using MZGram::DeletedShown;
+	using MZGram::DeletedShownFor;
+	auto problems = QStringList();
+	if (DeletedShownFor(0, 1) != DeletedShown::None
+		|| DeletedShownFor(0, 4) != DeletedShown::None) {
+		problems.push_back(u"nothing deleted"_q);
+	}
+	if (DeletedShownFor(1, 4) != DeletedShown::Part
+		|| DeletedShownFor(3, 4) != DeletedShown::Part) {
+		problems.push_back(u"some files deleted"_q);
+	}
+	if (DeletedShownFor(1, 1) != DeletedShown::All
+		|| DeletedShownFor(4, 4) != DeletedShown::All) {
+		problems.push_back(u"all files deleted"_q);
+	}
+	if (!ReadSource("history/view/history_view_bottom_info.cpp").contains(u"MZGram::DeletedShownIn("_q)) {
+		problems.push_back(u"the date line does not use the rule"_q);
+	}
+	if (!ReadSource("history/view/media/history_view_media_grouped.cpp").contains(u"MZGram::DrawAlbumPart("_q)) {
+		problems.push_back(u"the album does not dim its files"_q);
+	}
+	Check(
+		problems.isEmpty(),
+		"an album shows which of its files are deleted",
+		problems.join(u", "_q).toStdString().c_str());
+}
+
+// "Save as" for view-once, timed and deleted media: one item in the menus,
+// a button in both viewers, and the archive's copy does not count as saved.
+void TestSaveKeptMedia() {
+	using MZGram::InsideFolders;
+	auto problems = QStringList();
+	const auto folders = QStringList{
+		u"D:/Downloads/MZGram/Saved Attachments/"_q,
+		u"D:/App/tdata/mzgram/media"_q,
+		QString(),
+	};
+	for (const auto &path : {
+			u"D:/Downloads/MZGram/Saved Attachments/1_2.mp4"_q,
+			u"D:/App/tdata/mzgram/media/1/2/3.jpg"_q,
+			u"D:/App/tdata/../tdata/mzgram/media/3.jpg"_q }) {
+		if (!InsideFolders(path, folders)) {
+			problems.push_back(u"not found in the archive: "_q + path);
+		}
+	}
+	for (const auto &path : {
+			QString(),
+			u"D:/Downloads/1_2.mp4"_q,
+			u"D:/App/tdata/mzgram/media2/3.jpg"_q,
+			u"D:/App/tdata/mzgram/media"_q }) {
+		if (InsideFolders(path, folders)) {
+			problems.push_back(u"wrongly in the archive: "_q + path);
+		}
+	}
+	const auto has = [&](const char *file, QStringView text) {
+		if (!ReadSource(file).contains(text)) {
+			problems.push_back(QString::fromLatin1(file)
+				+ u": "_q
+				+ text.toString());
+		}
+	};
+	has("history/history_item.cpp", u"return !MZGram::KeepsTimedMedia(this);");
+	has("mzgram/mzgram_context_actions.cpp", u"	AddSaveMediaAction(menu, item);");
+	has("history/history_inner_widget.cpp", u"MZGram::OffersSaveMedia(item)");
+	has("history/view/history_view_context_menu.cpp", u"MZGram::OffersSaveMedia(item)");
+	has("history/view/media/history_view_save_document_action.cpp", u"MZGram::OffersSaveMedia(item)");
+	has("media/view/media_view_overlay_widget.cpp", u"MZGram::InArchive(path)");
+	has("media/view/media_view_overlay_widget.cpp", u"MZGram::AsksWhereToSave(_message)");
+	has("chat_helpers/ttl_media_layer_widget.cpp", u"MZGram::SaveMediaAs(_item)");
+	has("data/data_file_click_handler.cpp", u"MZGram::InArchive(existing)");
+	Check(
+		problems.isEmpty(),
+		"view-once and deleted media can be saved to a chosen path",
+		problems.join(u", "_q).toStdString().c_str());
+}
+
 // "Check for updates": says latest, available or failed; an error is not
 // "the latest version".
 void TestManualUpdateCheck() {
@@ -4242,6 +4321,8 @@ int main() {
 		TestLanguagePickerIsWired,
 		TestLastSeenIsPlain,
 		TestDeletedChatStays,
+		TestDeletedInAlbum,
+		TestSaveKeptMedia,
 		TestManualUpdateCheck,
 		TestMZGramTextsAreInTheMZGramLanguage,
 		TestIpcLinkStaysOneRecord,

@@ -48,6 +48,21 @@ void CaptureMessage(not_null<HistoryItem*> item, const MTPMessage &message);
 // has the file: kept deleted messages and view-once media.
 void RestoreSavedMedia(not_null<HistoryItem*> item);
 
+// The archive's own copy of the message's file, empty for none.
+[[nodiscard]] QString SavedMediaPath(not_null<const HistoryItem*> item);
+
+// Whether the file is a copy the archive made, not one the user saved: then
+// saving it still has to be offered, under the file's own name.
+[[nodiscard]] bool InArchive(const QString &path);
+
+// Incoming view-once and timed media stays in the chat after it is opened
+// (HistoryItem::clearMediaAsExpired), so it may be saved as well.
+[[nodiscard]] bool KeepsTimedMedia(not_null<const HistoryItem*> item);
+
+// Kept view-once and timed media and the media of kept deleted messages:
+// saving it always asks for the path.
+[[nodiscard]] bool AsksWhereToSave(not_null<const HistoryItem*> item);
+
 // True when an edition would only strip view-once media that is kept.
 [[nodiscard]] bool KeepsMediaAgainst(
 	not_null<HistoryItem*> item,

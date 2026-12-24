@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_download_manager.h"
 #include "data/data_photo.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_archive.h"
 
 FileClickHandler::FileClickHandler(FullMsgId context)
 : _context(context) {
@@ -99,7 +100,13 @@ void DocumentSaveClickHandler::Save(
 			}
 			return;
 		}
-		const auto filepath = data->filepath(true);
+		// MZGram: "Save as" of the archive's copy starts in the last used
+		// folder with the file's own name
+		const auto existing = data->filepath(true);
+		const auto filepath = (mode == Mode::ToNewFile
+			&& MZGram::InArchive(existing))
+			? QString()
+			: existing;
 		const auto fileinfo = QFileInfo(filepath);
 		const auto filedir = filepath.isEmpty()
 			? QDir()

@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_context_actions.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
@@ -121,6 +122,8 @@ void AddSaveDocumentAction(
 		not_null<ListWidget*> list) {
 	if (!item || list->hasCopyMediaRestriction(item) || ItemHasTtl(item)) {
 		return;
+	} else if (MZGram::OffersSaveMedia(item)) {
+		return; // MZGram: its Save as stands for this for kept media
 	}
 	AddSaveDocumentAction(
 		Ui::Menu::CreateAddActionCallback(menu),

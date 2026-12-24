@@ -197,11 +197,6 @@ struct SessionSaves {
 	return result;
 }
 
-[[nodiscard]] QString SavedMediaPath(not_null<HistoryItem*> item) {
-	const auto path = MessageStore::Instance().mediaPath(KeyFor(item));
-	return (!path.isEmpty() && QFileInfo::exists(path)) ? path : QString();
-}
-
 // The entry is done: counted as saved, or as not downloaded (the link
 // expired, or any other reason).
 void Counted(const PendingSave &save, bool saved) {
@@ -554,6 +549,36 @@ void RestoreSavedMedia(not_null<HistoryItem*> item) {
 			document->setLocation(Core::FileLocation(path));
 		}
 	}
+}
+
+QString SavedMediaPath(not_null<const HistoryItem*> item) {
+	const auto path = MessageStore::Instance().mediaPath(KeyFor(item));
+	return (!path.isEmpty() && QFileInfo::exists(path)) ? path : QString();
+}
+
+bool InArchive(const QString &path) {
+	return InsideFolders(path, MessageStore::Instance().archiveFolders());
+}
+
+bool KeepsTimedMedia(not_null<const HistoryItem*> item) {
+	const auto media = item->media();
+	return media
+		&& media->ttlSeconds()
+		&& KeepSelfDestructing()
+		&& SavesChat(item->history()->peer)
+		&& !item->out();
+}
+
+bool AsksWhereToSave(not_null<const HistoryItem*> item) {
+	const auto media = item->media();
+	if (!media || media->webpage() || media->game() || media->invoice()) {
+		return false;
+	}
+	const auto document = media->document();
+	return (media->photo() || (document && !document->sticker()))
+		&& (media->ttlSeconds()
+			? KeepsTimedMedia(item)
+			: IsPreservedDeleted(item));
 }
 
 bool KeepsMediaAgainst(

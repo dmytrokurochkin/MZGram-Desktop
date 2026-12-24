@@ -158,6 +158,8 @@ Each item has its own switch.
 | Deleted messages are kept | In every chat, another person's message stays after they delete it, from a local copy. Telegram removes it. Your own messages are never kept. On by default. | 1.0.0 |
 | Edit history | Every earlier version of another person's edited message is kept and shown in an edit history window opened from the message. | 1.0.0 |
 | View-once media kept | View-once media of other people is kept with its file. | 1.0.0 |
+| Saving view-once and deleted media | View-once and timed photos, videos, voice and round messages, and the media of kept deleted messages, have Save as in the message menu, a button in the view-once window and a download button in the media viewer. You always choose where the file goes; when the server no longer gives it, the archive's copy is saved. Telegram does not let you save view-once media. | Next release |
+| Deleted files in an album | In a group of files or photos only the deleted ones are dimmed, and the deleted mark shows as soon as one of them is deleted. | Next release |
 | Chats with only deleted messages stay | When the other side deletes the only message of a chat or its whole history, the chat stays in the chat list with the newest kept message while the app runs. After a restart the chat list comes from the server, which no longer lists such a chat; the kept messages are there again when the chat is opened. | 1.0.2 |
 | Archive switches | Separate switches for deleted messages, edit history, media files, formatting and reactions. | 1.0.0 |
 | Keep messages from | Four switches, all on by default: from users, from bots, in groups, in channels. A bot's message follows From bots in any chat; other messages follow the kind of chat, and a channel writing in a group or an anonymous admin counts as the group. Turning one off stops new saves; what is kept stays. | 1.0.9 |
@@ -278,6 +280,7 @@ Yes: present. No: absent. Partly: present in a narrower form.
 | Feature | Android | Desktop |
 |---|---|---|
 | Deleted messages, edit history, view-once media kept | Yes | Yes |
+| Saving view-once and deleted media | Yes, to the gallery | Yes, to a path you choose |
 | Keep messages from users, bots, groups, channels | Yes | Yes |
 | Archive size by kind | Yes | Yes |
 | Download in advance by the kind of chat, archive counters | Yes | Yes |
