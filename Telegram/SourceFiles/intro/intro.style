@@ -15,14 +15,10 @@ introCoverMaxWidth: 880px;
 introCoverIconsMinSkip: 120px;
 introCoverLeft: icon {{ "intro_left", introCoverIconsFg }};
 introCoverRight: icon {{ "intro_right", introCoverIconsFg }};
-introCoverIcon: icon {
-	{ "intro_plane_trace", introCoverPlaneTrace },
-	{ "intro_plane_inner", introCoverPlaneInner },
-	{ "intro_plane_outer", introCoverPlaneOuter },
-	{ "intro_plane_top", introCoverPlaneTop },
-};
-introCoverIconLeft: 50px;
-introCoverIconTop: 46px;
+// MZGram: own logo, in the middle, leaves with its head forward.
+introCoverIcon: icon {{ "mzgram_intro_logo", introCoverPlaneTop }};
+introCoverIconLeft: 0px;
+introCoverIconTop: 18px;
 
 introSettingsSkip: 10px;
 
@@ -63,7 +59,7 @@ introDescriptionTop: 34px;
 
 introLink: defaultLinkButton;
 
-introPlaneWidth: 48px;
+introPlaneWidth: -48px;
 introPlaneHeight: 38px;
 introHeight: 406px;
 introStepTopMin: 76px;
@@ -191,4 +187,4 @@ introQrStepsTop: 232px;
 introQrStepMargins: margins(20px, 8px, 0px, 0px);
 introQrSkipTop: 360px;
 introQrCenterSize: 44px;
-introQrPlane: icon {{ "intro_qr_plane", activeButtonFg }};
+introQrPlane: icon {{ "mzgram_qr_logo", activeButtonFg }};

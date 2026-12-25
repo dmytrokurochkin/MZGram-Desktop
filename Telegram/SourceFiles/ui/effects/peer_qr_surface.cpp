@@ -48,24 +48,25 @@ constexpr auto kShadowAlpha = 0.13;
 constexpr auto kImageScale = 4;
 constexpr auto kQrOversample = 2;
 constexpr auto kSolveIterations = 24;
-constexpr auto kPlaneCenterX = 0.46;
-constexpr auto kPlaneCenterY = 0.525;
+// MZGram: our logo looks to the left and swims, so it only sways.
+constexpr auto kPlaneCenterX = 0.5;
+constexpr auto kPlaneCenterY = 0.5;
 constexpr auto kBloomDuration = crl::time(800);
 constexpr auto kBloomSpread = 0.6;
 constexpr auto kFlyInDuration = crl::time(500);
-constexpr auto kLoopPeriod = crl::time(900);
-constexpr auto kPlaneMinWidth = 0.44;
-constexpr auto kPlaneAxisAngle = 35.;
-constexpr auto kPlaneAxisX = 0.452;
-constexpr auto kPlaneAxisY = 0.394;
-constexpr auto kPlaneTurn = 8.6;
+constexpr auto kLoopPeriod = crl::time(1800);
+constexpr auto kPlaneMinWidth = 1.;
+constexpr auto kPlaneAxisAngle = 0.;
+constexpr auto kPlaneAxisX = 0.5;
+constexpr auto kPlaneAxisY = 0.5;
+constexpr auto kPlaneTurn = -6.;
 constexpr auto kFlyInOffset = 0.55;
 constexpr auto kFlyInScale = 0.5;
 constexpr auto kStreakAlpha = 0.18;
 constexpr auto kStreakLength = 0.45;
 constexpr auto kStreakWidth = 0.05;
 constexpr auto kStreakTravel = 2.5;
-constexpr auto kStreakSourceAngle = 39.;
+constexpr auto kStreakSourceAngle = 168.;
 constexpr auto kStreakSourceDistance = 2.5;
 constexpr auto kStreakLanes = std::array{ -0.78, -0.58, 0.66, -0.38, 0.80 };
 constexpr auto kSwapDelay = crl::time(40);
@@ -443,7 +444,7 @@ struct BackgroundRequest {
 	{
 		auto p = QPainter(&result);
 		auto hq = PainterHighQualityEnabler(p);
-		auto svg = QSvgRenderer(u":/gui/plane_white.svg"_q);
+		auto svg = QSvgRenderer(u":/gui/mzgram_white.svg"_q);
 		svg.render(&p, QRectF(QPointF(), QSizeF(result.size())));
 	}
 	result.setDevicePixelRatio(ratio);
@@ -638,7 +639,7 @@ void ClipOutside(
 		const auto eased = anim::easeOutCubic(1., progress);
 		const auto offset = kFlyInOffset * radius * (1. - eased) / M_SQRT2;
 		return {
-			.shift = QPointF(-offset, offset),
+			.shift = QPointF(offset, offset / 4.),
 			.scale = kFlyInScale + (1. - kFlyInScale) * eased,
 			.opacity = std::min(2. * progress, 1.),
 			.streaks = progress,
