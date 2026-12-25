@@ -334,7 +334,7 @@ bool update() {
 	// (mzgram_update_install.h).
 	using namespace MZGram::UpdateInstall;
 	const auto backupFolder = workDir + kBackupFolder;
-	if (!mkpath(backupFolder.c_str())) {
+	if (!mkpath(backupFolder.c_str(), S_IRWXU)) {
 		writeLog("Error: failed to create the backup folder");
 		delFolder();
 		return false;
