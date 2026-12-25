@@ -238,7 +238,8 @@ else()
     if (DESKTOP_APP_USE_PACKAGED)
         include(GNUInstallDirs)
         set(widget_helper_destination "${CMAKE_INSTALL_BINDIR}/TelegramHelpers")
-        if (NOT DESKTOP_APP_SPECIAL_TARGET)
+        # MZGram: its releases are archives like Telegram's own, the helper is next to the app.
+        if (NOT DESKTOP_APP_SPECIAL_TARGET AND NOT DEFINED MZGRAM_VERSION_CODE)
             file(RELATIVE_PATH widget_helper_folder
                 "${CMAKE_INSTALL_FULL_BINDIR}"
                 "${CMAKE_INSTALL_FULL_LIBEXECDIR}/TelegramDesktop")
