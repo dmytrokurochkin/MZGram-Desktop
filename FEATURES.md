@@ -147,7 +147,7 @@ Each item has its own switch.
 | Feature | What it does | Since |
 |---|---|---|
 | Signed releases | Every release APK is signed with the MZGram key, with a key rotation from the earlier key so it installs over earlier MZGram builds and keeps their data (up to 1.0.3; the next release has its own package and is installed beside them). `SHA256SUMS` and the signing certificate are published with each release. | 1.0.0 |
-| Telegram for Android base | Based on Telegram for Android 13.1.1 (from 1.0.10; 13.0.3 in 1.0.7 to 1.0.9). It needs Android 6.0 or newer: Telegram 13.0 dropped Android 5. | 1.0.7 |
+| Telegram for Android base | Based on Telegram for Android 13.4.6 (from the next version; 13.3.1 in 1.0.11, 13.1.1 in 1.0.10, 13.0.3 in 1.0.7 to 1.0.9). It needs Android 6.0 or newer: Telegram 13.0 dropped Android 5. | 1.0.7 |
 
 ## Desktop
 
@@ -158,7 +158,7 @@ Each item has its own switch.
 | Deleted messages are kept | In every chat, another person's message stays after they delete it, from a local copy. Telegram removes it. Your own messages are never kept. On by default. | 1.0.0 |
 | Edit history | Every earlier version of another person's edited message is kept and shown in an edit history window opened from the message. | 1.0.0 |
 | View-once media kept | View-once media of other people is kept with its file. | 1.0.0 |
-| Saving view-once and deleted media | View-once and timed photos, videos, voice and round messages, and the media of kept deleted messages, have Save as in the message menu, a button in the view-once window and a download button in the media viewer. You always choose where the file goes; when the server no longer gives it, the archive's copy is saved. Telegram does not let you save view-once media. | Next release |
+| Saving view-once and deleted media | View-once and timed photos, videos, voice and round messages, and the media of kept deleted messages, have Save as in the message menu, a button in the view-once window and a download button in the media viewer. It also works for one file of an album. You always choose where the file goes; when the server no longer gives it, the archive's copy is saved. Telegram does not let you save view-once media. | Next release |
 | Deleted files in an album | In a group of files or photos only the deleted ones are dimmed, and the deleted mark shows as soon as one of them is deleted. | Next release |
 | Chats with only deleted messages stay | When the other side deletes the only message of a chat or its whole history, the chat stays in the chat list with the newest kept message while the app runs. After a restart the chat list comes from the server, which no longer lists such a chat; the kept messages are there again when the chat is opened. | 1.0.2 |
 | Archive switches | Separate switches for deleted messages, edit history, media files, formatting and reactions. | 1.0.0 |
