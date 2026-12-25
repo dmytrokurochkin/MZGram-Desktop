@@ -38,7 +38,7 @@ void DrawDimmed(QPainter &p, QRect rect, Fn<void(QPainter&)> draw) {
 	layer.setDevicePixelRatio(ratio);
 	layer.fill(Qt::transparent);
 	{
-		Painter q(&layer);
+		auto q = QPainter(&layer);
 		q.translate(-rect.topLeft());
 		draw(q);
 	}

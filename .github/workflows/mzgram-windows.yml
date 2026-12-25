@@ -230,6 +230,16 @@ jobs:
             ${{ env.LibrariesPath }}\cache_keys\*
           key: ${{ steps.cache-libs.outputs.cache-primary-key }}
 
+      # Four compiler processes on Telegram's own sources do not fit in the
+      # memory of the x64 runner (error C1060), see mzgram-desktop-release.yml.
+      - name: Page file.
+        if: matrix.arch == 'x64'
+        uses: al-cheb/configure-pagefile-action@a3b6ebd6b634da88790d9c58d4b37a7f4a7b8708
+        with:
+          minimum-size: 16GB
+          maximum-size: 40GB
+          disk-root: "D:"
+
       # An empty debug information format keeps PDBs from eating the disk the
       # dependency tree already left thin, as upstream does.
       - name: Build.
