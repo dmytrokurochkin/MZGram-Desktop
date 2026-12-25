@@ -1756,6 +1756,11 @@ void TestReleasesCarryTheUpdater() {
 	if (!checker.contains(u"MZGram::Update::PreparedCode(readyPath)"_q)) {
 		problems.push_back(u"the prepared MZGram version is not checked"_q);
 	}
+	// Since 7.5 Telegram Desktop installs only packages it signed on Windows,
+	// both before the restart and when it starts the Updater.
+	if (checker.count(u"if (MZGram::Update::PreparedReady()) {"_q) != 2) {
+		problems.push_back(u"a prepared update is refused on Windows"_q);
+	}
 	if (!read(u"core/sandbox.cpp"_q).contains(u"MZGram::Update::PreparedReady()"_q)
 		|| !read(u"core/launcher.cpp"_q).contains(u"MZGram::Update::PreparedReady()"_q)) {
 		problems.push_back(u"a prepared update is not installed"_q);

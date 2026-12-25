@@ -46,6 +46,7 @@ class ImportsTest(unittest.TestCase):
 
     def test_only_windows_dlls_pass(self):
         self.assertEqual([], check.foreign(["KERNEL32.dll", "api-ms-win-core-heap-l1-1-0.dll", "ODBC32.dll", "bcryptprimitives.dll"]))
+        self.assertEqual([], check.foreign(["SspiCli.dll", "mscms.dll", "netutils.dll", "srvcli.dll"]))
         self.assertEqual(["Qt6Core.dll", "libpq.dll"], check.foreign(["USER32.dll", "libpq.dll", "Qt6Core.dll"]))
 
     def test_reads_the_delay_load_table(self):
