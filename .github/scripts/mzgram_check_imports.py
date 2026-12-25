@@ -18,7 +18,9 @@ import sys
 # DLLs that come with Windows 10 version 1809, the oldest Windows MZGram
 # runs on (Qt 6 needs it; Telegram's own x64 build is made with Qt 5 for
 # Windows 7). icuuc.dll is Windows' ICU since 1703, which Qt 6 links to; the
-# API sets are resolved by the loader. Nothing else may be imported.
+# API sets are resolved by the loader. Newer Windows SDKs import the functions
+# of netapi32 and secur32 straight from netutils, srvcli and sspicli, which
+# Windows has since 7. Nothing else may be imported.
 SYSTEM = {
     "advapi32.dll", "authz.dll", "avrt.dll", "bcrypt.dll",
     "bcryptprimitives.dll", "comctl32.dll", "comdlg32.dll", "crypt32.dll",
@@ -26,10 +28,12 @@ SYSTEM = {
     "dbghelp.dll", "dnsapi.dll", "dwmapi.dll", "dwrite.dll", "dxgi.dll",
     "gdi32.dll", "gdiplus.dll", "hid.dll", "icuuc.dll", "imm32.dll",
     "iphlpapi.dll", "kernel32.dll", "mf.dll", "mfplat.dll", "mfreadwrite.dll",
-    "mpr.dll", "msimg32.dll", "ncrypt.dll", "netapi32.dll", "ntdll.dll",
+    "mpr.dll", "mscms.dll", "msimg32.dll", "ncrypt.dll", "netapi32.dll",
+    "netutils.dll", "ntdll.dll",
     "odbc32.dll", "ole32.dll", "oleaut32.dll", "powrprof.dll", "propsys.dll",
     "psapi.dll", "rpcrt4.dll", "secur32.dll", "setupapi.dll", "shcore.dll",
-    "shell32.dll", "shlwapi.dll", "uiautomationcore.dll", "user32.dll",
+    "shell32.dll", "shlwapi.dll", "srvcli.dll", "sspicli.dll",
+    "uiautomationcore.dll", "user32.dll",
     "userenv.dll", "uxtheme.dll", "version.dll", "winhttp.dll", "winmm.dll",
     "winspool.drv", "wintrust.dll", "ws2_32.dll", "wtsapi32.dll",
 }

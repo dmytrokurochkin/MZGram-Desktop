@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_unpack.h"
 #include "core/update_verify.h"
 #include "core/version.h"
+#include "mzgram/mzgram_self_update.h"
 #include "mzgram/mzgram_self_update_rules.h"
 #include "mzgram/mzgram_update.h"
 #include "data/data_channel.h"
@@ -2272,6 +2273,11 @@ namespace {
 bool checkReadyUpdate() {
 #if defined Q_OS_MACOS || defined Q_OS_WIN
 #ifndef TDESKTOP_DISABLE_AUTOUPDATE
+	// MZGram: an update MZGram prepared has no package signed by Telegram,
+	// its archive was checked by SHA-256 before it was unpacked.
+	if (MZGram::Update::PreparedReady()) {
+		return PromoteReadyUpdater();
+	}
 	return CheckKeptUpdatePackage();
 #else // !TDESKTOP_DISABLE_AUTOUPDATE
 	return false;
@@ -2344,6 +2350,11 @@ bool checkReadyUpdate() {
 #if defined Q_OS_MACOS || defined Q_OS_WIN
 ReadyUpdateInstall prepareReadyUpdate() {
 #ifndef TDESKTOP_DISABLE_AUTOUPDATE
+	if (MZGram::Update::PreparedReady()) { // MZGram: see checkReadyUpdate
+		return PromoteReadyUpdater()
+			? ReadyUpdateInstall::Unpacked
+			: ReadyUpdateInstall::Failed;
+	}
 	const auto working = cWorkingDir();
 	const auto package = Platform::ReadyUpdatePackagePath(working);
 	auto error = QString();
