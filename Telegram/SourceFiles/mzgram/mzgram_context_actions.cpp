@@ -456,6 +456,7 @@ void SavePhotoAs(not_null<HistoryItem*> item, not_null<PhotoData*> photo) {
 	};
 	FileDialog::GetWritePath(
 		Core::App().getFileDialogParent(),
+		// Telegram's own text: the same dialog as its "Save image as"
 		tr::lng_save_photo(tr::now),
 		u"JPEG Image (*.jpg);;"_q + FileDialog::AllFilesFilter(),
 		filedialogDefaultName(
@@ -504,6 +505,7 @@ void AddSaveMediaAction(
 	if (document && document->loading()) {
 		return; // The menu has "Cancel download" then
 	}
+	// Telegram's own text: the item stands where Telegram's "Save as" does
 	const auto text = !document
 		? tr::lng_context_save_image(tr::now)
 		: document->isVideoFile()
