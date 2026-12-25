@@ -133,11 +133,25 @@ private:
 			request.setRawHeader("If-None-Match", _state.etag.toUtf8());
 		}
 		request.setTransferTimeout(15000);
+#ifdef MZGRAM_TEST_HOOKS
+		// GitHub answers a runner's shared address only a few times an hour
+		// without a token, the test would wait for nothing.
+		if (const auto token = qgetenv("GH_TOKEN"); !token.isEmpty()) {
+			request.setRawHeader("Authorization", "Bearer " + token);
+		}
+#endif // MZGRAM_TEST_HOOKS
 		_reply = _network.get(request);
 		QObject::connect(_reply, &QNetworkReply::finished, [=] {
 			const auto reply = base::take(_reply);
 			const auto status = reply->attribute(
 				QNetworkRequest::HttpStatusCodeAttribute).toInt();
+#ifdef MZGRAM_TEST_HOOKS
+			if (status != 200 && status != 304) {
+				LOG(("MZGram Update Error: the check got HTTP %1, %2."
+					).arg(status
+					).arg(reply->errorString()));
+			}
+#endif // MZGRAM_TEST_HOOKS
 			// Anything but an answer (no network, the rate limit) is
 			// silent for the periodic check, Failed for the user's one.
 			const auto outcome = ApplyManual(
