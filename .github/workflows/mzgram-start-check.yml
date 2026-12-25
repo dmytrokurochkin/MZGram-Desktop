@@ -1,0 +1,134 @@
+name: MZGram start check
+
+# Starts a finished test build on a clean machine and takes a picture of its
+# first window. It answers what the compile check cannot: whether the program
+# starts at all, stays running and shows its own window.
+#
+# The build is not made here. It is taken from the artifacts of a "MZGram
+# Windows" or "MZGram Linux" run: give the number of that run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      windows_run:
+        description: 'Run number of MZGram Windows, empty to skip'
+        required: false
+      linux_run:
+        description: 'Run number of MZGram Linux, empty to skip'
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.arch }}
+    if: ${{ inputs.windows_run != '' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+
+    steps:
+      - name: Download the build.
+        uses: actions/download-artifact@v7
+        with:
+          name: MZGram-Windows-${{ matrix.arch }}-Debug
+          path: app
+          run-id: ${{ inputs.windows_run }}
+          github-token: ${{ github.token }}
+
+      - name: Start it and take a picture.
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory app\TelegramForcePortable, shots | Out-Null
+          $exe = (Resolve-Path app\MZGram.exe).Path
+          (Get-Item $exe).VersionInfo | Format-List ProductName, FileVersion, CompanyName
+          $app = Start-Process $exe -PassThru -WorkingDirectory (Split-Path $exe)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          foreach ($i in 1..4) {
+            Start-Sleep 12
+            $app.Refresh()
+            if ($app.HasExited) { break }
+            "{0} s: running, window '{1}'" -f ($i * 12), $app.MainWindowTitle
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($shot)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $shot.Save("$PWD\shots\start-$i.png")
+          }
+          Get-ChildItem app\TelegramForcePortable -Recurse -Filter log*.txt |
+            ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+          if ($app.HasExited) {
+            throw "MZGram closed by itself, exit code $($app.ExitCode)"
+          }
+          if ($app.MainWindowHandle -eq 0) { throw 'MZGram runs, but has no window' }
+          Stop-Process -Id $app.Id
+
+      - name: Keep the pictures.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: start-Windows-${{ matrix.arch }}
+          path: shots
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    if: ${{ inputs.linux_run != '' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+
+    steps:
+      - name: Download the build.
+        uses: actions/download-artifact@v7
+        with:
+          name: MZGram-Linux-${{ matrix.arch }}-Debug
+          path: dl
+          run-id: ${{ inputs.linux_run }}
+          github-token: ${{ github.token }}
+
+      - name: Install a screen to draw on.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb x11-utils imagemagick openbox dbus-x11 \
+            libgtk-3-0t64 libegl1 libgl1 libopengl0 libxcb-cursor0 >/dev/null
+
+      - name: Start it and take a picture.
+        env:
+          DISPLAY: ':99'
+        run: |
+          mkdir -p app/TelegramForcePortable shots
+          tar -xzf dl/*.tar.gz -C app
+          Xvfb :99 -screen 0 1280x800x24 &
+          sleep 2
+          openbox &
+          dbus-run-session -- app/MZGram &
+          sleep 3
+          alive=1
+          for i in 1 2 3 4; do
+            sleep 12
+            pgrep -x MZGram >/dev/null || { alive=0; break; }
+            echo "$((i * 12)) s: running"
+            import -window root "shots/start-$i.png"
+          done
+          xwininfo -root -tree | grep -i mzgram || true
+          find app/TelegramForcePortable -name 'log*.txt' -print -exec tail -n 60 {} \;
+          test "$alive" = 1
+          xwininfo -root -tree | grep -qi mzgram
+          pkill -x MZGram
+
+      - name: Keep the pictures.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: start-Linux-${{ matrix.arch }}
+          path: shots
