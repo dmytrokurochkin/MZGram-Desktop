@@ -490,7 +490,7 @@ void SaveMediaAs(not_null<HistoryItem*> item) {
 }
 
 bool OffersSaveMedia(not_null<const HistoryItem*> item) {
-	return !item->groupId() && AsksWhereToSave(item);
+	return AsksWhereToSave(item);
 }
 
 void AddSaveMediaAction(
@@ -632,9 +632,12 @@ void AddForwardNoQuoteAction(
 void AddMessageMenuActions(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<HistoryItem*> item,
+		HistoryItem *fileItem,
 		not_null<Window::SessionController*> controller,
 		bool copyRestricted) {
-	AddSaveMediaAction(menu, item);
+	if (fileItem) {
+		AddSaveMediaAction(menu, fileItem);
+	}
 	AddRepeatMessageAction(menu, item, controller);
 	AddMessageDetailsAction(menu, item, controller);
 	AddSaveMessageAction(menu, item, controller);

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """MZGram.exe needs nothing but Windows itself.
 
-The release zips carry only MZGram.exe and Updater.exe, so every DLL the
-executables import (also delay-loaded ones) must come with Windows. Qt links
-every SQL driver it was built with into a static app: on the Windows x64
-runners, where PostgreSQL is installed, that put libpq.dll into the imports
-of MZGram.exe up to 1.0.4, and MZGram did not start on a computer without it.
+The release zips carry only MZGram.exe, Updater.exe and the helper process in
+modules (TelegramWidgetHelper.exe), so every DLL the executables import (also
+delay-loaded ones) must come with Windows. Qt links every SQL driver it was
+built with into a static app: on the Windows x64 runners, where PostgreSQL is
+installed, that put libpq.dll into the imports of MZGram.exe up to 1.0.4, and
+MZGram did not start on a computer without it.
 
 Usage: mzgram_check_imports.py MZGram.exe [Updater.exe ...]
 """

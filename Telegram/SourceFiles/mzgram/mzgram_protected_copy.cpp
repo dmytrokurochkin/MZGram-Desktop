@@ -156,6 +156,7 @@ void SendFile(not_null<ApiWrap*> api, const Copy &copy) {
 			voice ? voice->waveform : VoiceWaveform(),
 			copy.document->duration(),
 			(copy.plan.kind == CopyKind::Round),
+			nullptr,
 			copy.action);
 	} break;
 	case CopyKind::File: {

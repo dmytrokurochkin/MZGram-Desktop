@@ -150,16 +150,16 @@ jobs:
             ${{ env.LibrariesPath }}\*
             !${{ env.LibrariesPath }}\cache_keys
             ${{ env.LibrariesPath }}\cache_keys\*
-          key: ${{ runner.OS }}-${{ matrix.arch }}-libs-qt6-debug-${{ env.CACHE_KEY }}
-          restore-keys: ${{ runner.OS }}-${{ matrix.arch }}-libs-qt6-debug-
+          key: ${{ runner.OS }}-${{ matrix.arch }}-libs-debug-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.OS }}-${{ matrix.arch }}-libs-debug-
 
-      # skip-release is what keeps this inside the runner's disk. qt6 is not a
-      # preference: prepare.py builds no Qt5 for the ARM64 target.
+      # skip-release is what keeps this inside the runner's disk.
       # mzgram_run_logged.py shows the errors on the run's page, here and below
       - name: Libraries.
         run: |
+          set CARGO_INCREMENTAL=0
           python %TBUILD%\%REPO_NAME%\.github\scripts\mzgram_run_logged.py ^
-          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent qt6
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
 
       # The release code of the newest v* tag (0 before the first one): the
       # update bar compares it with the latest GitHub release
@@ -207,12 +207,11 @@ jobs:
           done
           df -h /c
 
-      # Keeps what the build reads from Libraries. Since Telegram Desktop 7.3.1
-      # that includes the generated tdesktop_rust/out/src/wallet_engine/
-      # wallet_engine.cpp (cmake/external/wallet_engine), which is no header.
+      # Keeps what the build reads from Libraries and the Rust sources that
+      # tdesktop_rust is built again from (Telegram/build/libraries_prune.sh).
       - name: Free up some disk space.
         shell: bash
-        run: find $LibrariesPath '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/tdesktop_rust/out/src/*' ')' -type f ')' -o -empty ')' -delete
+        run: bash "$TBUILD/$REPO_NAME/Telegram/build/libraries_prune.sh" "$LibrariesPath" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
 
       - name: Save ThirdParty cache.
         if: steps.cache-third-party.outputs.cache-hit != 'true'
@@ -240,7 +239,6 @@ jobs:
 
           call configure.bat ^
           ${{ matrix.configure_arch }} ^
-          qt6 ^
           %MZGRAM_API% ^
           -D CMAKE_CONFIGURATION_TYPES=Debug ^
           -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
@@ -259,13 +257,13 @@ jobs:
           python %TBUILD%\%REPO_NAME%\.github\scripts\mzgram_run_logged.py ^
           %TBUILD%\%REPO_NAME%\out\Debug\mzgram_tests.exe
 
-      # Every DLL MZGram.exe and Updater.exe import comes with Windows: the zip
-      # carries nothing else (.github/scripts/mzgram_check_imports.py).
+      # Every DLL MZGram.exe, Updater.exe and the widget helper import comes
+      # with Windows: the zip carries no other (.github/scripts/mzgram_check_imports.py).
       - name: Check imports.
         shell: bash
         run: |
           python "$TBUILD/$REPO_NAME/.github/scripts/test_mzgram_check_imports.py"
-          python "$TBUILD/$REPO_NAME/.github/scripts/mzgram_check_imports.py" "$TBUILD/$REPO_NAME/out/Debug/MZGram.exe" "$TBUILD/$REPO_NAME/out/Debug/Updater.exe"
+          python "$TBUILD/$REPO_NAME/.github/scripts/mzgram_check_imports.py" "$TBUILD/$REPO_NAME/out/Debug/MZGram.exe" "$TBUILD/$REPO_NAME/out/Debug/Updater.exe" "$TBUILD/$REPO_NAME/out/Debug/modules/${{ matrix.arch }}/TelegramWidgetHelper.exe"
 
       # The latest release installs this build over itself with its own
       # Updater, the data staying (.github/scripts/mzgram_self_update_test.ps1).
@@ -282,6 +280,9 @@ jobs:
           mkdir artifact
           move %OUT%\MZGram.exe artifact\
           move %OUT%\Updater.exe artifact\
+          rem The separate process for widgets and code highlighting, found in modules
+          robocopy %OUT%\modules artifact\modules /E & if errorlevel 8 exit /b 1
+          exit /b 0
 
       - name: Upload artifact.
         uses: actions/upload-artifact@v7

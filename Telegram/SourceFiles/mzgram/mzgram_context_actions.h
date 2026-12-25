@@ -89,8 +89,7 @@ void AddForwardNoQuoteAction(
 void SaveMediaAs(not_null<HistoryItem*> item);
 
 // Whether AddSaveMediaAction adds its item, so Telegram's own "Save as" is
-// not added. The files of an album keep Telegram's item: it is made for the
-// file under the cursor.
+// not added. In an album the item is the one of the file under the cursor.
 [[nodiscard]] bool OffersSaveMedia(not_null<const HistoryItem*> item);
 
 // "Save as" for kept view-once and timed media and for the media of kept
@@ -104,10 +103,13 @@ void AddSaveMediaAction(
 // topics, replies and other sections: Save as for kept media, then Repeat,
 // Details, Save Message, Set a reminder, Forward without sender, Copy
 // Photo, Delete Downloaded File, each behind its own switch, and Ask AI
-// where copying is allowed.
+// where copying is allowed. An album's menu may be about the whole album:
+// fileItem is then the file under the cursor, or null, and Save as is about
+// that file.
 void AddMessageMenuActions(
 	not_null<Ui::PopupMenu*> menu,
 	not_null<HistoryItem*> item,
+	HistoryItem *fileItem,
 	not_null<Window::SessionController*> controller,
 	bool copyRestricted);
 

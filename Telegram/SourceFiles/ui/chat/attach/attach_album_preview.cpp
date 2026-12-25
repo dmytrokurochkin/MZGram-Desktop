@@ -11,8 +11,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/effects/spoiler_mess.h"
 #include "ui/painter.h"
-#include "styles/style_chat.h"
+
 #include "styles/style_boxes.h"
+#include "styles/style_chat.h"
 #include "styles/style_layers.h"
 
 #include <QtWidgets/QApplication>
@@ -48,6 +49,17 @@ AlbumPreview::AlbumPreview(
 }
 
 AlbumPreview::~AlbumPreview() = default;
+
+void AlbumPreview::setReorderOnly() {
+	for (const auto &thumb : _thumbs) {
+		thumb->setReorderOnly();
+	}
+}
+
+void AlbumPreview::setThumbnail(int index, QImage image) {
+	_thumbs[index]->setAlbumImage(std::move(image));
+	update();
+}
 
 void AlbumPreview::setSendWay(SendFilesWay way) {
 	if (_sendWay != way) {
@@ -391,7 +403,7 @@ void AlbumPreview::updateSize() {
 }
 
 void AlbumPreview::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	if (!_sendWay.sendImagesAsPhotos()) {
 		paintFiles(p, e->rect());
@@ -402,7 +414,7 @@ void AlbumPreview::paintEvent(QPaintEvent *e) {
 	}
 }
 
-void AlbumPreview::paintAlbum(Painter &p) const {
+void AlbumPreview::paintAlbum(QPainter &p) const {
 	const auto shrink = _shrinkAnimation.value(_draggedThumb ? 1. : 0.);
 	const auto moveProgress = _finishDragAnimation.value(1.);
 	const auto left = contentLeft();
@@ -429,7 +441,7 @@ void AlbumPreview::paintAlbum(Painter &p) const {
 	}
 }
 
-void AlbumPreview::paintPhotos(Painter &p, QRect clip) const {
+void AlbumPreview::paintPhotos(QPainter &p, QRect clip) const {
 	const auto left = (st::boxWideWidth - st::sendMediaPreviewSize) / 2;
 	auto top = 0;
 	const auto outerWidth = width();
@@ -452,7 +464,7 @@ void AlbumPreview::paintPhotos(Painter &p, QRect clip) const {
 	}
 }
 
-void AlbumPreview::paintFiles(Painter &p, QRect clip) const {
+void AlbumPreview::paintFiles(QPainter &p, QRect clip) const {
 	const auto left = (st::boxWideWidth - st::sendMediaPreviewSize) / 2;
 	const auto outerWidth = width();
 	if (!_hasMixedFileHeights) {

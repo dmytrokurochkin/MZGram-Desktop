@@ -52,6 +52,8 @@ const std::vector<const char*> &RenamedKeys() {
 		"lng_export_progress",
 		"lng_outdated_soon",
 		"lng_outdated_now",
+		"lng_logout_set_passcode_about",
+		"lng_wallet_protection_open_warning_lock",
 	};
 	return result;
 }
