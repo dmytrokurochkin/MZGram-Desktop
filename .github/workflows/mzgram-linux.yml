@@ -48,7 +48,7 @@ jobs:
       - name: First set up.
         run: |
           sudo apt update
-          curl -sSL https://install.python-poetry.org | python3 -
+          sudo apt install -y python3-jinja2
           # Only the statistics run ccache outside the image
           if [ "$(uname -m)" = x86_64 ]; then
             curl -sSL https://github.com/ccache/ccache/releases/download/v4.13.6/ccache-4.13.6-linux-x86_64-glibc.tar.xz \
@@ -58,8 +58,7 @@ jobs:
           fi
           echo "CCACHE_DIR=$RUNNER_TEMP/.tdesktop-cache" >> $GITHUB_ENV
           cd Telegram/build/docker/centos_env
-          poetry install
-          DOCKERFILE=$(DEBUG= LTO= poetry run gen_dockerfile)
+          DOCKERFILE=$(DEBUG= LTO= /usr/bin/python3 gen_dockerfile.py)
           echo "$DOCKERFILE" > Dockerfile
           rm -rf __pycache__
 
@@ -160,6 +159,7 @@ jobs:
           -v $PWD:/usr/src/tdesktop \
           -v $CCACHE_DIR:/var/cache/ccache \
           -e CONFIG=Debug \
+          -e KEEP_GOING=1 \
           -e CCACHE_SLOPPINESS=pch_defines,time_macros \
           $IMAGE_TAG \
           env -u CCACHE_DISABLE /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
@@ -197,9 +197,11 @@ jobs:
         run: |
           test -f out/Debug/MZGram
           test -f out/Debug/Updater
+          # The separate process for widgets and code highlighting
+          test -f out/Debug/TelegramHelpers/TelegramWidgetHelper
           mkdir artifact
           file out/Debug/MZGram out/Debug/Updater
-          tar -czf artifact/MZGram-Linux-${{ matrix.arch }}-Debug.tar.gz -C out/Debug MZGram Updater
+          tar -czf artifact/MZGram-Linux-${{ matrix.arch }}-Debug.tar.gz -C out/Debug MZGram Updater TelegramHelpers/TelegramWidgetHelper
 
       - name: Upload artifact.
         uses: actions/upload-artifact@v7

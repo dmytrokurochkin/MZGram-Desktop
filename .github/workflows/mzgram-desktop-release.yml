@@ -187,10 +187,10 @@ jobs:
             ${{ env.LibrariesPath }}\*
             !${{ env.LibrariesPath }}\cache_keys
             ${{ env.LibrariesPath }}\cache_keys\*
-          key: ${{ runner.OS }}-${{ matrix.arch }}-libs-qt6-full-${{ env.CACHE_KEY }}-${{ github.run_id }}
+          key: ${{ runner.OS }}-${{ matrix.arch }}-libs-full-${{ env.CACHE_KEY }}-${{ github.run_id }}
           restore-keys: |
-            ${{ runner.OS }}-${{ matrix.arch }}-libs-qt6-full-${{ env.CACHE_KEY }}-
-            ${{ runner.OS }}-${{ matrix.arch }}-libs-qt6-full-
+            ${{ runner.OS }}-${{ matrix.arch }}-libs-full-${{ env.CACHE_KEY }}-
+            ${{ runner.OS }}-${{ matrix.arch }}-libs-full-
 
       # The marker says the cached tree is whole; a cache saved from a run
       # that stopped half way has none, and prepare.py finishes it.
@@ -245,16 +245,16 @@ jobs:
       - name: Libraries.
         id: prepare
         run: |
-          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent qt6 && echo complete> %LibrariesPath%\cache_keys\mzgram-release-complete
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent && echo complete> %LibrariesPath%\cache_keys\mzgram-release-complete
 
-      # Keeps what the build reads from Libraries. Since Telegram Desktop 7.3.1
-      # that includes the generated tdesktop_rust/out/src/wallet_engine/
-      # wallet_engine.cpp (cmake/external/wallet_engine), which is no header.
+      # Keeps what the build reads from Libraries and the Rust sources that
+      # tdesktop_rust is built again from (Telegram/build/libraries_prune.sh).
       - name: Free up some disk space.
         if: always() && steps.libs.outcome == 'success' && steps.libs-state.outputs.complete != 'true'
         shell: bash
         run: |
-          find $LibrariesPath '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/tdesktop_rust/out/src/*' ')' -type f ')' -o -empty ')' -delete
+          bash "$TBUILD/$REPO_NAME/Telegram/build/libraries_prune.sh" "$LibrariesPath" tdesktop_rust/out -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
           du -sh $LibrariesPath || true
 
       # Saved even when the libraries step failed or ran out of time, so the
@@ -299,7 +299,6 @@ jobs:
 
           call configure.bat ^
           ${{ matrix.configure_arch }} ^
-          qt6 ^
           %MZGRAM_API% ^
           -D CMAKE_CONFIGURATION_TYPES=Release ^
           -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
@@ -314,13 +313,13 @@ jobs:
         run: |
           %TBUILD%\%REPO_NAME%\out\Release\mzgram_tests.exe
 
-      # Every DLL MZGram.exe and Updater.exe import comes with Windows: the zip
-      # carries nothing else (.github/scripts/mzgram_check_imports.py).
+      # Every DLL MZGram.exe, Updater.exe and the widget helper import comes
+      # with Windows: the zip carries no other (.github/scripts/mzgram_check_imports.py).
       - name: Check imports.
         shell: bash
         run: |
           python "$TBUILD/$REPO_NAME/.github/scripts/test_mzgram_check_imports.py"
-          python "$TBUILD/$REPO_NAME/.github/scripts/mzgram_check_imports.py" "$TBUILD/$REPO_NAME/out/Release/MZGram.exe" "$TBUILD/$REPO_NAME/out/Release/Updater.exe"
+          python "$TBUILD/$REPO_NAME/.github/scripts/mzgram_check_imports.py" "$TBUILD/$REPO_NAME/out/Release/MZGram.exe" "$TBUILD/$REPO_NAME/out/Release/Updater.exe" "$TBUILD/$REPO_NAME/out/Release/modules/${{ matrix.arch }}/TelegramWidgetHelper.exe"
 
       - name: Package.
         shell: bash
@@ -333,8 +332,10 @@ jobs:
           cp "$OUT/MZGram.exe" "$RUNNER_TEMP/pkg/MZGram/"
           # The Updater installs the next release over this one (self-update)
           cp "$OUT/Updater.exe" "$RUNNER_TEMP/pkg/MZGram/"
-          # d3dcompiler for the OpenGL renderer on systems without it, as upstream ships it
-          [ ! -d "$OUT/modules" ] || cp -r "$OUT/modules" "$RUNNER_TEMP/pkg/MZGram/"
+          # The separate process for widgets and code highlighting, and d3dcompiler
+          # for the OpenGL renderer on systems without it, as upstream ships them
+          test -f "$OUT/modules/${{ matrix.arch }}/TelegramWidgetHelper.exe"
+          cp -r "$OUT/modules" "$RUNNER_TEMP/pkg/MZGram/"
           ZIP="MZGram-Desktop-$VERSION-windows-${{ matrix.arch }}.zip"
           pwsh -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$RUNNER_TEMP/pkg/MZGram")' -DestinationPath '$(cygpath -w "$GITHUB_WORKSPACE/dist/$ZIP")' -CompressionLevel Optimal"
           ls -la dist "$RUNNER_TEMP/pkg/MZGram"
@@ -369,10 +370,9 @@ jobs:
       - name: First set up.
         run: |
           sudo apt update
-          curl -sSL https://install.python-poetry.org | python3 -
+          sudo apt install -y python3-jinja2
           cd Telegram/build/docker/centos_env
-          poetry install
-          DOCKERFILE=$(DEBUG= LTO= poetry run gen_dockerfile)
+          DOCKERFILE=$(DEBUG= LTO= /usr/bin/python3 gen_dockerfile.py)
           echo "$DOCKERFILE" > Dockerfile
           rm -rf __pycache__
 
@@ -459,6 +459,9 @@ jobs:
           cp out/Release/MZGram "$RUNNER_TEMP/pkg/MZGram/"
           # The Updater installs the next release over this one (self-update)
           cp out/Release/Updater "$RUNNER_TEMP/pkg/MZGram/"
+          # The separate process for widgets and code highlighting
+          mkdir "$RUNNER_TEMP/pkg/MZGram/TelegramHelpers"
+          cp out/Release/TelegramHelpers/TelegramWidgetHelper "$RUNNER_TEMP/pkg/MZGram/TelegramHelpers/"
           file out/Release/MZGram out/Release/Updater
           tar -cJf "dist/MZGram-Desktop-$VERSION-linux-${{ matrix.arch }}.tar.xz" -C "$RUNNER_TEMP/pkg" MZGram
           tar -tvJf "dist/MZGram-Desktop-$VERSION-linux-${{ matrix.arch }}.tar.xz"

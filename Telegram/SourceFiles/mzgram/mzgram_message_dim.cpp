@@ -27,7 +27,7 @@ namespace {
 // a plain setOpacity would dim only parts of the bubble. The content is drawn
 // into a layer instead and the layer is composed once. The layer keeps the
 // coordinates of the painter, so patterns sampled from the viewport line up.
-void DrawDimmed(Painter &p, QRect rect, Fn<void(Painter&)> draw) {
+void DrawDimmed(QPainter &p, QRect rect, Fn<void(QPainter&)> draw) {
 	if (rect.isEmpty()) {
 		return;
 	}
@@ -51,7 +51,7 @@ void DrawDimmed(Painter &p, QRect rect, Fn<void(Painter&)> draw) {
 } // namespace
 
 void DrawMessage(
-		Painter &p,
+		QPainter &p,
 		not_null<const HistoryView::Element*> view,
 		const Ui::ChatPaintContext &context) {
 	if (!SemiTransparentDeleted()
@@ -60,7 +60,7 @@ void DrawMessage(
 		return;
 	}
 	DrawDimmed(p, QRect(0, 0, view->width(), view->height()), [&](
-			Painter &q) {
+			QPainter &q) {
 		view->draw(q, context);
 	});
 }
@@ -71,10 +71,10 @@ bool DimsAlbumParts(not_null<const HistoryView::Element*> view) {
 }
 
 void DrawAlbumPart(
-		Painter &p,
+		QPainter &p,
 		not_null<const HistoryItem*> item,
 		QRect rect,
-		Fn<void(Painter&)> draw) {
+		Fn<void(QPainter&)> draw) {
 	if (IsPreservedDeleted(item)) {
 		DrawDimmed(p, rect, std::move(draw));
 	} else {

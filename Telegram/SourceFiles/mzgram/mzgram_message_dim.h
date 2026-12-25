@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 class HistoryItem;
-class Painter;
+class QPainter;
 
 namespace Ui {
 struct ChatPaintContext;
@@ -23,7 +23,7 @@ namespace MZGram {
 // Draws a message view, semi-transparent when it is a kept deleted message.
 // Stands in for view->draw(p, context) in the chat lists.
 void DrawMessage(
-	Painter &p,
+	QPainter &p,
 	not_null<const HistoryView::Element*> view,
 	const Ui::ChatPaintContext &context);
 
@@ -35,9 +35,9 @@ void DrawMessage(
 // Draws one file of such an album, taking this rect: semi-transparent when
 // its own message is deleted.
 void DrawAlbumPart(
-	Painter &p,
+	QPainter &p,
 	not_null<const HistoryItem*> item,
 	QRect rect,
-	Fn<void(Painter&)> draw);
+	Fn<void(QPainter&)> draw);
 
 } // namespace MZGram

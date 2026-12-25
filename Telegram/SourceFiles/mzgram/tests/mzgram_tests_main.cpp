@@ -351,7 +351,7 @@ void TestProtectedContentIsWired() {
 	}
 	// Copies are sent before forwardMessages forwards the rest.
 	const auto api = read("apiwrap.cpp");
-	const auto start = api.indexOf(u"void ApiWrap::forwardMessages("_q);
+	const auto start = api.indexOf(u" ApiWrap::forwardMessages("_q);
 	const auto copies = api.indexOf(
 		u"MZGram::SendProtectedCopies(this, draft, action);"_q,
 		start);
@@ -2159,7 +2159,11 @@ void TestSaveKeptMedia() {
 		}
 	};
 	has("history/history_item.cpp", u"return !MZGram::KeepsTimedMedia(this);");
-	has("mzgram/mzgram_context_actions.cpp", u"	AddSaveMediaAction(menu, item);");
+	has("mzgram/mzgram_context_actions.cpp", u"	AddSaveMediaAction(menu, fileItem);");
+	// Also for the file of an album under the cursor
+	has("mzgram/mzgram_context_actions.cpp", u"	return AsksWhereToSave(item);");
+	has("history/history_inner_widget.cpp", u"(asGroup ? nullptr : albumPartItem)");
+	has("history/view/history_view_context_menu.cpp", u"wholeAlbum ? nullptr : request.item,");
 	has("history/history_inner_widget.cpp", u"MZGram::OffersSaveMedia(item)");
 	has("history/view/history_view_context_menu.cpp", u"MZGram::OffersSaveMedia(item)");
 	has("history/view/media/history_view_save_document_action.cpp", u"MZGram::OffersSaveMedia(item)");
