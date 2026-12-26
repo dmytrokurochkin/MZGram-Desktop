@@ -314,6 +314,7 @@ private:
 	void clearHider(not_null<Window::HistoryHider*> instance);
 
 	void closeBothPlayers();
+	void hideVoicePlayerForSong(const Media::Player::TrackState &song);
 
 	[[nodiscard]] auto floatPlayerDelegate()
 		-> not_null<Media::Player::FloatDelegate*>;

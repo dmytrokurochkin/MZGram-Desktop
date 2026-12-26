@@ -1911,6 +1911,18 @@ PRIVATE
     mzgram/mzgram_url_scheme_linux.cpp
     mzgram/mzgram_peer_id.cpp
     mzgram/mzgram_peer_id.h
+    mzgram/mzgram_player.cpp
+    mzgram/mzgram_player.h
+    mzgram/mzgram_player_bar.cpp
+    mzgram/mzgram_player_bar.h
+    mzgram/mzgram_player_music.cpp
+    mzgram/mzgram_player_music.h
+    mzgram/mzgram_player_panel.cpp
+    mzgram/mzgram_player_panel.h
+    mzgram/mzgram_player_rules.cpp
+    mzgram/mzgram_player_rules.h
+    mzgram/mzgram_player_widgets.cpp
+    mzgram/mzgram_player_widgets.h
     mzgram/mzgram_qr_scan.cpp
     mzgram/mzgram_qr_scan.h
     mzgram/mzgram_settings.cpp

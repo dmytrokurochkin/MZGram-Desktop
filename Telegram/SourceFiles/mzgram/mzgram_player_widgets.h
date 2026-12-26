@@ -1,0 +1,258 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#pragma once
+
+#include "data/data_audio_msg_id.h"
+#include "media/player/media_player_button.h"
+#include "mzgram/mzgram_player_rules.h"
+#include "ui/effects/animations.h"
+#include "ui/text/text.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/continuous_sliders.h"
+
+class DocumentData;
+class HistoryItem;
+class PeerData;
+
+namespace Data {
+class DocumentMedia;
+} // namespace Data
+
+namespace Main {
+class Session;
+} // namespace Main
+
+namespace Ui {
+class PopupMenu;
+} // namespace Ui
+
+namespace Window {
+class SessionController;
+} // namespace Window
+
+namespace MZGram::Player {
+
+// The parts the bar, the open player and Music are made of. A track is an
+// AudioMsgId: the file and the message it plays from.
+
+[[nodiscard]] bool SameTrack(const AudioMsgId &a, const AudioMsgId &b);
+[[nodiscard]] HistoryItem *TrackItem(const AudioMsgId &track);
+// The chat of the track's message; null for a file with no real message.
+[[nodiscard]] PeerData *TrackPeer(const AudioMsgId &track);
+[[nodiscard]] QString PeerTitle(not_null<PeerData*> peer);
+[[nodiscard]] QString TrackTitle(const AudioMsgId &track);
+[[nodiscard]] QString TrackArtist(const AudioMsgId &track);
+[[nodiscard]] QString TrackDuration(const AudioMsgId &track);
+// The parts that are not empty, with a dot between them.
+[[nodiscard]] QString JoinWithDot(const QString &a, const QString &b);
+
+void ShowTrackInChat(
+	not_null<Window::SessionController*> controller,
+	const AudioMsgId &track);
+
+// Covers of songs, cut to a square with round corners, or MZGram's logo
+// for a song without one. Loads what it paints.
+class CoverCache final {
+public:
+	explicit CoverCache(Fn<void()> repaint);
+	~CoverCache();
+
+	void paint(
+		QPainter &p,
+		const AudioMsgId &track,
+		QRect rect,
+		int radius);
+
+private:
+	struct Entry {
+		std::shared_ptr<Data::DocumentMedia> media;
+		QImage image;
+		int size = 0;
+		bool full = false;
+	};
+
+	void subscribe(not_null<Main::Session*> session);
+
+	const Fn<void()> _repaint;
+	base::flat_map<not_null<DocumentData*>, Entry> _entries;
+	base::flat_set<not_null<Main::Session*>> _sessions;
+	rpl::lifetime _lifetime;
+
+};
+
+// The progress line. In the open player its played part is a wave while
+// the music plays.
+class SeekLine final : public Ui::ContinuousSlider {
+public:
+	explicit SeekLine(QWidget *parent);
+
+	void setExpanded(bool expanded);
+	void setPlaying(bool playing);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+	void focusInEvent(QFocusEvent *e) override;
+	void focusOutEvent(QFocusEvent *e) override;
+
+private:
+	QSize getSeekDecreaseSize() const override;
+	float64 getOverDuration() const override;
+
+	[[nodiscard]] float64 waveTarget() const;
+	void refreshWave();
+	bool waveStep(crl::time now);
+
+	Ui::Animations::Basic _waveAnimation;
+	WaveState _wave;
+	crl::time _waveLast = 0;
+	bool _expanded = false;
+	bool _playing = false;
+
+};
+
+class PlayButton final : public Ui::RippleButton {
+public:
+	using State = ::Media::Player::PlayButtonLayout::State;
+
+	explicit PlayButton(QWidget *parent);
+
+	void setState(State state);
+
+private:
+	void paintEvent(QPaintEvent *e) override;
+	void onStateChanged(
+		AbstractButton::State was,
+		StateChangeSource source) override;
+	QImage prepareRippleMask() const override;
+
+	::Media::Player::PlayButtonLayout _layout;
+
+};
+
+// The arrow that opens the player, upside down when it is open.
+class ChevronButton final : public Ui::RippleButton {
+public:
+	explicit ChevronButton(QWidget *parent);
+
+	void setExpanded(float64 progress);
+
+private:
+	void paintEvent(QPaintEvent *e) override;
+	QImage prepareRippleMask() const override;
+
+	float64 _expanded = 0.;
+
+};
+
+// The cover, the title and the artist with the chat; opens the player.
+class MetaButton final : public Ui::RippleButton {
+public:
+	explicit MetaButton(QWidget *parent);
+
+	void setTrack(const AudioMsgId &track);
+	[[nodiscard]] int fullWidth() const;
+
+	QString accessibilityName() override;
+
+private:
+	void paintEvent(QPaintEvent *e) override;
+	QImage prepareRippleMask() const override;
+
+	CoverCache _covers;
+	AudioMsgId _track;
+	Ui::Text::String _title;
+	Ui::Text::String _subtitle;
+
+};
+
+// A list of tracks that paints only the rows on the screen.
+class TrackList final : public Ui::RpWidget {
+public:
+	struct Descriptor {
+		not_null<Window::SessionController*> controller;
+		bool chats = false; // The column with the chat's name.
+		Fn<void(AudioMsgId)> play;
+	};
+	TrackList(QWidget *parent, Descriptor &&descriptor);
+	~TrackList();
+
+	void setTracks(std::vector<AudioMsgId> tracks);
+	[[nodiscard]] const std::vector<AudioMsgId> &tracks() const {
+		return _tracks;
+	}
+	void setChatsShown(bool shown);
+	[[nodiscard]] int indexOf(const AudioMsgId &track) const;
+	[[nodiscard]] int rowTop(int index) const;
+	[[nodiscard]] int rowHeight() const;
+
+	// The rows seen are close to the first or the last one.
+	[[nodiscard]] rpl::producer<> edgeReached() const {
+		return _edgeReached.events();
+	}
+	// From the keyboard: the row to be scrolled to.
+	[[nodiscard]] rpl::producer<int> rowSelected() const {
+		return _rowSelected.events();
+	}
+
+	QAccessible::Role accessibilityRole() override {
+		return QAccessible::Role::List;
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override;
+	void visibleTopBottomUpdated(
+		int visibleTop,
+		int visibleBottom) override;
+	void paintEvent(QPaintEvent *e) override;
+	void mouseMoveEvent(QMouseEvent *e) override;
+	void mousePressEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
+	void leaveEventHook(QEvent *e) override;
+	void keyPressEvent(QKeyEvent *e) override;
+	void focusOutEvent(QFocusEvent *e) override;
+	void contextMenuEvent(QContextMenuEvent *e) override;
+
+private:
+	struct Row {
+		Ui::Text::String title;
+		Ui::Text::String artist;
+		Ui::Text::String chat;
+		QString duration;
+		int durationWidth = 0;
+	};
+
+	[[nodiscard]] Row &row(int index);
+	void paintRow(QPainter &p, int index);
+	[[nodiscard]] int rowAt(QPoint position) const;
+	void setSelected(int index);
+	void updateRow(int index);
+	void clearTracks();
+	void updateAccessibleName();
+	void checkEdges();
+
+	const not_null<Window::SessionController*> _controller;
+	const Fn<void(AudioMsgId)> _play;
+	bool _chats = false;
+	CoverCache _covers;
+
+	std::vector<AudioMsgId> _tracks;
+	rpl::lifetime _tracksLifetime;
+	base::flat_map<int, Row> _rows;
+	AudioMsgId _current;
+	int _selected = -1;
+	int _pressed = -1;
+	int _visibleTop = 0;
+	int _visibleBottom = 0;
+	base::unique_qptr<Ui::PopupMenu> _menu;
+
+	rpl::event_stream<> _edgeReached;
+	rpl::event_stream<int> _rowSelected;
+
+};
+
+} // namespace MZGram::Player

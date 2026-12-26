@@ -14,6 +14,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 class MainWidget;
 
+namespace MZGram::Player {
+class Controller;
+} // namespace MZGram::Player
+
 namespace Main {
 class Account;
 } // namespace Main
@@ -95,6 +99,11 @@ public:
 	void showMainMenu();
 	void fixOrder() override;
 
+	// MZGram: the music player at the bottom of the window
+	[[nodiscard]] rpl::producer<int> playerBarHeightValue() const;
+	void showMusic();
+	void hidePlayerOverlay();
+
 	[[nodiscard]] QPixmap grabForSlideAnimation();
 
 	void showOrHideBoxOrLayer(
@@ -140,6 +149,8 @@ private:
 	void ensureLayerCreated();
 	void destroyLayer();
 	void raiseMediaPreview();
+	void setupPlayer();
+	void updatePlayerLocked();
 
 	void themeUpdated(const Window::Theme::BackgroundUpdate &data);
 
@@ -149,6 +160,8 @@ private:
 	object_ptr<Window::SetupEmailLockWidget> _setupEmailLock = { nullptr };
 	object_ptr<Intro::Widget> _intro = { nullptr };
 	object_ptr<MainWidget> _main = { nullptr };
+	rpl::variable<int> _playerBarHeight = 0;
+	std::unique_ptr<MZGram::Player::Controller> _player;
 	base::unique_qptr<Ui::LayerStackWidget> _layer;
 	rpl::variable<bool> _boxShown = false;
 	rpl::variable<bool> _layerShown = false;

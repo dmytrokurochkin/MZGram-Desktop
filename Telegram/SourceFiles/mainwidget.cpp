@@ -469,6 +469,19 @@ MainWidget::MainWidget(
 		}
 	}, lifetime());
 
+	// MZGram: no voice message any more, the song is in its own player
+	rpl::merge(
+		Media::Player::instance()->tracksFinished(
+		) | rpl::filter([](AudioMsgId::Type type) {
+			return (type == AudioMsgId::Type::Voice);
+		}) | rpl::to_empty,
+		Media::Player::instance()->stops(AudioMsgId::Type::Voice)
+	) | rpl::on_next([=] {
+		if (_player) {
+			_player->hide(anim::type::normal);
+		}
+	}, lifetime());
+
 	_controller->adaptive().changes(
 	) | rpl::on_next([=] {
 		handleAdaptiveLayoutUpdate();
@@ -972,7 +985,12 @@ void MainWidget::handleAudioUpdate(const Media::Player::TrackState &state) {
 		const auto ttlSeconds = item
 			&& item->media()
 			&& item->media()->ttlSeconds();
-		if (!ttlSeconds) {
+		// MZGram: the songs have a player at the bottom of the window, this
+		// one at the top is only for the voice and video messages
+		if (state.id.type() == AudioMsgId::Type::Song) {
+			Shortcuts::ToggleMediaShortcuts(true);
+			hideVoicePlayerForSong(state);
+		} else if (!ttlSeconds) {
 			createPlayer();
 		}
 	} else if (state.state == State::StoppedAtStart) {
@@ -990,6 +1008,24 @@ void MainWidget::handleAudioUpdate(const Media::Player::TrackState &state) {
 				}
 			}
 		}
+	}
+}
+
+// MZGram
+void MainWidget::hideVoicePlayerForSong(
+		const Media::Player::TrackState &song) {
+	if (!_player || !_player->toggled()) {
+		return;
+	}
+	const auto playing = [](const Media::Player::TrackState &state) {
+		return state.id
+			&& !Media::Player::IsStoppedOrStopping(state.state)
+			&& !Media::Player::IsPausedOrPausing(state.state);
+	};
+	if (playing(song)
+		&& !playing(Media::Player::instance()->getState(
+			AudioMsgId::Type::Voice))) {
+		_player->hide(anim::type::normal);
 	}
 }
 
@@ -1550,6 +1586,7 @@ void MainWidget::showHistory(
 		if (params.activation != anim::activation::background) {
 			_controller->window().activate();
 			_controller->window().hideSettingsAndLayer();
+			_controller->widget()->hidePlayerOverlay(); // MZGram
 		}
 		return;
 	} else if (showHistoryInDifferentWindow(peerId, params, showAtMsgId)) {
@@ -1558,6 +1595,7 @@ void MainWidget::showHistory(
 
 	if (peerId && params.activation != anim::activation::background) {
 		Core::App().hideMediaView();
+		_controller->widget()->hidePlayerOverlay(); // MZGram
 		// firstShow() lays out the new chat window before the message jump.
 		const auto jumpOnFirstShow = !_controller->widget()->positionInited()
 			&& windowId().chat()
@@ -2182,6 +2220,10 @@ void MainWidget::showNewSection(
 
 	if (_controller->window().locked()) {
 		return;
+	}
+	if (!params.thirdColumn
+		&& params.activation != anim::activation::background) {
+		_controller->widget()->hidePlayerOverlay(); // MZGram
 	}
 	auto saveInStack = (params.way == SectionShow::Way::Forward);
 	const auto thirdSectionTop = getThirdSectionTop();

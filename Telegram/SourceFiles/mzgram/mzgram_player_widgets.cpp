@@ -1,0 +1,905 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#include "mzgram/mzgram_player_widgets.h"
+
+#include "core/application.h"
+#include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_file_origin.h"
+#include "data/data_peer.h"
+#include "data/data_session.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/view/media/history_view_save_document_action.h"
+#include "lang/lang_keys.h"
+#include "main/main_account.h"
+#include "main/main_session.h"
+#include "media/audio/media_audio.h"
+#include "media/player/media_player_instance.h"
+#include "mzgram/mzgram_lang.h"
+#include "ui/effects/ripple_animation.h"
+#include "ui/image/image.h"
+#include "ui/image/image_prepare.h"
+#include "ui/painter.h"
+#include "ui/power_saving.h"
+#include "ui/text/format_song_document_name.h"
+#include "ui/text/format_values.h"
+#include "ui/text/text_options.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/popup_menu.h"
+#include "window/window_controller.h"
+#include "window/window_session_controller.h"
+#include "styles/style_media_player.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_player.h"
+#include "styles/style_widgets.h"
+
+#include <QtGui/QPainterPath>
+
+#include <array>
+
+namespace MZGram::Player {
+namespace {
+
+constexpr auto kKeepCovers = 200;
+constexpr auto kKeepRows = 200;
+constexpr auto kPreloadRows = 10;
+
+[[nodiscard]] QImage PrepareCover(QImage original, int size, int radius) {
+	const auto side = std::min(original.width(), original.height());
+	const auto ratio = style::DevicePixelRatio();
+	auto result = original.copy(
+		(original.width() - side) / 2,
+		(original.height() - side) / 2,
+		side,
+		side
+	).scaled(
+		QSize(size, size) * ratio,
+		Qt::IgnoreAspectRatio,
+		Qt::SmoothTransformation
+	).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+	result.setDevicePixelRatio(ratio);
+	const auto masks = Images::CornersMask(radius);
+	return Images::Round(std::move(result), masks);
+}
+
+void PaintNoCover(QPainter &p, QRect rect, int radius) {
+	{
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::windowBgActive);
+		p.drawRoundedRect(rect, radius, radius);
+	}
+	const auto &icon = (rect.width() > st::mzPlayerLogoLarge.width())
+		? st::mzPlayerLogoLarge
+		: st::mzPlayerLogoSmall;
+	icon.paintInCenter(p, rect);
+}
+
+} // namespace
+
+bool SameTrack(const AudioMsgId &a, const AudioMsgId &b) {
+	return (a.audio() == b.audio()) && (a.contextId() == b.contextId());
+}
+
+HistoryItem *TrackItem(const AudioMsgId &track) {
+	const auto document = track.audio();
+	return (document && track.contextId())
+		? document->owner().message(track.contextId())
+		: nullptr;
+}
+
+PeerData *TrackPeer(const AudioMsgId &track) {
+	const auto item = TrackItem(track);
+	return (item && ::Media::Player::IsRealPlaybackContext(item))
+		? item->history()->peer.get()
+		: nullptr;
+}
+
+QString PeerTitle(not_null<PeerData*> peer) {
+	// Telegram's own text: the name of the chat as in the list of chats.
+	return peer->isSelf() ? tr::lng_saved_messages(tr::now) : peer->name();
+}
+
+QString TrackTitle(const AudioMsgId &track) {
+	const auto document = track.audio();
+	return document
+		? Ui::Text::FormatSongNameFor(document).composedName().title
+		: QString();
+}
+
+QString TrackArtist(const AudioMsgId &track) {
+	const auto document = track.audio();
+	return document
+		? Ui::Text::FormatSongNameFor(document).composedName().performer
+		: QString();
+}
+
+QString TrackDuration(const AudioMsgId &track) {
+	const auto document = track.audio();
+	const auto duration = document ? document->duration() : crl::time();
+	return (duration > 0)
+		? Ui::FormatDurationText(duration / 1000)
+		: QString();
+}
+
+QString JoinWithDot(const QString &a, const QString &b) {
+	return (a.isEmpty() || b.isEmpty())
+		? (a + b)
+		: (a + QString::fromUtf8(" \xc2\xb7 ") + b);
+}
+
+void ShowTrackInChat(
+		not_null<Window::SessionController*> controller,
+		const AudioMsgId &track) {
+	const auto item = TrackItem(track);
+	if (!item || !TrackPeer(track)) {
+		return;
+	}
+	const auto peer = item->history()->peer;
+	if (const auto window = Core::App().windowFor(peer)) {
+		if (const auto separate = window->sessionController()) {
+			separate->showMessage(item);
+			return;
+		}
+	}
+	controller->showMessage(item);
+}
+
+CoverCache::CoverCache(Fn<void()> repaint) : _repaint(std::move(repaint)) {
+}
+
+CoverCache::~CoverCache() = default;
+
+void CoverCache::subscribe(not_null<Main::Session*> session) {
+	if (!_sessions.emplace(session).second) {
+		return;
+	}
+	session->downloaderTaskFinished(
+	) | rpl::on_next([=] {
+		for (const auto &[document, entry] : _entries) {
+			if (!entry.full) {
+				_repaint();
+				return;
+			}
+		}
+	}, _lifetime);
+	session->account().sessionChanges(
+	) | rpl::on_next([=] {
+		// The files go away with their session.
+		for (auto i = begin(_entries); i != end(_entries);) {
+			if (&i->first->session() == session) {
+				i = _entries.erase(i);
+			} else {
+				++i;
+			}
+		}
+		_sessions.remove(session);
+	}, _lifetime);
+}
+
+void CoverCache::paint(
+		QPainter &p,
+		const AudioMsgId &track,
+		QRect rect,
+		int radius) {
+	const auto document = track.audio();
+	if (!document || !document->isSongWithCover()) {
+		PaintNoCover(p, rect, radius);
+		return;
+	}
+	auto i = _entries.find(document);
+	if (i == end(_entries)) {
+		if (_entries.size() >= kKeepCovers) {
+			_entries.clear();
+		}
+		subscribe(&document->session());
+		auto entry = Entry{ .media = document->createMediaView() };
+		entry.media->thumbnailWanted(track.contextId());
+		i = _entries.emplace(document, std::move(entry)).first;
+	}
+	auto &entry = i->second;
+	const auto size = rect.width();
+	if (entry.size != size || !entry.full) {
+		if (const auto image = entry.media->thumbnail()) {
+			entry.image = PrepareCover(image->original(), size, radius);
+			entry.full = true;
+			entry.size = size;
+		} else if (entry.size != size) {
+			const auto blurred = entry.media->thumbnailInline();
+			entry.image = blurred
+				? PrepareCover(
+					Images::Blur(blurred->original()),
+					size,
+					radius)
+				: QImage();
+			entry.full = false;
+			entry.size = size;
+		}
+	}
+	if (entry.image.isNull()) {
+		PaintNoCover(p, rect, radius);
+	} else {
+		p.drawImage(rect.topLeft(), entry.image);
+	}
+}
+
+SeekLine::SeekLine(QWidget *parent) : ContinuousSlider(parent) {
+	setCursor(style::cur_pointer);
+	_waveAnimation.init([=](crl::time now) {
+		return waveStep(now);
+	});
+}
+
+void SeekLine::setExpanded(bool expanded) {
+	if (_expanded != expanded) {
+		_expanded = expanded;
+		refreshWave();
+		update();
+	}
+}
+
+void SeekLine::setPlaying(bool playing) {
+	if (_playing != playing) {
+		_playing = playing;
+		refreshWave();
+	}
+}
+
+float64 SeekLine::waveTarget() const {
+	return (_expanded && _playing && !anim::Disabled())
+		? float64(st::mzPlayerWave)
+		: 0.;
+}
+
+void SeekLine::refreshWave() {
+	if (!_waveAnimation.animating()
+		&& (waveTarget() > 0. || _wave.amplitude > 0.)) {
+		_waveLast = 0;
+		_waveAnimation.start();
+	}
+}
+
+bool SeekLine::waveStep(crl::time now) {
+	const auto passed = _waveLast ? (now - _waveLast) : crl::time();
+	_waveLast = now;
+	const auto target = PowerSaving::On(PowerSaving::kAnimations)
+		? 0.
+		: waveTarget();
+	_wave = AdvanceWave(_wave, target, passed / 1000.);
+	update();
+	return (target > 0.) || (_wave.amplitude > 0.);
+}
+
+QSize SeekLine::getSeekDecreaseSize() const {
+	return _expanded
+		? QSize(st::mzPlayerSeekDot, st::mzPlayerSeekDot)
+		: QSize();
+}
+
+float64 SeekLine::getOverDuration() const {
+	return st::mzPlayerSeekDuration;
+}
+
+void SeekLine::focusInEvent(QFocusEvent *e) {
+	update();
+}
+
+void SeekLine::focusOutEvent(QFocusEvent *e) {
+	update();
+}
+
+void SeekLine::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
+
+	const auto line = float64(st::mzPlayerSeekLine);
+	const auto dot = st::mzPlayerSeekDot / 2.;
+	const auto left = _expanded ? dot : (line / 2.);
+	const auto length = std::max(width() - 2. * left, 0.);
+	const auto played = length * std::clamp(getCurrentValue(), 0., 1.);
+	const auto middle = height() / 2.;
+	const auto pen = [&](const style::color &color) {
+		return QPen(
+			color->c,
+			line,
+			Qt::SolidLine,
+			Qt::RoundCap,
+			Qt::RoundJoin);
+	};
+
+	p.setBrush(Qt::NoBrush);
+	if (played < length) {
+		p.setPen(pen(st::mediaPlayerInactiveFg));
+		p.drawLine(
+			QPointF(left + played, middle),
+			QPointF(left + length, middle));
+	}
+	if (played > 0.) {
+		p.setPen(pen(isDisabled()
+			? st::mediaPlayerDisabledFg
+			: st::mediaPlayerActiveFg));
+		if (_wave.amplitude > 0.) {
+			const auto scale = style::ConvertScaleExact(1.);
+			const auto step = float64(st::mzPlayerSeekStep);
+			const auto fade = st::mzPlayerWaveFade / scale;
+			auto path = QPainterPath(QPointF(left, middle));
+			for (auto x = step; x < played; x += step) {
+				path.lineTo(left + x, middle + WaveOffset(
+					x / scale,
+					played / scale,
+					_wave.phase,
+					_wave.amplitude,
+					fade));
+			}
+			path.lineTo(left + played, middle);
+			p.drawPath(path);
+		} else {
+			p.drawLine(
+				QPointF(left, middle),
+				QPointF(left + played, middle));
+		}
+	}
+	const auto shown = isDisabled()
+		? 0.
+		: (_expanded || hasFocus())
+		? 1.
+		: getCurrentOverFactor();
+	if (shown > 0.) {
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::mediaPlayerActiveFg);
+		p.drawEllipse(
+			QPointF(left + played, middle),
+			dot * shown,
+			dot * shown);
+	}
+}
+
+PlayButton::PlayButton(QWidget *parent)
+: RippleButton(parent, st::mzPlayerPlayRipple)
+, _layout(st::mediaPlayerPlayIcon, [=] { update(); }) {
+	resize(st::mzPlayerPlaySize, st::mzPlayerPlaySize);
+}
+
+void PlayButton::setState(State state) {
+	_layout.setState(state);
+}
+
+void PlayButton::onStateChanged(
+		AbstractButton::State was,
+		StateChangeSource source) {
+	RippleButton::onStateChanged(was, source);
+	update();
+}
+
+QImage PlayButton::prepareRippleMask() const {
+	return Ui::RippleAnimation::EllipseMask(size());
+}
+
+void PlayButton::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	{
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(isOver() ? st::activeButtonBgOver : st::activeButtonBg);
+		p.drawEllipse(rect());
+	}
+	paintRipple(p, 0, 0);
+	const auto icon = st::mediaPlayerPlayIcon.size;
+	p.translate(
+		(width() - icon.width()) / 2,
+		(height() - icon.height()) / 2);
+	_layout.paint(p, st::activeButtonFg);
+}
+
+ChevronButton::ChevronButton(QWidget *parent)
+: RippleButton(parent, st::mzPlayerButton.ripple) {
+	resize(st::mzPlayerButton.width, st::mzPlayerButton.height);
+}
+
+void ChevronButton::setExpanded(float64 progress) {
+	if (_expanded != progress) {
+		_expanded = progress;
+		update();
+	}
+}
+
+QImage ChevronButton::prepareRippleMask() const {
+	return Ui::RippleAnimation::EllipseMask(size());
+}
+
+void ChevronButton::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	paintRipple(p, 0, 0);
+
+	auto hq = PainterHighQualityEnabler(p);
+	const auto w = st::mzPlayerChevronSize.width() / 2.;
+	const auto h = st::mzPlayerChevronSize.height() / 2.;
+	const auto turn = 1. - 2. * _expanded;
+	p.translate(width() / 2., height() / 2.);
+	p.setBrush(Qt::NoBrush);
+	p.setPen(QPen(
+		(isOver() ? st::menuIconFgOver : st::menuIconFg)->c,
+		st::mzPlayerChevronLine,
+		Qt::SolidLine,
+		Qt::RoundCap,
+		Qt::RoundJoin));
+	const auto points = std::array<QPointF, 3>{ {
+		QPointF(-w, h * turn),
+		QPointF(0., -h * turn),
+		QPointF(w, h * turn),
+	} };
+	p.drawPolyline(points.data(), int(points.size()));
+}
+
+MetaButton::MetaButton(QWidget *parent)
+: RippleButton(parent, st::defaultRippleAnimation)
+, _covers([=] { update(); }) {
+	const auto &padding = st::mzPlayerMetaPadding;
+	resize(width(), padding.top() + st::mzPlayerMetaCover + padding.bottom());
+}
+
+void MetaButton::setTrack(const AudioMsgId &track) {
+	_track = track;
+	const auto peer = TrackPeer(track);
+	_title.setText(
+		st::semiboldTextStyle,
+		TrackTitle(track),
+		Ui::NameTextOptions());
+	_subtitle.setText(
+		st::mzPlayerSmallTextStyle,
+		JoinWithDot(
+			TrackArtist(track),
+			peer ? PeerTitle(peer) : QString()),
+		Ui::NameTextOptions());
+	accessibilityNameChanged();
+	update();
+}
+
+QString MetaButton::accessibilityName() {
+	const auto subtitle = _subtitle.toString();
+	return subtitle.isEmpty()
+		? _title.toString()
+		: (_title.toString() + u", "_q + subtitle);
+}
+
+int MetaButton::fullWidth() const {
+	const auto &padding = st::mzPlayerMetaPadding;
+	return padding.left()
+		+ st::mzPlayerMetaCover
+		+ st::mzPlayerMetaSkip
+		+ std::max(_title.maxWidth(), _subtitle.maxWidth())
+		+ padding.right();
+}
+
+QImage MetaButton::prepareRippleMask() const {
+	return Ui::RippleAnimation::RoundRectMask(size(), st::mzPlayerRadius);
+}
+
+void MetaButton::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	if (isOver()) {
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::windowBgOver);
+		p.drawRoundedRect(rect(), st::mzPlayerRadius, st::mzPlayerRadius);
+	}
+	paintRipple(p, 0, 0);
+
+	const auto &padding = st::mzPlayerMetaPadding;
+	const auto cover = style::rtlrect(
+		padding.left(),
+		padding.top(),
+		st::mzPlayerMetaCover,
+		st::mzPlayerMetaCover,
+		width());
+	_covers.paint(p, _track, cover, st::mzPlayerCoverRadius);
+
+	const auto left = padding.left()
+		+ st::mzPlayerMetaCover
+		+ st::mzPlayerMetaSkip;
+	const auto available = width() - left - padding.right();
+	if (available <= 0) {
+		return;
+	}
+	const auto titleHeight = st::semiboldTextStyle.font->height;
+	const auto subtitleHeight = _subtitle.isEmpty()
+		? 0
+		: st::mzPlayerSmallFont->height;
+	const auto top = (height() - titleHeight - subtitleHeight) / 2;
+	p.setPen(st::windowFg);
+	_title.drawLeftElided(p, left, top, available, width());
+	if (subtitleHeight) {
+		p.setPen(st::windowSubTextFg);
+		_subtitle.drawLeftElided(
+			p,
+			left,
+			top + titleHeight,
+			available,
+			width());
+	}
+}
+
+TrackList::TrackList(QWidget *parent, Descriptor &&descriptor)
+: RpWidget(parent)
+, _controller(descriptor.controller)
+, _play(std::move(descriptor.play))
+, _chats(descriptor.chats)
+, _covers([=] { update(); })
+, _current(::Media::Player::instance()->current(AudioMsgId::Type::Song)) {
+	setMouseTracking(true);
+	setFocusPolicy(Qt::StrongFocus);
+
+	::Media::Player::instance()->trackChanged(
+	) | rpl::filter([=](AudioMsgId::Type type) {
+		return (type == AudioMsgId::Type::Song);
+	}) | rpl::on_next([=] {
+		_current = ::Media::Player::instance()->current(
+			AudioMsgId::Type::Song);
+		update();
+	}, lifetime());
+}
+
+TrackList::~TrackList() = default;
+
+void TrackList::setTracks(std::vector<AudioMsgId> tracks) {
+	_tracksLifetime.destroy();
+	_tracks = std::move(tracks);
+	_rows.clear();
+	_selected = _pressed = -1;
+	setCursor(style::cur_default);
+
+	// The files go away with their session.
+	auto sessions = base::flat_set<not_null<Main::Session*>>();
+	for (const auto &track : _tracks) {
+		const auto session = &track.audio()->session();
+		if (sessions.emplace(session).second) {
+			session->account().sessionChanges(
+			) | rpl::on_next([=] {
+				clearTracks();
+			}, _tracksLifetime);
+		}
+	}
+	updateAccessibleName();
+	if (width() > 0) {
+		resizeToWidth(width());
+	}
+	update();
+}
+
+void TrackList::clearTracks() {
+	_tracks.clear();
+	_rows.clear();
+	_current = AudioMsgId();
+	_selected = _pressed = -1;
+	_menu = nullptr;
+	if (width() > 0) {
+		resizeToWidth(width());
+	}
+	update();
+}
+
+void TrackList::setChatsShown(bool shown) {
+	if (_chats != shown) {
+		_chats = shown;
+		update();
+	}
+}
+
+int TrackList::indexOf(const AudioMsgId &track) const {
+	const auto i = ranges::find_if(_tracks, [&](const AudioMsgId &other) {
+		return SameTrack(track, other);
+	});
+	return (i != end(_tracks)) ? int(i - begin(_tracks)) : -1;
+}
+
+int TrackList::rowHeight() const {
+	return st::mzPlayerRowHeight;
+}
+
+int TrackList::rowTop(int index) const {
+	return index * rowHeight();
+}
+
+int TrackList::resizeGetHeight(int newWidth) {
+	return int(_tracks.size()) * rowHeight();
+}
+
+void TrackList::visibleTopBottomUpdated(int visibleTop, int visibleBottom) {
+	_visibleTop = visibleTop;
+	_visibleBottom = visibleBottom;
+	checkEdges();
+}
+
+void TrackList::checkEdges() {
+	const auto shown = VisibleRows(
+		_visibleTop,
+		_visibleBottom,
+		rowHeight(),
+		int(_tracks.size()));
+	if (shown.till > shown.from
+		&& (shown.from < kPreloadRows
+			|| shown.till + kPreloadRows > int(_tracks.size()))) {
+		_edgeReached.fire({});
+	}
+}
+
+TrackList::Row &TrackList::row(int index) {
+	const auto i = _rows.find(index);
+	if (i != end(_rows)) {
+		return i->second;
+	} else if (_rows.size() >= kKeepRows) {
+		_rows.clear();
+	}
+	const auto &track = _tracks[index];
+	const auto peer = TrackPeer(track);
+	auto result = Row();
+	result.title.setText(
+		st::semiboldTextStyle,
+		TrackTitle(track),
+		Ui::NameTextOptions());
+	result.artist.setText(
+		st::mzPlayerSmallTextStyle,
+		TrackArtist(track),
+		Ui::NameTextOptions());
+	result.chat.setText(
+		st::mzPlayerSmallTextStyle,
+		peer ? PeerTitle(peer) : QString(),
+		Ui::NameTextOptions());
+	result.duration = TrackDuration(track);
+	result.durationWidth = st::mzPlayerSmallFont->width(result.duration);
+	return _rows.emplace(index, std::move(result)).first->second;
+}
+
+void TrackList::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	const auto clip = e->rect();
+	const auto shown = VisibleRows(
+		clip.top(),
+		clip.top() + clip.height(),
+		rowHeight(),
+		int(_tracks.size()));
+	for (auto i = shown.from; i != shown.till; ++i) {
+		p.save();
+		p.translate(0, rowTop(i));
+		paintRow(p, i);
+		p.restore();
+	}
+}
+
+void TrackList::paintRow(QPainter &p, int index) {
+	const auto &track = _tracks[index];
+	auto &data = row(index);
+	const auto current = SameTrack(track, _current);
+	const auto selected = (_menu || _pressed >= 0)
+		? (index == ((_pressed >= 0) ? _pressed : _selected))
+		: (index == _selected);
+	const auto outerw = width();
+	if (current || selected) {
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(current ? st::lightButtonBgOver : st::windowBgOver);
+		p.drawRoundedRect(
+			QRect(0, 0, outerw, rowHeight()),
+			st::mzPlayerRadius,
+			st::mzPlayerRadius);
+	}
+
+	const auto padding = st::mzPlayerRowPadding;
+	const auto skip = st::mzPlayerRowSkip;
+	const auto cover = st::mzPlayerRowCover;
+	_covers.paint(
+		p,
+		track,
+		style::rtlrect(
+			padding,
+			(rowHeight() - cover) / 2,
+			cover,
+			cover,
+			outerw),
+		st::mzPlayerCoverRadius);
+
+	const auto &font = st::mzPlayerSmallFont;
+	p.setFont(font);
+	p.setPen(current ? st::windowFg : st::windowSubTextFg);
+	const auto durationLeft = outerw - padding - data.durationWidth;
+	p.drawText(
+		style::RightToLeft() ? padding : durationLeft,
+		(rowHeight() - font->height) / 2 + font->ascent,
+		data.duration);
+
+	const auto left = padding + cover + skip;
+	const auto till = _chats
+		? (outerw - padding - st::mzPlayerRowDuration)
+		: durationLeft;
+	const auto available = till - skip - left;
+	if (available <= 0) {
+		return;
+	}
+	const auto nameWidth = _chats
+		? ((available - skip) * 7 / 12)
+		: available;
+	const auto titleHeight = st::semiboldTextStyle.font->height;
+	const auto artistHeight = data.artist.isEmpty() ? 0 : font->height;
+	const auto top = (rowHeight() - titleHeight - artistHeight) / 2;
+	p.setPen(current ? st::windowActiveTextFg : st::windowFg);
+	data.title.drawLeftElided(p, left, top, nameWidth, outerw);
+	p.setPen(current ? st::windowFg : st::windowSubTextFg);
+	if (artistHeight) {
+		data.artist.drawLeftElided(
+			p,
+			left,
+			top + titleHeight,
+			nameWidth,
+			outerw);
+	}
+	if (_chats && !data.chat.isEmpty()) {
+		data.chat.drawLeftElided(
+			p,
+			left + nameWidth + skip,
+			(rowHeight() - font->height) / 2,
+			available - nameWidth - skip,
+			outerw);
+	}
+}
+
+int TrackList::rowAt(QPoint position) const {
+	const auto index = position.y() / rowHeight();
+	return (rect().contains(position)
+		&& index >= 0
+		&& index < int(_tracks.size()))
+		? index
+		: -1;
+}
+
+void TrackList::updateRow(int index) {
+	if (index >= 0) {
+		update(0, rowTop(index), width(), rowHeight());
+	}
+}
+
+void TrackList::updateAccessibleName() {
+	setAccessibleName((_selected >= 0)
+		? (TrackTitle(_tracks[_selected])
+			+ u", "_q
+			+ TrackArtist(_tracks[_selected]))
+		: TrNow("player_queue"));
+}
+
+void TrackList::setSelected(int index) {
+	if (_selected != index) {
+		updateRow(std::exchange(_selected, index));
+		updateRow(_selected);
+		updateAccessibleName();
+	}
+}
+
+void TrackList::mouseMoveEvent(QMouseEvent *e) {
+	const auto index = rowAt(e->pos());
+	setSelected(index);
+	setCursor((index >= 0) ? style::cur_pointer : style::cur_default);
+}
+
+void TrackList::mousePressEvent(QMouseEvent *e) {
+	if (e->button() == Qt::LeftButton) {
+		_pressed = rowAt(e->pos());
+		setSelected(_pressed);
+	}
+}
+
+void TrackList::mouseReleaseEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton) {
+		return;
+	}
+	const auto pressed = std::exchange(_pressed, -1);
+	const auto index = rowAt(e->pos());
+	setSelected(index);
+	if (index >= 0 && index == pressed) {
+		const auto track = _tracks[index];
+		_play(track);
+	}
+}
+
+void TrackList::leaveEventHook(QEvent *e) {
+	if (!_menu) {
+		setSelected(-1);
+	}
+	RpWidget::leaveEventHook(e);
+}
+
+void TrackList::focusOutEvent(QFocusEvent *e) {
+	if (!_menu && !underMouse()) {
+		setSelected(-1);
+	}
+}
+
+void TrackList::keyPressEvent(QKeyEvent *e) {
+	const auto count = int(_tracks.size());
+	const auto key = e->key();
+	const auto select = [&](int index) {
+		if (count > 0) {
+			setSelected(std::clamp(index, 0, count - 1));
+			_rowSelected.fire_copy(_selected);
+		}
+	};
+	const auto from = (_selected >= 0) ? _selected : indexOf(_current);
+	const auto page = std::max(
+		(_visibleBottom - _visibleTop) / rowHeight() - 1,
+		1);
+	if (key == Qt::Key_Down) {
+		select(from + 1);
+	} else if (key == Qt::Key_Up) {
+		select(from - 1);
+	} else if (key == Qt::Key_PageDown) {
+		select(from + page);
+	} else if (key == Qt::Key_PageUp) {
+		select(from - page);
+	} else if (key == Qt::Key_Home) {
+		select(0);
+	} else if (key == Qt::Key_End) {
+		select(count - 1);
+	} else if ((key == Qt::Key_Return
+		|| key == Qt::Key_Enter
+		|| key == Qt::Key_Space) && _selected >= 0) {
+		const auto track = _tracks[_selected];
+		_play(track);
+	} else {
+		e->ignore();
+	}
+}
+
+void TrackList::contextMenuEvent(QContextMenuEvent *e) {
+	const auto index = (e->reason() == QContextMenuEvent::Mouse)
+		? rowAt(e->pos())
+		: _selected;
+	if (index < 0) {
+		return;
+	}
+	const auto track = _tracks[index];
+	const auto item = TrackItem(track);
+	if (!item) {
+		return;
+	}
+	setSelected(index);
+	_menu = base::make_unique_q<Ui::PopupMenu>(
+		this,
+		st::popupMenuWithIcons);
+	const auto controller = _controller;
+	if (TrackPeer(track)) {
+		_menu->addAction(
+			TrNow("player_to_message"),
+			crl::guard(controller, [=] {
+				ShowTrackInChat(controller, track);
+			}),
+			&st::menuIconShowInChat);
+	}
+	const auto restricted = !item->history()->peer->allowsForwarding()
+		|| item->forbidsForward()
+		|| item->forbidsSaving();
+	if (!restricted
+		&& (&item->history()->session() == &controller->session())) {
+		HistoryView::AddSaveDocumentAction(
+			Ui::Menu::CreateAddActionCallback(_menu.get()),
+			item,
+			track.audio(),
+			controller);
+	}
+	if (_menu->empty()) {
+		_menu = nullptr;
+		return;
+	}
+	_menu->setDestroyedCallback(crl::guard(this, [=] {
+		if (!underMouse()) {
+			setSelected(-1);
+		}
+	}));
+	_menu->popup(e->globalPos());
+}
+
+} // namespace MZGram::Player

@@ -74,6 +74,7 @@ set(style_files
     intro/intro.style
     iv/iv.style
     media/player/media_player.style
+    mzgram/mzgram_player.style
     media/stories/media_stories.style
     passport/passport.style
     payments/ui/payments.style

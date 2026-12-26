@@ -161,6 +161,15 @@ public:
 	[[nodiscard]] bool nextAvailable(AudioMsgId::Type type) const;
 	[[nodiscard]] bool previousAvailable(AudioMsgId::Type type) const;
 
+	// MZGram: what plays around the current track, for the player's queue.
+	// In the order of the chat; more is loaded by extendQueue().
+	struct Queue {
+		std::vector<AudioMsgId> tracks;
+		std::optional<int> fullCount;
+	};
+	[[nodiscard]] Queue queue(AudioMsgId::Type type) const;
+	void extendQueue(AudioMsgId::Type type);
+
 	struct Switch {
 		AudioMsgId from;
 		FullMsgId to;
@@ -216,6 +225,7 @@ private:
 		std::optional<SparseIdsMergedSlice> playlistOtherSlice;
 		std::optional<SliceKey> playlistOtherRequestedKey;
 		std::optional<int> playlistIndex;
+		int playlistLimit = 0; // MZGram: kIdsLimit until extendQueue().
 		rpl::lifetime playlistLifetime;
 		rpl::lifetime playlistOtherLifetime;
 		rpl::lifetime sessionLifetime;

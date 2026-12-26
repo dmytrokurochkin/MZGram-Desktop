@@ -147,7 +147,11 @@ void FiltersMenu::setup() {
 		p.drawRect(clip);
 	}, _outer.lifetime());
 
-	_parent->heightValue(
+	// MZGram: the music player takes the bottom of the window
+	rpl::combine(
+		_parent->heightValue(),
+		_session->widget()->playerBarHeightValue(),
+		rpl::mappers::_1 - rpl::mappers::_2
 	) | rpl::on_next([=](int height) {
 		const auto width = st::windowFiltersWidth;
 		_outer.setGeometry({ 0, 0, width, height });
