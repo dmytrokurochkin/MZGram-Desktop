@@ -44,10 +44,9 @@ mzPlayerPlayRipple: RippleAnimation(defaultRippleAnimation) {
 	color: activeButtonBgRipple;
 }
 
-mzPlayerButton: IconButton(mediaPlayerRepeatButton) {
+mzPlayerButton: IconButton(defaultIconButton) {
 	width: 40px;
 	height: 40px;
-	iconPosition: point(-1px, -1px);
 	rippleAreaPosition: point(0px, 0px);
 	rippleAreaSize: 40px;
 	ripple: RippleAnimation(defaultRippleAnimation) {
@@ -87,6 +86,7 @@ mzPlayerClose: IconButton(mzPlayerButton) {
 	iconOver: icon {{ "player/panel_close", menuIconFgOver }};
 }
 mzPlayerSpeed: MediaSpeedButton(mediaPlayerSpeedButton) {
+	icon: icon {{ "player/player_speed", menuIconFg }};
 	size: size(40px, 40px);
 	padding: margins(5px, 8px, 5px, 8px);
 	menuAlign: align(bottomright);
