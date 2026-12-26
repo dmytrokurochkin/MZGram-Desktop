@@ -13,8 +13,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace MZGram::Player {
 namespace {
 
-constexpr auto kWaveLength = 9.; // Pixels per radian.
-constexpr auto kWaveSpeed = 3.; // Radians per second.
+constexpr auto kWaveLength = 5.4; // Pixels per radian.
+constexpr auto kWaveSpeed = 6.; // Radians per second.
 constexpr auto kAmplitudeSpeed = 8.; // Of the way per second.
 constexpr auto kAmplitudeEpsilon = 0.05;
 
@@ -28,17 +28,16 @@ WidthClass ClassifyWidth(int width, int narrowBelow, int wideFrom) {
 		: WidthClass::Wide;
 }
 
-BarButtons ComputeBarButtons(WidthClass width, bool expanded) {
+BarButtons ComputeBarButtons(WidthClass width) {
 	const auto narrow = (width == WidthClass::Narrow);
 	const auto wide = (width == WidthClass::Wide);
 	return {
-		.meta = !narrow || !expanded,
-		.previous = !narrow || expanded,
-		.clock = wide || expanded,
-		.speed = !narrow || expanded,
+		.previous = !narrow,
+		.clock = wide,
+		.speed = !narrow,
 		.volume = !narrow,
 		.volumeSlider = wide,
-		.modes = !narrow || expanded,
+		.modes = !narrow,
 	};
 }
 

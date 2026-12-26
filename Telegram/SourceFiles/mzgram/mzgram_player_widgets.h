@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/unique_qptr.h"
 #include "data/data_audio_msg_id.h"
 #include "media/player/media_player_button.h"
-#include "mzgram/mzgram_player_rules.h"
 #include "ui/effects/animations.h"
 #include "ui/text/text.h"
 #include "ui/widgets/buttons.h"
@@ -27,15 +27,25 @@ namespace Main {
 class Session;
 } // namespace Main
 
+namespace Media::Player {
+class SpeedController;
+} // namespace Media::Player
+
 namespace Ui {
 class PopupMenu;
 } // namespace Ui
+
+namespace style {
+struct MediaSpeedButton;
+} // namespace style
 
 namespace Window {
 class SessionController;
 } // namespace Window
 
 namespace MZGram::Player {
+
+struct Scheme;
 
 // The parts the bar, the open player and Music are made of. A track is an
 // AudioMsgId: the file and the message it plays from.
@@ -54,6 +64,26 @@ namespace MZGram::Player {
 void ShowTrackInChat(
 	not_null<Window::SessionController*> controller,
 	const AudioMsgId &track);
+// To its message, save it: what is possible with the track.
+void FillTrackMenu(
+	not_null<Ui::PopupMenu*> menu,
+	not_null<Window::SessionController*> controller,
+	const AudioMsgId &track);
+
+// For the buttons of the bar and of the open player.
+void SetButtonName(not_null<Ui::RpWidget*> button, Fn<QString()> name);
+void SwitchRepeat();
+void SwitchShuffle();
+void SwitchMute();
+[[nodiscard]] base::unique_qptr<Ui::PopupMenu> ShowOrderMenu(
+	not_null<QWidget*> parent);
+[[nodiscard]] QString ShuffleName();
+[[nodiscard]] std::unique_ptr<::Media::Player::SpeedController> SetupSpeed(
+	not_null<Ui::AbstractButton*> button,
+	const style::MediaSpeedButton &st,
+	not_null<QWidget*> menuParent,
+	rpl::lifetime &lifetime);
+[[nodiscard]] bool SpeedAvailable(const AudioMsgId &track);
 
 // Covers of songs, cut to a square with round corners, or MZGram's logo
 // for a song without one. Loads what it paints.
@@ -66,7 +96,8 @@ public:
 		QPainter &p,
 		const AudioMsgId &track,
 		QRect rect,
-		int radius);
+		int radius,
+		const Scheme *scheme = nullptr);
 
 private:
 	struct Entry {
@@ -85,14 +116,10 @@ private:
 
 };
 
-// The progress line. In the open player its played part is a wave while
-// the music plays.
+// The progress line on the edge of the bar.
 class SeekLine final : public Ui::ContinuousSlider {
 public:
 	explicit SeekLine(QWidget *parent);
-
-	void setExpanded(bool expanded);
-	void setPlaying(bool playing);
 
 protected:
 	void paintEvent(QPaintEvent *e) override;
@@ -103,18 +130,9 @@ private:
 	QSize getSeekDecreaseSize() const override;
 	float64 getOverDuration() const override;
 
-	[[nodiscard]] float64 waveTarget() const;
-	void refreshWave();
-	bool waveStep(crl::time now);
-
-	Ui::Animations::Basic _waveAnimation;
-	WaveState _wave;
-	crl::time _waveLast = 0;
-	bool _expanded = false;
-	bool _playing = false;
-
 };
 
+// A circle that becomes a rounded square while the music plays.
 class PlayButton final : public Ui::RippleButton {
 public:
 	using State = ::Media::Player::PlayButtonLayout::State;
@@ -131,21 +149,19 @@ private:
 	QImage prepareRippleMask() const override;
 
 	::Media::Player::PlayButtonLayout _layout;
+	Ui::Animations::Simple _shapeAnimation;
+	bool _playing = false;
 
 };
 
-// The arrow that opens the player, upside down when it is open.
+// The arrow that opens the player.
 class ChevronButton final : public Ui::RippleButton {
 public:
 	explicit ChevronButton(QWidget *parent);
 
-	void setExpanded(float64 progress);
-
 private:
 	void paintEvent(QPaintEvent *e) override;
 	QImage prepareRippleMask() const override;
-
-	float64 _expanded = 0.;
 
 };
 
@@ -186,6 +202,9 @@ public:
 		return _tracks;
 	}
 	void setChatsShown(bool shown);
+	// The colors of the cover instead of the ones of the theme. Its owner
+	// repaints the list when they change.
+	void setScheme(not_null<const Scheme*> scheme);
 	[[nodiscard]] int indexOf(const AudioMsgId &track) const;
 	[[nodiscard]] int rowTop(int index) const;
 	[[nodiscard]] int rowHeight() const;
@@ -237,6 +256,7 @@ private:
 
 	const not_null<Window::SessionController*> _controller;
 	const Fn<void(AudioMsgId)> _play;
+	const Scheme *_scheme = nullptr;
 	bool _chats = false;
 	CoverCache _covers;
 

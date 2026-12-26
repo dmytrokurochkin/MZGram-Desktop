@@ -225,8 +225,10 @@ Each item has its own switch.
 | Confirm voice messages | Asks before a recorded voice message is sent. | 1.0.0 |
 | Confirm round video messages | Asks before a recorded round video message is sent. | 1.0.0 |
 | Auto-pause video | A video in the media viewer pauses when its window loses focus or is minimized, and resumes when you return. | 1.0.0 |
-| Music player | Songs play in a bar at the bottom of the whole window: a progress line that waves while the music plays, the cover, the title and the chat, previous, play and next, the time, speed, volume, repeat and shuffle (a right click on shuffle also offers the reverse order). Fewer buttons are shown in a narrow window. Telegram shows songs in a strip above the chat; voice and round video messages still play there. | Next release |
-| Open player and queue | A click on the bar opens the player over the chats: a large cover, the queue of the chat the song is from, which loads more as you scroll, and a page about the file. Escape or opening a chat closes it, and the music goes on. | Next release |
+| Music player | Songs play in a bar at the bottom of the whole window: a progress line, the cover, the title and the chat, previous, play and next, the time, speed, volume, repeat and shuffle (a right click on shuffle also offers the reverse order). Fewer buttons are shown in a narrow window. Telegram shows songs in a strip above the chat; voice and round video messages still play there. | Next release |
+| Open player and queue | A click on the bar opens the player over the whole window: a large cover, colors taken from it, a progress line that waves while the music plays, large buttons, speed and volume, and beside them the lyrics, the queue of the chat the song is from, which loads more as you scroll, and a page about the file. In a narrow window they take the place of the cover. Escape or opening a chat closes it, and the music goes on. | Next release |
+| Lyrics | The lyrics from the tags of the file. The ones with the time follow the music line by line or word by word, and a click on a line plays from it. | Next release |
+| Lyrics and covers from the internet | Off until you turn it on with the button in place of the lyrics or in the settings, Media and calls. Then for songs without lyrics or a cover the title, the artist and the duration are sent to lrclib.net, lyrics-api.boidu.dev and api.lrcmux.dev for the lyrics and the title with the artist to itunes.apple.com for the cover, which is loaded from mzstatic.com. | Next release |
 | Music | An item of the main menu and a link in the open player: the chats with music, the songs last added to all chats, Saved Messages and downloaded songs, with one search by title, artist or chat. Telegram searches music only in its general search or in one chat at a time. | Next release |
 
 ### Interface
@@ -306,6 +308,7 @@ Yes: present. No: absent. Partly: present in a narrower form.
 | Delete for everyone ticked by default | Yes (a switch) | Yes (Telegram Desktop ticks it unless told to remember otherwise) |
 | Confirm voice and round video messages | Yes (one switch) | Yes (two switches) |
 | Music player at the bottom with a queue, Music section | No | Yes |
+| Player with large covers and lyrics | Yes | Yes |
 | Ask before calling | Yes | No |
 | Instant camera and camera tile switches | Yes | No |
 | Original video quality | Yes | No |

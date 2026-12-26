@@ -25,8 +25,8 @@ class Bar;
 class Music;
 class Panel;
 
-// The music player of a window: the bar at the bottom, the open player and
-// Music over the chats and the folders. Voice and round video messages stay
+// The music player of a window: the bar at the bottom, Music over the chats
+// and the folders, and the open player over all of them. Voice and round video messages stay
 // in the player at the top of the chats.
 class Controller final {
 public:
@@ -51,33 +51,40 @@ public:
 	void hideOverlay(anim::type animated = anim::type::normal);
 	[[nodiscard]] bool overlayShown() const;
 	[[nodiscard]] rpl::producer<bool> overlayShownChanges() const;
+	// Nothing of the rectangle is seen under Music or the open player. What
+	// is only partly covered has to be painted.
 	[[nodiscard]] bool overlaps(const QRect &globalRect) const;
 	bool setInnerFocus();
 
 private:
 	class Overlay;
+	struct Layer {
+		base::unique_qptr<Overlay> overlay;
+		Ui::Animations::Simple animation;
+		bool shown = false;
+	};
 
 	void toggleBar(bool shown, anim::type animated);
-	void toggleOverlay(bool shown, anim::type animated);
-	void setPlayerMode(bool enabled, anim::type animated);
+	void createOverlay(Layer &layer, Fn<void()> back);
+	void toggleLayer(Layer &layer, bool shown, anim::type animated);
+	void hideFinished(Layer &layer);
 	void closePlayer();
-	void goBack();
-	void hideFinished();
+	void closeMusic();
+	void returnFocus();
+	[[nodiscard]] bool focused() const;
 
 	const not_null<Ui::RpWidget*> _parent;
 	const not_null<Window::SessionController*> _controller;
 
 	base::unique_qptr<Bar> _bar;
-	base::unique_qptr<Overlay> _overlay;
-	Panel *_panel = nullptr; // In the overlay.
-	Music *_music = nullptr; // In the overlay, hidden under the panel.
+	Layer _musicLayer;
+	Layer _playerLayer;
+	Music *_music = nullptr; // In its layer.
+	Panel *_panel = nullptr; // In its layer.
 
 	bool _barShown = false;
-	bool _playerMode = false;
 	bool _locked = false;
 	Ui::Animations::Simple _barAnimation;
-	Ui::Animations::Simple _overlayAnimation;
-	Ui::Animations::Simple _playerModeAnimation;
 
 	rpl::variable<int> _barHeight = 0;
 	rpl::variable<bool> _overlayShown = false;

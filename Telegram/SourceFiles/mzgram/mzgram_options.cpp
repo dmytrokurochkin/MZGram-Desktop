@@ -158,6 +158,13 @@ base::options::toggle OptionSaveMessage({
 	.description = "Forward a message to Saved Messages in one click",
 });
 
+// As on MZGram Android (the online lyrics and covers of the player).
+base::options::toggle OptionPlayerOnline({
+	.id = kOptionPlayerOnline,
+	.name = "Find lyrics and covers online",
+	.description = "The names of songs are sent to lyrics and cover services",
+});
+
 // As on MZGram Android (showSetReminder).
 base::options::toggle OptionSetReminder({
 	.id = kOptionSetReminder,
@@ -229,6 +236,7 @@ const char kOptionOpenArchiveOnPull[] = "mzgram-open-archive-on-pull";
 const char kOptionSaveMessage[] = "mzgram-save-message";
 const char kOptionSetReminder[] = "mzgram-set-reminder";
 const char kOptionOpenIn[] = "mzgram-open-in";
+const char kOptionPlayerOnline[] = "mzgram-player-online";
 const char kOptionCopyPhoto[] = "mzgram-copy-photo";
 const char kOptionDeleteDownloadedFile[] = "mzgram-delete-downloaded-file";
 const char kOptionForwardNoQuote[] = "mzgram-forward-no-quote";
@@ -373,6 +381,10 @@ bool OpenArchiveOnPull() {
 
 bool SaveMessageAction() {
 	return OptionSaveMessage.value();
+}
+
+bool PlayerOnline() {
+	return OptionPlayerOnline.value();
 }
 
 bool SetReminderAction() {

@@ -7,16 +7,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/object_ptr.h"
+#include "base/unique_qptr.h"
 #include "data/data_audio_msg_id.h"
+#include "mzgram/mzgram_player_scheme.h"
+#include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
+#include "ui/text/text.h"
+
+#include <array>
+
+namespace Media::Player {
+class SpeedController;
+struct TrackState;
+} // namespace Media::Player
+
+namespace Media::View {
+class PlaybackProgress;
+} // namespace Media::View
 
 namespace Ui {
-class FlatLabel;
-class LinkButton;
+class PopupMenu;
 class ScrollArea;
-class SettingsSlider;
-class VerticalLayout;
 } // namespace Ui
 
 namespace Window {
@@ -25,11 +36,15 @@ class SessionController;
 
 namespace MZGram::Player {
 
-class CoverCache;
+class LyricsView;
+class SchemeButton;
+class SchemeLine;
+class TrackInfo;
 class TrackList;
 
-// The open player: the cover with the names, the queue and the file. It is
-// over the whole window, the bar stays below it.
+// The open player, over the whole window. The cover with the names and the
+// buttons, the lyrics, the queue and the file beside it; in a narrow window
+// they take the place of the cover. All of its colors come from the cover.
 class Panel final : public Ui::RpWidget {
 public:
 	Panel(
@@ -39,6 +54,9 @@ public:
 
 	void setInnerFocus();
 
+	[[nodiscard]] rpl::producer<> closeRequests() const {
+		return _closeRequests.events();
+	}
 	[[nodiscard]] rpl::producer<> musicRequests() const {
 		return _musicRequests.events();
 	}
@@ -49,43 +67,125 @@ protected:
 
 private:
 	class About;
+	class From;
+	enum class Tab {
+		None = -1,
+		Lyrics,
+		Queue,
+		About,
+	};
+	static constexpr auto kTabs = 3;
 
+	void setupHeader();
+	void setupSeek();
+	void setupControls();
+	void setupVolume();
+	void setupTabs();
 	void setupQueue();
+
 	void refreshTrack();
+	void refreshState(const ::Media::Player::TrackState &state);
+	void refreshNearby();
+	void refreshModes();
+	void refreshVolume();
+	void refreshLyrics();
 	void refreshQueue();
 	void extendQueue();
 	void scrollToCurrent();
-	void showTab(int index);
+	void showMenu();
+
+	void coverChanged();
+	void showCover(QImage cover);
+	void refreshScheme(anim::type animated);
+	void applyScheme();
+	void prepareBackdrop();
+
+	void showTab(Tab tab);
+	[[nodiscard]] Tab shownTab() const;
 	void updateLayout();
-	void layoutNow(QRect rect, bool narrow);
-	void layoutSide(QRect rect);
+	void layoutHeader();
+	void layoutColumn(QRect inner);
+	void layoutControls(QRect inner, float64 ratio);
+	void layoutTabs(QRect rect, bool withSpeed);
+	void layoutContent(QRect rect, bool shown);
+
+	void paintBackground(QPainter &p, QRect clip);
+	void paintCover(QPainter &p);
+	void paintNames(QPainter &p);
+	void paintTimes(QPainter &p);
+	[[nodiscard]] QImage prepareCover(int side) const;
 
 	const not_null<Window::SessionController*> _controller;
-	const std::unique_ptr<CoverCache> _covers;
+	const std::unique_ptr<TrackInfo> _info;
+	const std::unique_ptr<::Media::View::PlaybackProgress> _progress;
 	AudioMsgId _track;
 	rpl::lifetime _sessionLifetime;
 
-	object_ptr<Ui::FlatLabel> _title = { nullptr };
-	object_ptr<Ui::FlatLabel> _artist = { nullptr };
-	const not_null<Ui::LinkButton*> _from;
-	const not_null<Ui::SettingsSlider*> _tabs;
-	const not_null<Ui::LinkButton*> _music;
+	// The children keep a pointer to it.
+	Scheme _scheme;
+	Scheme _schemeFrom;
+	Scheme _schemeTo;
+	Ui::Animations::Simple _schemeAnimation;
+
+	const not_null<SchemeButton*> _collapse;
+	const not_null<From*> _from;
+	const not_null<SchemeButton*> _music;
+	const not_null<SchemeButton*> _more;
+	const not_null<SchemeLine*> _seek;
+	const not_null<SchemeButton*> _shuffle;
+	const not_null<SchemeButton*> _previous;
+	const not_null<SchemeButton*> _play;
+	const not_null<SchemeButton*> _next;
+	const not_null<SchemeButton*> _repeat;
+	const not_null<SchemeButton*> _speed;
+	const not_null<SchemeButton*> _volume;
+	const not_null<SchemeLine*> _volumeLine;
+	const std::array<not_null<SchemeButton*>, kTabs> _tabs;
+	const not_null<LyricsView*> _lyrics;
 	const not_null<Ui::ScrollArea*> _queueScroll;
 	const not_null<Ui::ScrollArea*> _aboutScroll;
 	Ui::RpWidget *_queueHeader = nullptr;
 	TrackList *_queue = nullptr;
 	About *_about = nullptr;
+	std::unique_ptr<::Media::Player::SpeedController> _speedController;
+	base::unique_qptr<Ui::PopupMenu> _menu;
 
+	// The cover on the screen and the one it replaces.
+	QImage _cover;
+	QImage _coverBig;
+	QImage _coverBigWas;
+	QImage _coverSmall;
+	QPixmap _backdrop;
+	QPixmap _backdropWas;
+	Ui::Animations::Simple _coverAnimation;
+
+	Ui::Text::String _title;
+	Ui::Text::String _artist;
+	Ui::Text::String _titleSmall;
+	Ui::Text::String _artistSmall;
+	QString _position;
+	QString _total;
 	QString _queueFrom;
 	QString _queueCount;
-	QRect _cover;
-	QRect _side;
+	crl::time _duration = 0;
+	crl::time _seekPosition = -1;
+	bool _playing = false;
+
+	Tab _tab = Tab::None;
 	bool _narrow = false;
-	bool _hasArtist = false;
-	bool _hasFrom = false;
 	bool _queueScrolled = false;
 	bool _extendScheduled = false;
+	Ui::Animations::Simple _compactAnimation;
+	float64 _ratio = 0.; // Of the size of the buttons.
+	float64 _compact = 0.; // From the big cover to the small one.
+	QRect _coverRect;
+	QRect _smallRect;
+	QRect _namesRect;
+	QRect _smallNamesRect;
+	QRect _timesRect;
+	QRect _cardRect;
 
+	rpl::event_stream<> _closeRequests;
 	rpl::event_stream<> _musicRequests;
 
 };

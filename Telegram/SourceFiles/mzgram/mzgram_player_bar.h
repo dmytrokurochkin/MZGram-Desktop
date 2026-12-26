@@ -39,8 +39,8 @@ class PlayButton;
 class SeekLine;
 
 // The bar at the bottom of the window. Its top st::mzPlayerSeekOverlap
-// pixels are over the chats: only the progress line is there. In the open
-// player the line goes inside the bar, so the bar grows upwards.
+// pixels are over the chats: only the progress line is there. The open
+// player covers the bar.
 class Bar final : public Ui::RpWidget {
 public:
 	Bar(
@@ -49,16 +49,11 @@ public:
 		not_null<Window::SessionController*> controller);
 	~Bar();
 
-	// How much of the chats the closed bar takes.
-	[[nodiscard]] static int ClosedHeight();
+	// How much of the chats the bar takes.
+	[[nodiscard]] static int BodyHeight();
 
-	// Of the whole widget in the open player, for the present width.
-	[[nodiscard]] int expandedHeight() const;
-
-	void setExpanded(bool expanded, float64 progress);
-
-	[[nodiscard]] rpl::producer<> toggleRequests() const {
-		return _toggleRequests.events();
+	[[nodiscard]] rpl::producer<> openRequests() const {
+		return _openRequests.events();
 	}
 
 protected:
@@ -79,10 +74,7 @@ private:
 	void refreshVolume();
 	void refreshModes();
 	void refreshClock();
-	void showModesMenu();
-	[[nodiscard]] bool speedAvailable() const;
 
-	[[nodiscard]] int extraHeight() const;
 	void updateVisibility();
 	void updateLayout();
 
@@ -107,8 +99,6 @@ private:
 	AudioMsgId _track;
 	rpl::lifetime _sessionLifetime;
 	WidthClass _width = WidthClass::Wide;
-	bool _expanded = false;
-	float64 _expandedProgress = 0.;
 	bool _playing = false;
 
 	QString _clock;
@@ -118,7 +108,7 @@ private:
 	crl::time _duration = 0;
 	crl::time _seekPosition = -1;
 
-	rpl::event_stream<> _toggleRequests;
+	rpl::event_stream<> _openRequests;
 
 };
 

@@ -21,7 +21,7 @@ namespace MZGram::Player {
 
 enum class WidthClass {
 	Narrow, // The cover with the name, play, next and the arrow.
-	Medium, // No volume slider, no clock in the closed player.
+	Medium, // No volume slider and no clock.
 	Wide,
 };
 [[nodiscard]] WidthClass ClassifyWidth(
@@ -29,10 +29,8 @@ enum class WidthClass {
 	int narrowBelow,
 	int wideFrom);
 
-// What the bar shows. In a narrow window the name gives its place to the
-// buttons once the player is open: the player itself shows the name.
+// What the bar shows besides the name, play, next and the arrow.
 struct BarButtons {
-	bool meta = true;
 	bool previous = true;
 	bool clock = true;
 	bool speed = true;
@@ -40,7 +38,7 @@ struct BarButtons {
 	bool volumeSlider = true;
 	bool modes = true; // Repeat and shuffle.
 };
-[[nodiscard]] BarButtons ComputeBarButtons(WidthClass width, bool expanded);
+[[nodiscard]] BarButtons ComputeBarButtons(WidthClass width);
 
 // The played part of the line is a wave while the music plays. The wave
 // goes down to nothing at both ends of the played part, so it always meets

@@ -48,11 +48,6 @@ constexpr auto kSong = AudioMsgId::Type::Song;
 	return ::Media::Player::instance();
 }
 
-void SetName(not_null<Ui::RpWidget*> widget, Fn<QString()> name) {
-	widget->setAccessibleName(name());
-	Ui::InstallTooltip(widget, std::move(name));
-}
-
 } // namespace
 
 Bar::Bar(
@@ -100,8 +95,9 @@ Bar::Bar(
 		refreshState(state);
 	}, lifetime());
 
-	for (const auto &widget : std::array<not_null<QWidget*>, 4>{ {
+	for (const auto &widget : std::array<not_null<QWidget*>, 5>{ {
 		_seek,
+		_meta,
 		_play,
 		_next,
 		_chevron,
@@ -117,7 +113,7 @@ Bar::Bar(
 
 Bar::~Bar() = default;
 
-int Bar::ClosedHeight() {
+int Bar::BodyHeight() {
 	return st::lineWidth + st::mzPlayerControlsHeight;
 }
 
@@ -156,83 +152,54 @@ void Bar::setupSeek() {
 
 void Bar::setupButtons() {
 	_meta->setClickedCallback([=] {
-		_toggleRequests.fire({});
+		_openRequests.fire({});
 	});
 	_chevron->setClickedCallback([=] {
-		_toggleRequests.fire({});
+		_openRequests.fire({});
 	});
-	const auto toggleName = [=] {
-		return TrNow(_expanded ? "player_collapse" : "player_expand");
-	};
-	SetName(_chevron, toggleName);
-	Ui::InstallTooltip(_meta, [=] {
-		return TrNow(_expanded ? "player_collapse" : "player_open");
-	});
+	SetButtonName(_chevron, [] { return TrNow("player_expand"); });
+	Ui::InstallTooltip(_meta, [] { return TrNow("player_open"); });
 
 	_previous->setClickedCallback([=] {
 		Instance()->previous(kSong);
 	});
-	SetName(_previous, [] { return TrNow("player_previous"); });
+	SetButtonName(_previous, [] { return TrNow("player_previous"); });
 	_next->setClickedCallback([=] {
 		Instance()->next(kSong);
 	});
-	SetName(_next, [] { return TrNow("player_next"); });
+	SetButtonName(_next, [] { return TrNow("player_next"); });
 	_play->setClickedCallback([=] {
 		Instance()->playPauseCancelClicked(kSong);
 	});
-	SetName(_play, [=] {
+	SetButtonName(_play, [=] {
 		return TrNow(_playing ? "player_pause" : "player_play");
 	});
 	_close->setClickedCallback([=] {
 		Instance()->stopAndClose();
 	});
-	SetName(_close, [] { return TrNow("player_close"); });
+	SetButtonName(_close, [] { return TrNow("player_close"); });
 }
 
 void Bar::setupSpeed(not_null<QWidget*> menuParent) {
 	_speed->setAccessibleName(TrNow("player_speed"));
-	_speedController = std::make_unique<::Media::Player::SpeedController>(
+	_speedController = SetupSpeed(
 		_speed,
 		_speed->st(),
 		menuParent,
-		[](bool over) {},
-		[](bool lastNonDefault) {
-			return Core::App().settings().audioPlaybackSpeed(lastNonDefault);
-		},
-		[](float64 speed) {
-			Core::App().settings().setAudioPlaybackSpeed(speed);
-			Core::App().saveSettingsDelayed();
-		});
-	_speedController->setApplySpeed([](float64 speed) {
-		Instance()->setPlaybackSpeed(speed);
-	});
+		lifetime());
 	_speedController->realtimeValue(
 	) | rpl::on_next([=](float64 speed) {
 		_speed->setSpeed(speed);
 	}, _speed->lifetime());
 	_speed->finishAnimating();
-	_speedController->saved(
-	) | rpl::on_next([] {
-		Instance()->updatePlaybackSpeed();
-	}, lifetime());
-	Core::App().settings().audioPlaybackSpeedChanges(
-	) | rpl::on_next([=] {
-		_speedController->reloadFromLookup();
-	}, lifetime());
 }
 
 void Bar::setupVolume() {
 	_volumeSlider->setIsVertical(false);
-	_volume->setClickedCallback([=] {
-		auto &settings = Core::App().settings();
-		const auto volume = (settings.songVolume() > 0)
-			? 0.
-			: settings.rememberedSongVolume();
-		settings.setSongVolume(volume);
-		Core::App().saveSettingsDelayed();
-		::Media::Player::mixer()->setSongVolume(volume);
+	_volume->setClickedCallback([] {
+		SwitchMute();
 	});
-	SetName(_volume, [] { return TrNow("player_volume"); });
+	SetButtonName(_volume, [] { return TrNow("player_volume"); });
 
 	// The slider hides in a narrower window, the wheel still works.
 	_volume->events(
@@ -266,40 +233,21 @@ void Bar::refreshVolume() {
 }
 
 void Bar::setupModes() {
-	_repeat->setClickedCallback([=] {
-		auto &settings = Core::App().settings();
-		settings.setPlayerRepeatMode([&] {
-			switch (settings.playerRepeatMode()) {
-			case RepeatMode::None: return RepeatMode::One;
-			case RepeatMode::One: return RepeatMode::All;
-			case RepeatMode::All: return RepeatMode::None;
-			}
-			Unexpected("Repeat mode in Bar::setupModes.");
-		}());
-		Core::App().saveSettingsDelayed();
+	_repeat->setClickedCallback([] {
+		SwitchRepeat();
 	});
-	SetName(_repeat, [] { return TrNow("player_repeat"); });
+	SetButtonName(_repeat, [] { return TrNow("player_repeat"); });
 
 	_shuffle->setAcceptBoth();
 	_shuffle->clicks(
 	) | rpl::on_next([=](Qt::MouseButton button) {
 		if (button == Qt::RightButton) {
-			showModesMenu();
-			return;
+			_modesMenu = ShowOrderMenu(this);
+		} else {
+			SwitchShuffle();
 		}
-		auto &settings = Core::App().settings();
-		settings.setPlayerOrderMode(
-			(settings.playerOrderMode() == OrderMode::Default)
-				? OrderMode::Shuffle
-				: OrderMode::Default);
-		Core::App().saveSettingsDelayed();
 	}, _shuffle->lifetime());
-	SetName(_shuffle, [] {
-		return (Core::App().settings().playerOrderMode()
-			== OrderMode::Reverse)
-			? TrNow("player_reverse")
-			: TrNow("player_shuffle");
-	});
+	SetButtonName(_shuffle, [] { return ShuffleName(); });
 
 	rpl::merge(
 		Core::App().settings().playerRepeatModeValue() | rpl::to_empty,
@@ -337,30 +285,6 @@ void Bar::refreshModes() {
 		break;
 	}
 	refreshNearby();
-}
-
-void Bar::showModesMenu() {
-	_modesMenu = base::make_unique_q<Ui::PopupMenu>(
-		this,
-		st::popupMenuWithIcons);
-	const auto current = Core::App().settings().playerOrderMode();
-	const auto add = [&](OrderMode mode, const QString &text) {
-		_modesMenu->addAction(text, [=] {
-			Core::App().settings().setPlayerOrderMode((mode == current)
-				? OrderMode::Default
-				: mode);
-			Core::App().saveSettingsDelayed();
-		}, (mode == current) ? &st::mediaPlayerMenuCheck : nullptr);
-	};
-	add(OrderMode::Shuffle, TrNow("player_shuffle"));
-	add(OrderMode::Reverse, TrNow("player_reverse"));
-	_modesMenu->popup(QCursor::pos());
-}
-
-bool Bar::speedAvailable() const {
-	return _track
-		&& _track.changeablePlaybackSpeed()
-		&& ::Media::Audio::SupportsSpeedControl();
 }
 
 void Bar::refreshTrack() {
@@ -421,7 +345,6 @@ void Bar::refreshState(const TrackState &state) {
 			TrNow(_playing ? "player_pause" : "player_play"));
 	}
 	_seek->setDisabled(loading);
-	_seek->setPlaying(showPause && !loading && !seeking);
 
 	const auto frequency = std::max(int64(state.frequency), int64(1));
 	_duration = (state.length > 0)
@@ -466,35 +389,6 @@ void Bar::refreshClock() {
 	update(_clockRect);
 }
 
-int Bar::extraHeight() const {
-	return st::mzPlayerSeekOpenTop
-		+ st::mzPlayerSeekOpenHeight
-		+ ((_width == WidthClass::Narrow) ? st::mzPlayerClockLine : 0);
-}
-
-int Bar::expandedHeight() const {
-	return st::mzPlayerSeekOverlap + ClosedHeight() + extraHeight();
-}
-
-void Bar::setExpanded(bool expanded, float64 progress) {
-	const auto changed = (_expanded != expanded);
-	if (!changed && _expandedProgress == progress) {
-		return;
-	}
-	_expanded = expanded;
-	_expandedProgress = progress;
-	_chevron->setExpanded(progress);
-	if (changed) {
-		_chevron->setAccessibleName(
-			TrNow(_expanded ? "player_collapse" : "player_expand"));
-		_seek->setExpanded(_expanded);
-		updateVisibility();
-	}
-	resizeToWidth(width());
-	updateLayout();
-	update();
-}
-
 int Bar::resizeGetHeight(int newWidth) {
 	const auto was = _width;
 	_width = ClassifyWidth(
@@ -504,9 +398,7 @@ int Bar::resizeGetHeight(int newWidth) {
 	if (was != _width) {
 		updateVisibility();
 	}
-	return st::mzPlayerSeekOverlap
-		+ ClosedHeight()
-		+ anim::interpolate(0, extraHeight(), _expandedProgress);
+	return st::mzPlayerSeekOverlap + BodyHeight();
 }
 
 void Bar::resizeEvent(QResizeEvent *e) {
@@ -514,10 +406,9 @@ void Bar::resizeEvent(QResizeEvent *e) {
 }
 
 void Bar::updateVisibility() {
-	const auto shown = ComputeBarButtons(_width, _expanded);
-	_meta->setVisible(shown.meta);
+	const auto shown = ComputeBarButtons(_width);
 	_previous->setVisible(shown.previous);
-	_speed->setVisible(shown.speed && speedAvailable());
+	_speed->setVisible(shown.speed && SpeedAvailable(_track));
 	_volume->setVisible(shown.volume);
 	_volumeSlider->setVisible(shown.volumeSlider);
 	_repeat->setVisible(shown.modes);
@@ -530,31 +421,14 @@ void Bar::updateLayout() {
 	if (outer <= 0) {
 		return;
 	}
-	const auto shown = ComputeBarButtons(_width, _expanded);
+	const auto shown = ComputeBarButtons(_width);
 	const auto narrow = (_width == WidthClass::Narrow);
-	const auto body = st::mzPlayerSeekOverlap + st::lineWidth;
-
-	const auto side = anim::interpolate(
-		0,
-		st::mzPlayerSeekOpenSide - (st::mzPlayerSeekDot / 2),
-		_expandedProgress);
-	_seek->setGeometry(
-		side,
-		anim::interpolate(
-			0,
-			body + st::mzPlayerSeekOpenTop,
-			_expandedProgress),
-		outer - 2 * side,
-		anim::interpolate(
-			st::mzPlayerSeekSize,
-			st::mzPlayerSeekOpenHeight,
-			_expandedProgress));
+	_seek->setGeometry(0, 0, outer, st::mzPlayerSeekSize);
 
 	const auto &padding = narrow
 		? st::mzPlayerControlsPaddingNarrow
 		: st::mzPlayerControlsPadding;
-	const auto top = body
-		+ anim::interpolate(0, extraHeight(), _expandedProgress);
+	const auto top = st::mzPlayerSeekOverlap + st::lineWidth;
 	const auto middle = top
 		+ padding.top()
 		+ (st::mzPlayerControlsHeight - padding.top() - padding.bottom()) / 2;
@@ -588,33 +462,7 @@ void Bar::updateLayout() {
 	_volumeSlider->resize(
 		st::mzPlayerVolumeWidth,
 		st::mzPlayerButton.height);
-	if (narrow && _expanded) {
-		// All the buttons in one line in the middle, the clock above.
-		const auto widgets = std::array<not_null<QWidget*>, 8>{ {
-			_previous,
-			_play,
-			_next,
-			_speed,
-			_repeat,
-			_shuffle,
-			_close,
-			_chevron,
-		} };
-		auto full = -skip;
-		for (const auto &widget : widgets) {
-			if (!widget->isHidden()) {
-				full += widget->width() + skip;
-			}
-		}
-		left = std::max((outer - full) / 2, 0);
-		for (const auto &widget : widgets) {
-			addLeft(widget);
-		}
-		clock = clockRect(
-			(outer - _clockWidth) / 2,
-			top - st::mzPlayerClockLine,
-			st::mzPlayerClockLine);
-	} else if (narrow) {
+	if (narrow) {
 		addRight(_chevron);
 		addRight(_next);
 		addRight(_play);
@@ -664,9 +512,7 @@ void Bar::paintEvent(QPaintEvent *e) {
 	if (!_clockRect.isEmpty() && e->rect().intersects(_clockRect)) {
 		p.setFont(st::mzPlayerSmallFont);
 		p.setPen(st::windowSubTextFg);
-		p.drawText(_clockRect, _clock, (_width == WidthClass::Narrow)
-			? style::al_center
-			: style::al_left);
+		p.drawText(_clockRect, _clock, style::al_left);
 	}
 }
 

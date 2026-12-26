@@ -943,6 +943,15 @@ void BuildMediaCalls(SectionBuilder &builder) {
 		{ u"round"_q, u"video"_q, u"confirm"_q });
 	builder.addSkip();
 	builder.addDividerText(Text("media_calls_info"));
+	builder.addSkip();
+	AddOptionToggle(
+		builder,
+		u"mzgram/player-online"_q,
+		"player_online",
+		kOptionPlayerOnline,
+		{ u"music"_q, u"lyrics"_q, u"cover"_q, u"player"_q });
+	builder.addSkip();
+	builder.addDividerText(Text("player_online_info"));
 
 	builder.addSkip();
 	AddOptionToggle(

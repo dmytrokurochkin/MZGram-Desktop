@@ -1915,12 +1915,22 @@ PRIVATE
     mzgram/mzgram_player.h
     mzgram/mzgram_player_bar.cpp
     mzgram/mzgram_player_bar.h
+    mzgram/mzgram_player_controls.cpp
+    mzgram/mzgram_player_controls.h
+    mzgram/mzgram_player_lyrics.cpp
+    mzgram/mzgram_player_lyrics.h
+    mzgram/mzgram_player_lyrics_view.cpp
+    mzgram/mzgram_player_lyrics_view.h
     mzgram/mzgram_player_music.cpp
     mzgram/mzgram_player_music.h
     mzgram/mzgram_player_panel.cpp
     mzgram/mzgram_player_panel.h
     mzgram/mzgram_player_rules.cpp
     mzgram/mzgram_player_rules.h
+    mzgram/mzgram_player_scheme.cpp
+    mzgram/mzgram_player_scheme.h
+    mzgram/mzgram_player_track_info.cpp
+    mzgram/mzgram_player_track_info.h
     mzgram/mzgram_player_widgets.cpp
     mzgram/mzgram_player_widgets.h
     mzgram/mzgram_qr_scan.cpp

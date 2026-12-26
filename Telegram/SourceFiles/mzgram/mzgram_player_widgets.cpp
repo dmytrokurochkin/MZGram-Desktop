@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_widgets.h"
 
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
@@ -20,27 +21,29 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "main/main_session.h"
 #include "media/audio/media_audio.h"
+#include "media/media_common.h"
+#include "media/player/media_player_dropdown.h"
 #include "media/player/media_player_instance.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_player_controls.h"
+#include "mzgram/mzgram_player_rules.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/image/image.h"
 #include "ui/image/image_prepare.h"
 #include "ui/painter.h"
-#include "ui/power_saving.h"
 #include "ui/text/format_song_document_name.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_options.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/widgets/tooltip.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "styles/style_media_player.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_mzgram_player.h"
 #include "styles/style_widgets.h"
-
-#include <QtGui/QPainterPath>
 
 #include <array>
 
@@ -69,17 +72,29 @@ constexpr auto kPreloadRows = 10;
 	return Images::Round(std::move(result), masks);
 }
 
-void PaintNoCover(QPainter &p, QRect rect, int radius) {
+void PaintNoCover(
+		QPainter &p,
+		QRect rect,
+		int radius,
+		const Scheme *scheme) {
 	{
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowBgActive);
+		p.setBrush(scheme
+			? QBrush(ToColor(scheme->primaryContainer))
+			: st::windowBgActive->b);
 		p.drawRoundedRect(rect, radius, radius);
 	}
-	const auto &icon = (rect.width() > st::mzPlayerLogoLarge.width())
-		? st::mzPlayerLogoLarge
-		: st::mzPlayerLogoSmall;
-	icon.paintInCenter(p, rect);
+	if (scheme) {
+		const auto side = rect.width() / 2.;
+		PaintGlyph(p, Glyph::Note, QRectF(
+			rect.x() + side / 2.,
+			rect.y() + side / 2.,
+			side,
+			side), ToColor(scheme->onPrimaryContainer));
+		return;
+	}
+	st::mzPlayerLogoSmall.paintInCenter(p, rect);
 }
 
 } // namespace
@@ -152,6 +167,139 @@ void ShowTrackInChat(
 	controller->showMessage(item);
 }
 
+void FillTrackMenu(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<Window::SessionController*> controller,
+		const AudioMsgId &track) {
+	const auto item = TrackItem(track);
+	if (!item) {
+		return;
+	}
+	if (TrackPeer(track)) {
+		menu->addAction(
+			TrNow("player_to_message"),
+			crl::guard(controller, [=] {
+				ShowTrackInChat(controller, track);
+			}),
+			&st::menuIconShowInChat);
+	}
+	const auto restricted = !item->history()->peer->allowsForwarding()
+		|| item->forbidsForward()
+		|| item->forbidsSaving();
+	if (!restricted
+		&& (&item->history()->session() == &controller->session())) {
+		HistoryView::AddSaveDocumentAction(
+			Ui::Menu::CreateAddActionCallback(menu),
+			item,
+			track.audio(),
+			controller);
+	}
+}
+
+void SetButtonName(not_null<Ui::RpWidget*> button, Fn<QString()> name) {
+	button->setAccessibleName(name());
+	Ui::InstallTooltip(button, std::move(name));
+}
+
+void SwitchRepeat() {
+	using ::Media::RepeatMode;
+	auto &settings = Core::App().settings();
+	settings.setPlayerRepeatMode([&] {
+		switch (settings.playerRepeatMode()) {
+		case RepeatMode::None: return RepeatMode::One;
+		case RepeatMode::One: return RepeatMode::All;
+		case RepeatMode::All: return RepeatMode::None;
+		}
+		Unexpected("Repeat mode in SwitchRepeat.");
+	}());
+	Core::App().saveSettingsDelayed();
+}
+
+void SwitchShuffle() {
+	using ::Media::OrderMode;
+	auto &settings = Core::App().settings();
+	settings.setPlayerOrderMode(
+		(settings.playerOrderMode() == OrderMode::Default)
+			? OrderMode::Shuffle
+			: OrderMode::Default);
+	Core::App().saveSettingsDelayed();
+}
+
+QString ShuffleName() {
+	return (Core::App().settings().playerOrderMode()
+		== ::Media::OrderMode::Reverse)
+		? TrNow("player_reverse")
+		: TrNow("player_shuffle");
+}
+
+void SwitchMute() {
+	auto &settings = Core::App().settings();
+	const auto volume = (settings.songVolume() > 0)
+		? 0.
+		: settings.rememberedSongVolume();
+	settings.setSongVolume(volume);
+	Core::App().saveSettingsDelayed();
+	::Media::Player::mixer()->setSongVolume(volume);
+}
+
+base::unique_qptr<Ui::PopupMenu> ShowOrderMenu(not_null<QWidget*> parent) {
+	using ::Media::OrderMode;
+	auto result = base::make_unique_q<Ui::PopupMenu>(
+		parent,
+		st::popupMenuWithIcons);
+	const auto current = Core::App().settings().playerOrderMode();
+	const auto add = [&](OrderMode mode, const QString &text) {
+		result->addAction(text, [=] {
+			Core::App().settings().setPlayerOrderMode((mode == current)
+				? OrderMode::Default
+				: mode);
+			Core::App().saveSettingsDelayed();
+		}, (mode == current) ? &st::mediaPlayerMenuCheck : nullptr);
+	};
+	add(OrderMode::Shuffle, TrNow("player_shuffle"));
+	add(OrderMode::Reverse, TrNow("player_reverse"));
+	result->popup(QCursor::pos());
+	return result;
+}
+
+std::unique_ptr<::Media::Player::SpeedController> SetupSpeed(
+		not_null<Ui::AbstractButton*> button,
+		const style::MediaSpeedButton &st,
+		not_null<QWidget*> menuParent,
+		rpl::lifetime &lifetime) {
+	auto result = std::make_unique<::Media::Player::SpeedController>(
+		button,
+		st,
+		menuParent,
+		[](bool over) {},
+		[](bool lastNonDefault) {
+			return Core::App().settings().audioPlaybackSpeed(lastNonDefault);
+		},
+		[](float64 speed) {
+			Core::App().settings().setAudioPlaybackSpeed(speed);
+			Core::App().saveSettingsDelayed();
+		});
+	const auto raw = result.get();
+	raw->setApplySpeed([](float64 speed) {
+		::Media::Player::instance()->setPlaybackSpeed(speed);
+	});
+	raw->saved(
+	) | rpl::on_next([] {
+		::Media::Player::instance()->updatePlaybackSpeed();
+	}, lifetime);
+	Core::App().settings().audioPlaybackSpeedChanges(
+	) | rpl::on_next([=] {
+		raw->reloadFromLookup();
+	}, lifetime);
+	return result;
+}
+
+bool SpeedAvailable(const AudioMsgId &track) {
+	return track
+		&& track.changeablePlaybackSpeed()
+		&& ::Media::Audio::SupportsSpeedControl();
+}
+
 CoverCache::CoverCache(Fn<void()> repaint) : _repaint(std::move(repaint)) {
 }
 
@@ -188,10 +336,11 @@ void CoverCache::paint(
 		QPainter &p,
 		const AudioMsgId &track,
 		QRect rect,
-		int radius) {
+		int radius,
+		const Scheme *scheme) {
 	const auto document = track.audio();
 	if (!document || !document->isSongWithCover()) {
-		PaintNoCover(p, rect, radius);
+		PaintNoCover(p, rect, radius, scheme);
 		return;
 	}
 	auto i = _entries.find(document);
@@ -224,7 +373,7 @@ void CoverCache::paint(
 		}
 	}
 	if (entry.image.isNull()) {
-		PaintNoCover(p, rect, radius);
+		PaintNoCover(p, rect, radius, scheme);
 	} else {
 		p.drawImage(rect.topLeft(), entry.image);
 	}
@@ -232,55 +381,10 @@ void CoverCache::paint(
 
 SeekLine::SeekLine(QWidget *parent) : ContinuousSlider(parent) {
 	setCursor(style::cur_pointer);
-	_waveAnimation.init([=](crl::time now) {
-		return waveStep(now);
-	});
-}
-
-void SeekLine::setExpanded(bool expanded) {
-	if (_expanded != expanded) {
-		_expanded = expanded;
-		refreshWave();
-		update();
-	}
-}
-
-void SeekLine::setPlaying(bool playing) {
-	if (_playing != playing) {
-		_playing = playing;
-		refreshWave();
-	}
-}
-
-float64 SeekLine::waveTarget() const {
-	return (_expanded && _playing && !anim::Disabled())
-		? float64(st::mzPlayerWave)
-		: 0.;
-}
-
-void SeekLine::refreshWave() {
-	if (!_waveAnimation.animating()
-		&& (waveTarget() > 0. || _wave.amplitude > 0.)) {
-		_waveLast = 0;
-		_waveAnimation.start();
-	}
-}
-
-bool SeekLine::waveStep(crl::time now) {
-	const auto passed = _waveLast ? (now - _waveLast) : crl::time();
-	_waveLast = now;
-	const auto target = PowerSaving::On(PowerSaving::kAnimations)
-		? 0.
-		: waveTarget();
-	_wave = AdvanceWave(_wave, target, passed / 1000.);
-	update();
-	return (target > 0.) || (_wave.amplitude > 0.);
 }
 
 QSize SeekLine::getSeekDecreaseSize() const {
-	return _expanded
-		? QSize(st::mzPlayerSeekDot, st::mzPlayerSeekDot)
-		: QSize();
+	return QSize();
 }
 
 float64 SeekLine::getOverDuration() const {
@@ -301,7 +405,7 @@ void SeekLine::paintEvent(QPaintEvent *e) {
 
 	const auto line = float64(st::mzPlayerSeekLine);
 	const auto dot = st::mzPlayerSeekDot / 2.;
-	const auto left = _expanded ? dot : (line / 2.);
+	const auto left = line / 2.;
 	const auto length = std::max(width() - 2. * left, 0.);
 	const auto played = length * std::clamp(getCurrentValue(), 0., 1.);
 	const auto middle = height() / 2.;
@@ -325,30 +429,13 @@ void SeekLine::paintEvent(QPaintEvent *e) {
 		p.setPen(pen(isDisabled()
 			? st::mediaPlayerDisabledFg
 			: st::mediaPlayerActiveFg));
-		if (_wave.amplitude > 0.) {
-			const auto scale = style::ConvertScaleExact(1.);
-			const auto step = float64(st::mzPlayerSeekStep);
-			const auto fade = st::mzPlayerWaveFade / scale;
-			auto path = QPainterPath(QPointF(left, middle));
-			for (auto x = step; x < played; x += step) {
-				path.lineTo(left + x, middle + WaveOffset(
-					x / scale,
-					played / scale,
-					_wave.phase,
-					_wave.amplitude,
-					fade));
-			}
-			path.lineTo(left + played, middle);
-			p.drawPath(path);
-		} else {
-			p.drawLine(
-				QPointF(left, middle),
-				QPointF(left + played, middle));
-		}
+		p.drawLine(
+			QPointF(left, middle),
+			QPointF(left + played, middle));
 	}
 	const auto shown = isDisabled()
 		? 0.
-		: (_expanded || hasFocus())
+		: hasFocus()
 		? 1.
 		: getCurrentOverFactor();
 	if (shown > 0.) {
@@ -369,6 +456,16 @@ PlayButton::PlayButton(QWidget *parent)
 
 void PlayButton::setState(State state) {
 	_layout.setState(state);
+	const auto playing = (state == State::Pause);
+	if (_playing != playing) {
+		_playing = playing;
+		_shapeAnimation.start(
+			[=] { update(); },
+			_playing ? 0. : 1.,
+			_playing ? 1. : 0.,
+			st::slideWrapDuration,
+			anim::easeOutCubic);
+	}
 }
 
 void PlayButton::onStateChanged(
@@ -379,7 +476,9 @@ void PlayButton::onStateChanged(
 }
 
 QImage PlayButton::prepareRippleMask() const {
-	return Ui::RippleAnimation::EllipseMask(size());
+	return Ui::RippleAnimation::RoundRectMask(size(), _playing
+		? st::mzPlayerPlayRadius
+		: (width() / 2));
 }
 
 void PlayButton::paintEvent(QPaintEvent *e) {
@@ -388,7 +487,11 @@ void PlayButton::paintEvent(QPaintEvent *e) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(isOver() ? st::activeButtonBgOver : st::activeButtonBg);
-		p.drawEllipse(rect());
+		const auto shape = _shapeAnimation.value(_playing ? 1. : 0.);
+		const auto circle = width() / 2.;
+		const auto radius = circle
+			+ (st::mzPlayerPlayRadius - circle) * shape;
+		p.drawRoundedRect(rect(), radius, radius);
 	}
 	paintRipple(p, 0, 0);
 	const auto icon = st::mediaPlayerPlayIcon.size;
@@ -403,13 +506,6 @@ ChevronButton::ChevronButton(QWidget *parent)
 	resize(st::mzPlayerButton.width, st::mzPlayerButton.height);
 }
 
-void ChevronButton::setExpanded(float64 progress) {
-	if (_expanded != progress) {
-		_expanded = progress;
-		update();
-	}
-}
-
 QImage ChevronButton::prepareRippleMask() const {
 	return Ui::RippleAnimation::EllipseMask(size());
 }
@@ -421,7 +517,6 @@ void ChevronButton::paintEvent(QPaintEvent *e) {
 	auto hq = PainterHighQualityEnabler(p);
 	const auto w = st::mzPlayerChevronSize.width() / 2.;
 	const auto h = st::mzPlayerChevronSize.height() / 2.;
-	const auto turn = 1. - 2. * _expanded;
 	p.translate(width() / 2., height() / 2.);
 	p.setBrush(Qt::NoBrush);
 	p.setPen(QPen(
@@ -431,9 +526,9 @@ void ChevronButton::paintEvent(QPaintEvent *e) {
 		Qt::RoundCap,
 		Qt::RoundJoin));
 	const auto points = std::array<QPointF, 3>{ {
-		QPointF(-w, h * turn),
-		QPointF(0., -h * turn),
-		QPointF(w, h * turn),
+		QPointF(-w, h),
+		QPointF(0., -h),
+		QPointF(w, h),
 	} };
 	p.drawPolyline(points.data(), int(points.size()));
 }
@@ -592,6 +687,11 @@ void TrackList::setChatsShown(bool shown) {
 	}
 }
 
+void TrackList::setScheme(not_null<const Scheme*> scheme) {
+	_scheme = scheme;
+	update();
+}
+
 int TrackList::indexOf(const AudioMsgId &track) const {
 	const auto i = ranges::find_if(_tracks, [&](const AudioMsgId &other) {
 		return SameTrack(track, other);
@@ -681,14 +781,29 @@ void TrackList::paintRow(QPainter &p, int index) {
 		? (index == ((_pressed >= 0) ? _pressed : _selected))
 		: (index == _selected);
 	const auto outerw = width();
+	const auto s = _scheme;
+	const auto fg = s ? ToColor(s->onSurface) : st::windowFg->c;
+	const auto subFg = s
+		? ToColor(s->onSurfaceVariant)
+		: st::windowSubTextFg->c;
+	const auto currentFg = s
+		? ToColor(s->onSecondaryContainer)
+		: st::windowActiveTextFg->c;
+	const auto currentSubFg = s ? currentFg : fg;
+	const auto currentBg = s
+		? ToColor(s->secondaryContainer)
+		: st::lightButtonBgOver->c;
+	const auto overBg = s
+		? ToColor(s->onSurface, 0.08)
+		: st::windowBgOver->c;
 	if (current || selected) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(current ? st::lightButtonBgOver : st::windowBgOver);
+		p.setBrush(current ? currentBg : overBg);
 		p.drawRoundedRect(
 			QRect(0, 0, outerw, rowHeight()),
-			st::mzPlayerRadius,
-			st::mzPlayerRadius);
+			s ? st::mzPlayerRowRadius : st::mzPlayerRadius,
+			s ? st::mzPlayerRowRadius : st::mzPlayerRadius);
 	}
 
 	const auto padding = st::mzPlayerRowPadding;
@@ -703,11 +818,12 @@ void TrackList::paintRow(QPainter &p, int index) {
 			cover,
 			cover,
 			outerw),
-		st::mzPlayerCoverRadius);
+		s ? st::mzPlayerRowCoverRadius : st::mzPlayerCoverRadius,
+		s);
 
 	const auto &font = st::mzPlayerSmallFont;
 	p.setFont(font);
-	p.setPen(current ? st::windowFg : st::windowSubTextFg);
+	p.setPen(current ? currentSubFg : subFg);
 	const auto durationLeft = outerw - padding - data.durationWidth;
 	p.drawText(
 		style::RightToLeft() ? padding : durationLeft,
@@ -728,9 +844,9 @@ void TrackList::paintRow(QPainter &p, int index) {
 	const auto titleHeight = st::semiboldTextStyle.font->height;
 	const auto artistHeight = data.artist.isEmpty() ? 0 : font->height;
 	const auto top = (rowHeight() - titleHeight - artistHeight) / 2;
-	p.setPen(current ? st::windowActiveTextFg : st::windowFg);
+	p.setPen(current ? currentFg : fg);
 	data.title.drawLeftElided(p, left, top, nameWidth, outerw);
-	p.setPen(current ? st::windowFg : st::windowSubTextFg);
+	p.setPen(current ? currentSubFg : subFg);
 	if (artistHeight) {
 		data.artist.drawLeftElided(
 			p,
@@ -862,34 +978,14 @@ void TrackList::contextMenuEvent(QContextMenuEvent *e) {
 		return;
 	}
 	const auto track = _tracks[index];
-	const auto item = TrackItem(track);
-	if (!item) {
+	if (!TrackItem(track)) {
 		return;
 	}
 	setSelected(index);
 	_menu = base::make_unique_q<Ui::PopupMenu>(
 		this,
 		st::popupMenuWithIcons);
-	const auto controller = _controller;
-	if (TrackPeer(track)) {
-		_menu->addAction(
-			TrNow("player_to_message"),
-			crl::guard(controller, [=] {
-				ShowTrackInChat(controller, track);
-			}),
-			&st::menuIconShowInChat);
-	}
-	const auto restricted = !item->history()->peer->allowsForwarding()
-		|| item->forbidsForward()
-		|| item->forbidsSaving();
-	if (!restricted
-		&& (&item->history()->session() == &controller->session())) {
-		HistoryView::AddSaveDocumentAction(
-			Ui::Menu::CreateAddActionCallback(_menu.get()),
-			item,
-			track.audio(),
-			controller);
-	}
+	FillTrackMenu(_menu.get(), _controller, track);
 	if (_menu->empty()) {
 		_menu = nullptr;
 		return;

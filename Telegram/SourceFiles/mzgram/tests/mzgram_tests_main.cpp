@@ -14,7 +14,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_local_pins_rules.h"
 #include "mzgram/mzgram_peer_id.h"
+#include "mzgram/mzgram_player_lyrics.h"
 #include "mzgram/mzgram_player_rules.h"
+#include "mzgram/mzgram_player_scheme.h"
 #include "mzgram/mzgram_presence_rules.h"
 #include "mzgram/mzgram_protected_content.h"
 #include "mzgram/mzgram_self_update_rules.h"
@@ -4284,24 +4286,16 @@ void TestPlayerRules() {
 		&& ClassifyWidth(640, 640, 900) == WidthClass::Medium
 		&& ClassifyWidth(899, 640, 900) == WidthClass::Medium
 		&& ClassifyWidth(900, 640, 900) == WidthClass::Wide, "width");
-	const auto narrow = ComputeBarButtons(WidthClass::Narrow, false);
-	const auto open = ComputeBarButtons(WidthClass::Narrow, true);
-	const auto medium = ComputeBarButtons(WidthClass::Medium, false);
-	const auto wide = ComputeBarButtons(WidthClass::Wide, false);
-	check(narrow.meta
-		&& !narrow.previous
+	const auto narrow = ComputeBarButtons(WidthClass::Narrow);
+	const auto medium = ComputeBarButtons(WidthClass::Medium);
+	const auto wide = ComputeBarButtons(WidthClass::Wide);
+	check(!narrow.previous
 		&& !narrow.clock
 		&& !narrow.speed
 		&& !narrow.volume
 		&& !narrow.volumeSlider
 		&& !narrow.modes, "narrow bar");
-	check(!open.meta
-		&& open.previous
-		&& open.clock
-		&& open.speed
-		&& open.modes, "narrow open bar");
-	check(medium.meta
-		&& medium.previous
+	check(medium.previous
 		&& medium.volume
 		&& !medium.volumeSlider
 		&& !medium.clock, "medium bar");
@@ -4353,6 +4347,159 @@ void TestPlayerRules() {
 	Check(problems.isEmpty(), "player: the bar, the wave, the lists, the search", problems.join(u", "_q).toStdString().c_str());
 }
 
+// The colors of the open player: the texts are readable with any cover, in
+// the light and in the dark theme.
+void TestPlayerScheme() {
+	using namespace MZGram::Player;
+	auto problems = QStringList();
+	const auto check = [&](bool good, const QString &what) {
+		if (!good && !problems.contains(what)) {
+			problems.push_back(what);
+		}
+	};
+	const auto seeds = std::vector<Argb>{
+		0xFFFF0000U,
+		0xFF00FF00U,
+		0xFF0000FFU,
+		0xFFFFFF00U,
+		0xFF00FFFFU,
+		0xFFFF00FFU,
+		0xFF7A4B20U,
+		0xFF808080U,
+		0xFF000000U,
+		0xFFFFFFFFU,
+	};
+	for (const auto seed : seeds) {
+		for (const auto dark : { false, true }) {
+			const auto s = MakeScheme(seed, dark);
+			const auto name = QString::number(seed & 0xFFFFFFU, 16)
+				+ (dark ? u" dark"_q : u" light"_q);
+			check(s.dark == dark, name);
+			check(Contrast(s.onSurface, s.surface) >= 7.
+				&& Contrast(s.onSurface, s.surfaceContainer) >= 7.
+				&& Contrast(s.onSurfaceVariant, s.surface) >= 4.5
+				&& Contrast(s.onPrimary, s.primary) >= 4.5
+				&& Contrast(s.onPrimaryContainer, s.primaryContainer) >= 4.5
+				&& Contrast(
+					s.onSecondaryContainer,
+					s.secondaryContainer) >= 4.5, name);
+		}
+	}
+	const auto a = MakeScheme(0xFFFF0000U, false);
+	const auto b = MakeScheme(0xFF0000FFU, true);
+	check(BlendSchemes(a, b, 0.).primary == a.primary
+		&& BlendSchemes(a, b, 1.).primary == b.primary, u"blend"_q);
+	check(SeedColor(std::vector<Argb>(100, 0xFF777777U), 0xFF123456U)
+		== 0xFF123456U, u"a gray cover"_q);
+	check(SeedColor({}, 0xFF123456U) == 0xFF123456U, u"no cover"_q);
+	auto pixels = std::vector<Argb>(80, 0xFFD02020U);
+	pixels.resize(100, 0xFF2020D0U);
+	const auto seed = SeedColor(pixels, 0xFF123456U);
+	check(((seed >> 16) & 0xFF) > (seed & 0xFF), u"a red cover"_q);
+	Check(problems.isEmpty(), "player: readable colors from any cover", problems.join(u", "_q).toStdString().c_str());
+}
+
+// The lyrics: every format, the questions to the services and what is taken
+// from their answers.
+void TestPlayerLyrics() {
+	using namespace MZGram::Player;
+	auto problems = QStringList();
+	const auto check = [&](bool good, const char *what) {
+		if (!good) {
+			problems.push_back(QString::fromLatin1(what));
+		}
+	};
+	const auto lines = ParseLyrics(
+		u"[ar:X]\n[00:01.50]Hello\r\n[00:03.00]World"_q);
+	check(lines
+		&& lines->synced
+		&& lines->lines.size() == 2
+		&& lines->lines[0].time == 1500
+		&& lines->lines[1].text == u"World"_q
+		&& lines->indexAt(1000) == -1
+		&& lines->indexAt(1500) == 0
+		&& lines->indexAt(9000) == 1
+		&& std::abs(lines->lineProgress(0, 2250) - 0.5) < 0.001
+		&& LyricsRank(lines) == 2, "lines with the time");
+	const auto moved = ParseLyrics(u"[offset:500]\n[00:01.00]A"_q);
+	check(moved && moved->lines.front().time == 500, "offset");
+	const auto words = ParseLyrics(
+		u"[00:01.00]<00:01.00>Hello <00:01.50>world<00:02.00>\n"
+		"[00:10.00]Next"_q);
+	check(words
+		&& words->wordSynced()
+		&& words->lines.size() == 3
+		&& words->lines[0].text == u"Hello world"_q
+		&& words->lines[0].words.size() == 2
+		&& words->lines[0].words[1].from == 6
+		&& words->lines[1].text.isEmpty()
+		&& words->lines[1].time == 2000
+		&& std::abs(words->wordCursor(0, 1250) - 2.5) < 0.001
+		&& LyricsRank(words) == 3, "words with the time and a pause");
+	const auto plain = ParseLyrics(u"[ti:Song]\n\nOne\n\n\nTwo\n"_q);
+	check(plain
+		&& !plain->synced
+		&& plain->lines.size() == 3
+		&& plain->indexAt(1000) == -1
+		&& LyricsRank(plain) == 1, "plain text");
+	check(!ParseLyrics(QString()) && !LyricsRank(std::nullopt), "nothing");
+	const auto ttml = ParseTtml(
+		u"<tt><body><div><p begin=\"00:01.000\" end=\"2s\">"
+		"<span begin=\"1s\" end=\"1.5s\">Hey</span> "
+		"<span begin=\"1.5s\" end=\"2s\">you</span>"
+		"</p></div></body></tt>"_q);
+	check(ttml
+		&& ttml->lines.size() == 1
+		&& ttml->lines[0].time == 1000
+		&& ttml->lines[0].text == u"Hey you"_q
+		&& ttml->lines[0].words.size() == 2, "ttml");
+	check(!ParseTtml(u"<tt><p"_q), "broken ttml");
+
+	const auto query = MakeTrackQuery(
+		u"Band - Song (Official Video).mp3"_q,
+		QString(),
+		200);
+	check(query.title == u"Song"_q
+		&& query.artist == u"Band"_q
+		&& query.duration == 200, "query");
+	check(LyricsUrl(LyricsSource::Lrclib, query).host() == u"lrclib.net"_q
+		&& LyricsUrl(
+			LyricsSource::Lrclib,
+			MakeTrackQuery(u"Song"_q, QString(), 200)).isEmpty()
+		&& LrclibSearchUrl(MakeTrackQuery(u"A+B"_q, u"C"_q, 1))
+			.toEncoded().contains("A%2BB"), "addresses");
+
+	const auto lrclib = [&](const QByteArray &answer) {
+		return LyricsFromAnswer(LyricsSource::Lrclib, answer, query);
+	};
+	const auto good = lrclib("{\"syncedLyrics\":\"[00:01.00]Hi\"}");
+	check(good && good->synced && good->online, "answer");
+	check(!lrclib("{\"syncedLyrics\":\"[05:00.00]Hi\"}")
+		&& !lrclib("[{\"trackName\":\"Other\",\"artistName\":\"Band\","
+			"\"duration\":200,\"plainLyrics\":\"Hi\"}]")
+		&& !lrclib("not json"), "answer about another track");
+	const auto silent = lrclib("{\"instrumental\":true}");
+	check(silent && silent->instrumental, "instrumental");
+
+	const auto cover = [&](const char *address) {
+		return CoverFromAnswer(
+			"{\"results\":[{\"trackName\":\"Song\","
+			"\"artistName\":\"Band\",\"trackTimeMillis\":200000,"
+			"\"artworkUrl100\":\"" + QByteArray(address) + "\"}]}",
+			query);
+	};
+	check(cover("https://is1-ssl.mzstatic.com/image/a/100x100bb.jpg")
+		.toString().endsWith(u"/1200x1200bb.jpg"_q)
+		&& cover("https://example.com/image/a/100x100bb.jpg").isEmpty()
+		&& cover("http://is1-ssl.mzstatic.com/100x100bb.jpg").isEmpty(),
+		"cover");
+	check(TagsSize(
+			QByteArray::fromHex("494433040000000001000000"),
+			10'000'000) == 128 + 20 + 64 * 1024
+		&& TagsSize("nothing of these", 1000) == 0, "tags");
+	Check(problems.isEmpty(), "player: lyrics and covers", problems.join(u", "_q).toStdString().c_str());
+}
+
 // The player is in the window: the chats and the folders leave it a place,
 // a lock hides it, an opened chat closes it, and the songs do not open
 // Telegram's player at the top.
@@ -4368,6 +4515,11 @@ void TestPlayerIsWired() {
 		{ "mainwidget.cpp", "hideVoicePlayerForSong(state);" },
 		{ "mainwidget.cpp", "_controller->widget()->hidePlayerOverlay();" },
 		{ "media/player/media_player_instance.cpp", "data->playlistLimit" },
+		// Only what is wholly covered is not painted: black areas otherwise.
+		{ "mzgram/mzgram_player.cpp", "layer.overlay->size()).contains(globalRect)" },
+		// The names of songs go nowhere until the user agrees.
+		{ "mzgram/mzgram_options.cpp", "return OptionPlayerOnline.value();" },
+		{ "mzgram/mzgram_player_track_info.cpp", "PlayerOnline()" },
 	};
 	for (const auto &[path, needed] : wired) {
 		if (!ReadSource(path).contains(QString::fromLatin1(needed))) {
@@ -4406,6 +4558,8 @@ int main() {
 		TestAiBarLayout,
 		TestAiSelectedMessages,
 		TestPlayerRules,
+		TestPlayerScheme,
+		TestPlayerLyrics,
 		TestPlayerIsWired,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

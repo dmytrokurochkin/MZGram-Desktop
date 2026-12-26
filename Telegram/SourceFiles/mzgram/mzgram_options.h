@@ -107,6 +107,10 @@ extern const char kOptionSetReminder[];
 extern const char kOptionOpenIn[];
 [[nodiscard]] bool OpenInAction();
 
+// Off until the user turns it on: the names of songs go to other services.
+extern const char kOptionPlayerOnline[];
+[[nodiscard]] bool PlayerOnline();
+
 // As on MZGram Android (showCopyPhoto, showDeleteDownloadedFile,
 // showNoQuoteForward): Copy Photo for photos and pictures sent as files,
 // Delete Downloaded File for a document on this computer, Forward without

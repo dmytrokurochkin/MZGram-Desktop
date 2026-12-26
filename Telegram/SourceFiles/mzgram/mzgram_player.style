@@ -11,6 +11,8 @@ using "ui/widgets/widgets.style";
 using "media/player/media_player.style";
 
 mzPlayerNarrowBelow: 640px;
+mzPlayerSideBySideFrom: 760px;
+mzPlayerShortBelow: 460px;
 mzPlayerWideFrom: 900px;
 
 // The bar.
@@ -21,18 +23,12 @@ mzPlayerSeekLine: 3px;
 mzPlayerSeekDot: 12px;
 mzPlayerSeekStep: 3px;
 mzPlayerSeekDuration: 150;
-mzPlayerSeekOpenHeight: 26px;
-mzPlayerSeekOpenTop: 8px;
-mzPlayerSeekOpenSide: 22px;
-mzPlayerWave: 5px;
-mzPlayerWaveFade: 24px;
 
 mzPlayerControlsPadding: margins(14px, 4px, 14px, 10px);
 mzPlayerControlsPaddingNarrow: margins(8px, 4px, 8px, 8px);
 mzPlayerControlsSkip: 4px;
 mzPlayerColumnsSkip: 12px;
 mzPlayerClockSkip: 10px;
-mzPlayerClockLine: 24px;
 mzPlayerVolumeWidth: 84px;
 mzPlayerSmallFont: font(13px);
 mzPlayerSmallTextStyle: TextStyle(defaultTextStyle) {
@@ -40,6 +36,7 @@ mzPlayerSmallTextStyle: TextStyle(defaultTextStyle) {
 }
 
 mzPlayerPlaySize: 46px;
+mzPlayerPlayRadius: 14px;
 mzPlayerPlayRipple: RippleAnimation(defaultRippleAnimation) {
 	color: activeButtonBgRipple;
 }
@@ -101,51 +98,97 @@ mzPlayerMetaCover: 46px;
 mzPlayerCoverRadius: 6px;
 mzPlayerRadius: 8px;
 mzPlayerLogoSmall: icon {{ "mzgram_qr_logo-28x28", windowFgActive }};
-mzPlayerLogoLarge: icon {{ "mzgram_intro_logo", windowFgActive }};
 
-// The open player.
-mzPlayerSideMinWidth: 320px;
-mzPlayerCoverMax: 400px;
-mzPlayerCoverMin: 96px;
-mzPlayerCoverMaxNarrow: 210px;
-mzPlayerCoverLargeRadius: 12px;
-mzPlayerNowPadding: margins(28px, 28px, 28px, 28px);
-mzPlayerNowPaddingNarrow: margins(18px, 18px, 18px, 12px);
-mzPlayerNowSkip: 20px;
-mzPlayerNowSkipNarrow: 12px;
-mzPlayerNamesWidth: 440px;
+// The open player: the header.
+mzPlayerHeader: 60px;
+mzPlayerHeaderSkip: 10px;
+mzPlayerHeaderButton: 44px;
+mzPlayerHeaderGlyph: 24px;
+mzPlayerFromWidth: 320px;
+mzPlayerFromPadding: 14px;
+mzPlayerFromLabelFont: font(11px semibold);
+mzPlayerFromFont: font(14px semibold);
+
+// The cover with the names.
+mzPlayerColumnMax: 460px;
+mzPlayerNowPadding: margins(36px, 4px, 28px, 28px);
+mzPlayerNowPaddingNarrow: margins(20px, 4px, 20px, 18px);
+mzPlayerCoverMax: 460px;
+mzPlayerCoverMin: 120px;
+mzPlayerCoverBigRadius: 28px;
+mzPlayerCoverShadow: 14px;
+mzPlayerCoverSmall: 56px;
+mzPlayerCoverSmallRadius: 16px;
+mzPlayerCoverSmallSkip: 14px;
+mzPlayerCoverSkip: 18px;
 mzPlayerNameSkip: 2px;
-mzPlayerFromSkip: 12px;
-mzPlayerTitle: FlatLabel(defaultFlatLabel) {
-	minWidth: 60px;
-	align: align(top);
-	maxHeight: 66px;
-	style: TextStyle(semiboldTextStyle) {
-		font: font(24px semibold);
-	}
+mzPlayerTitleStyle: TextStyle(semiboldTextStyle) {
+	font: font(26px semibold);
 }
-mzPlayerTitleNarrow: FlatLabel(mzPlayerTitle) {
-	maxHeight: 54px;
-	style: TextStyle(semiboldTextStyle) {
-		font: font(19px semibold);
-	}
+mzPlayerArtistStyle: TextStyle(defaultTextStyle) {
+	font: font(16px);
 }
-mzPlayerArtist: FlatLabel(defaultFlatLabel) {
-	minWidth: 60px;
-	align: align(top);
-	maxHeight: 40px;
-	textFg: windowSubTextFg;
+mzPlayerTitleSmallStyle: TextStyle(semiboldTextStyle) {
+	font: font(18px semibold);
+}
+mzPlayerArtistSmallStyle: TextStyle(defaultTextStyle) {
+	font: font(14px);
 }
 
-mzPlayerTabs: SettingsSlider(defaultTabsSlider) {
-	labelFg: windowSubTextFg;
-	labelFgActive: windowActiveTextFg;
-	barFgActive: windowActiveTextFg;
-	strictSkip: 28px;
+// The line of the position and the line of the volume.
+mzPlayerWave: 4px;
+mzPlayerWaveFade: 24px;
+mzPlayerLine: 4px;
+mzPlayerLineHeight: 34px;
+mzPlayerLineThumb: 5px;
+mzPlayerLineThumbHeight: 26px;
+mzPlayerLineGap: 6px;
+mzPlayerBubbleHeight: 32px;
+mzPlayerVolumeThumb: 14px;
+mzPlayerVolumeLineWidth: 130px;
+mzPlayerTimesHeight: 18px;
+
+// The buttons.
+mzPlayerControlsSkipBig: 8px;
+mzPlayerBigPlay: 84px;
+mzPlayerBigSide: 62px;
+mzPlayerBigMode: 48px;
+mzPlayerBigTop: 10px;
+mzPlayerBigBottom: 18px;
+mzPlayerFocusLine: 2px;
+mzPlayerBadgeFont: font(9px bold);
+mzPlayerSegmentHeight: 44px;
+mzPlayerSegmentGlyph: 20px;
+mzPlayerSegmentInner: 8px;
+mzPlayerSegmentSkip: 8px;
+mzPlayerSegmentGap: 4px;
+mzPlayerSegmentPadding: 16px;
+mzPlayerSegmentFont: font(14px semibold);
+mzPlayerSpeedBig: MediaSpeedButton(mzPlayerSpeed) {
+	menuAlign: align(bottomleft);
 }
-mzPlayerTabsLeft: 16px;
-mzPlayerTabsTop: 8px;
-mzPlayerMusicLinkRight: 16px;
+
+// The card with the lyrics, the queue and the file.
+mzPlayerCardMargin: margins(0px, 0px, 20px, 20px);
+mzPlayerCardRadius: 28px;
+mzPlayerCardPadding: 14px;
+
+mzPlayerLyricsFont: font(26px bold);
+mzPlayerLyricsPlainFont: font(18px);
+mzPlayerLyricsSkip: 18px;
+mzPlayerLyricsPlainSkip: 8px;
+mzPlayerLyricsTop: 40px;
+mzPlayerLyricsPlainTop: 16px;
+mzPlayerLyricsSide: 22px;
+mzPlayerLyricsActiveTop: 110px;
+mzPlayerLyricsFade: 40px;
+mzPlayerLyricsFeather: 16px;
+mzPlayerOfferTile: 64px;
+mzPlayerOfferWidth: 320px;
+mzPlayerOfferSkip: 14px;
+mzPlayerOfferHeight: 44px;
+mzPlayerOfferTitleFont: font(18px semibold);
+mzPlayerSpinner: 40px;
 
 mzPlayerScroll: ScrollArea(defaultScrollArea) {
 	deltat: 4px;
@@ -155,6 +198,8 @@ mzPlayerListPadding: margins(8px, 0px, 8px, 8px);
 mzPlayerRowHeight: 56px;
 mzPlayerRowPadding: 10px;
 mzPlayerRowCover: 44px;
+mzPlayerRowRadius: 16px;
+mzPlayerRowCoverRadius: 12px;
 mzPlayerRowSkip: 12px;
 mzPlayerRowDuration: 50px;
 mzPlayerQueueHeader: 36px;

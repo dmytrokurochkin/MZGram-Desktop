@@ -89,9 +89,7 @@ Controller::Controller(
 	}, _lifetime);
 	instance->closePlayerRequests(
 	) | rpl::on_next([=] {
-		if (_playerMode) {
-			closePlayer();
-		}
+		closePlayer();
 		toggleBar(false, anim::type::normal);
 	}, _lifetime);
 
@@ -125,13 +123,9 @@ void Controller::toggleBar(bool shown, anim::type animated) {
 	_barShown = shown;
 	if (shown && !_bar) {
 		_bar = base::make_unique_q<Bar>(_parent, _parent, _controller);
-		_bar->toggleRequests(
+		_bar->openRequests(
 		) | rpl::on_next([=] {
-			if (_playerMode) {
-				closePlayer();
-			} else {
-				showPlayer();
-			}
+			showPlayer();
 		}, _bar->lifetime());
 		_bar->setVisible(!_locked);
 		_orderChanges.fire({});
@@ -161,23 +155,32 @@ void Controller::toggleBar(bool shown, anim::type animated) {
 	}
 }
 
+void Controller::createOverlay(Layer &layer, Fn<void()> back) {
+	layer.overlay = base::make_unique_q<Overlay>(_parent, std::move(back));
+	layer.overlay->show();
+}
+
 void Controller::showPlayer() {
-	if (_locked || !_bar || !_barShown || _playerMode) {
+	if (_locked || !_bar || !_barShown || _playerLayer.shown) {
 		return;
 	}
-	toggleOverlay(true, anim::type::normal);
-	if (!_panel) {
-		_panel = Ui::CreateChild<Panel>(_overlay.get(), _controller);
+	if (!_playerLayer.overlay) {
+		createOverlay(_playerLayer, [=] { closePlayer(); });
+		_panel = Ui::CreateChild<Panel>(
+			_playerLayer.overlay.get(),
+			_controller);
+		_panel->closeRequests(
+		) | rpl::on_next([=] {
+			closePlayer();
+		}, _panel->lifetime());
 		_panel->musicRequests(
 		) | rpl::on_next([=] {
 			showMusic();
 		}, _panel->lifetime());
+		_panel->show();
 	}
-	if (_music) {
-		_music->hide();
-	}
-	_panel->show();
-	setPlayerMode(true, anim::type::normal);
+	toggleLayer(_playerLayer, true, anim::type::normal);
+	_orderChanges.fire({});
 	_panel->setInnerFocus();
 }
 
@@ -185,111 +188,109 @@ void Controller::showMusic() {
 	if (_locked) {
 		return;
 	}
-	toggleOverlay(true, anim::type::normal);
-	if (!_music) {
-		_music = Ui::CreateChild<Music>(_overlay.get(), _controller);
+	if (!_musicLayer.overlay) {
+		createOverlay(_musicLayer, [=] { closeMusic(); });
+		_music = Ui::CreateChild<Music>(
+			_musicLayer.overlay.get(),
+			_controller);
 		_music->closeRequests(
 		) | rpl::on_next([=] {
-			goBack();
+			closeMusic();
 		}, _music->lifetime());
+		_music->show();
 	}
-	if (const auto panel = base::take(_panel)) {
-		panel->hide();
-		panel->deleteLater();
-	}
-	_music->show();
-	setPlayerMode(false, anim::type::normal);
+	// Under the open player it is in its place at once.
+	toggleLayer(_musicLayer, true, _playerLayer.shown
+		? anim::type::instant
+		: anim::type::normal);
+	toggleLayer(_playerLayer, false, anim::type::normal);
+	_orderChanges.fire({});
 	_music->setInnerFocus();
 }
 
 void Controller::closePlayer() {
-	if (_music) {
-		showMusic(); // The player was opened over it.
-	} else {
-		hideOverlay();
-	}
-}
-
-void Controller::goBack() {
-	if (_playerMode) {
-		closePlayer();
-	} else {
-		hideOverlay();
-	}
-}
-
-void Controller::setPlayerMode(bool enabled, anim::type animated) {
-	if (_playerMode != enabled) {
-		_playerMode = enabled;
-		if (animated == anim::type::instant) {
-			_playerModeAnimation.stop();
-		} else {
-			_playerModeAnimation.start(
-				[=] { updateGeometry(); },
-				enabled ? 0. : 1.,
-				enabled ? 1. : 0.,
-				st::slideDuration,
-				anim::easeOutCirc);
-		}
-	}
-	updateGeometry();
-}
-
-void Controller::toggleOverlay(bool shown, anim::type animated) {
-	if (_overlayShown.current() == shown) {
+	if (!_playerLayer.shown) {
 		return;
 	}
-	if (shown && !_overlay) {
-		_overlay = base::make_unique_q<Overlay>(_parent, [=] {
-			goBack();
-		});
-		_overlay->show();
-		_orderChanges.fire({});
+	const auto was = focused();
+	toggleLayer(_playerLayer, false, anim::type::normal);
+	if (was) {
+		returnFocus();
 	}
-	if (animated == anim::type::instant) {
-		_overlayAnimation.stop();
-	} else {
-		_overlayAnimation.start(
-			[=] {
-				updateGeometry();
-				hideFinished();
-			},
-			shown ? 0. : 1.,
-			shown ? 1. : 0.,
-			st::slideDuration,
-			anim::easeOutCirc);
+}
+
+void Controller::closeMusic() {
+	if (!_musicLayer.shown) {
+		return;
 	}
-	_overlayShown = shown;
+	const auto was = focused();
+	toggleLayer(_musicLayer, false, anim::type::normal);
+	if (was) {
+		returnFocus();
+	}
 }
 
 void Controller::hideOverlay(anim::type animated) {
-	if (!_overlayShown.current()) {
-		if (animated == anim::type::instant && _overlay) {
-			_overlayAnimation.stop();
-			hideFinished();
-		}
-		return;
+	const auto shown = _overlayShown.current();
+	const auto was = shown && focused();
+	toggleLayer(_playerLayer, false, animated);
+	toggleLayer(_musicLayer, false, animated);
+	if (was) {
+		returnFocus();
 	}
-	const auto focused = Ui::InFocusChain(_overlay.get());
-	toggleOverlay(false, animated);
-	setPlayerMode(false, animated);
-	hideFinished();
-	if (focused || !_parent->window()->focusWidget()) {
+}
+
+bool Controller::focused() const {
+	const auto inside = [](const Layer &layer) {
+		return layer.overlay && Ui::InFocusChain(layer.overlay.get());
+	};
+	return inside(_playerLayer)
+		|| inside(_musicLayer)
+		|| !_parent->window()->focusWidget();
+}
+
+void Controller::returnFocus() {
+	if (!setInnerFocus()) {
 		_controller->widget()->setInnerFocus();
 	}
 }
 
-void Controller::hideFinished() {
-	if (!_overlay
-		|| _overlayShown.current()
-		|| _overlayAnimation.animating()) {
+void Controller::toggleLayer(Layer &layer, bool shown, anim::type animated) {
+	const auto raw = &layer;
+	if (layer.shown != shown) {
+		layer.shown = shown;
+		if (animated != anim::type::instant) {
+			layer.animation.start(
+				[=] {
+					updateGeometry();
+					hideFinished(*raw);
+				},
+				shown ? 0. : 1.,
+				shown ? 1. : 0.,
+				st::slideDuration,
+				anim::easeOutCirc);
+		}
+	}
+	if (animated == anim::type::instant) {
+		layer.animation.stop();
+	}
+	updateGeometry();
+	_overlayShown = _musicLayer.shown || _playerLayer.shown;
+	hideFinished(layer);
+}
+
+void Controller::hideFinished(Layer &layer) {
+	if (!layer.overlay || layer.shown || layer.animation.animating()) {
 		return;
 	}
-	_overlay->hide();
-	_panel = nullptr;
-	_music = nullptr;
+	if (&layer == &_playerLayer) {
+		_panel = nullptr;
+	} else {
+		_music = nullptr;
+	}
 	// A click on a track or a chat in it may be what has led here.
-	_overlay.release()->deleteLater();
+	layer.overlay->hide();
+	layer.overlay.release()->deleteLater();
 }
 
 void Controller::setLocked(bool locked) {
@@ -308,12 +309,8 @@ void Controller::setLocked(bool locked) {
 void Controller::updateGeometry() {
 	const auto body = _parent->rect();
 	const auto shown = _barAnimation.value(_barShown ? 1. : 0.);
-	const auto overlap = st::mzPlayerSeekOverlap;
-	const auto reserved = anim::interpolate(0, Bar::ClosedHeight(), shown);
+	const auto reserved = anim::interpolate(0, Bar::BodyHeight(), shown);
 	if (_bar) {
-		_bar->setExpanded(
-			_playerMode,
-			_playerModeAnimation.value(_playerMode ? 1. : 0.));
 		_bar->resizeToWidth(body.width());
 		_bar->move(
 			body.x(),
@@ -321,56 +318,53 @@ void Controller::updateGeometry() {
 				+ body.height()
 				- anim::interpolate(0, _bar->height(), shown));
 	}
-	if (_overlay) {
-		// The final size at once, only the place changes in the animation.
-		const auto bar = (_panel && !_panel->isHidden() && _bar)
-			? (_bar->expandedHeight() - overlap)
-			: reserved;
-		const auto height = std::max(body.height() - bar, 0);
-		const auto progress = _overlayAnimation.value(
-			_overlayShown.current() ? 1. : 0.);
-		_overlay->setGeometry(
+	// The final size at once, only the place changes in the animation.
+	const auto place = [&](Layer &layer, Ui::RpWidget *inner, int height) {
+		if (!layer.overlay || !inner) {
+			return;
+		}
+		const auto progress = layer.animation.value(layer.shown ? 1. : 0.);
+		layer.overlay->setGeometry(
 			body.x(),
 			body.y() + anim::interpolate(body.height(), 0, progress),
 			body.width(),
 			height);
-		const auto inner = QRect(0, 0, body.width(), height);
-		if (_panel) {
-			_panel->setGeometry(inner);
-		}
-		if (_music) {
-			_music->setGeometry(inner);
-		}
-	}
+		inner->setGeometry(0, 0, body.width(), height);
+	};
+	place(_musicLayer, _music, std::max(body.height() - reserved, 0));
+	place(_playerLayer, _panel, body.height());
 	_barHeight = reserved;
 }
 
 void Controller::raise() {
-	if (_overlay) {
-		_overlay->raise();
+	if (_musicLayer.overlay) {
+		_musicLayer.overlay->raise();
 	}
 	if (_bar) {
 		_bar->raise();
 	}
+	if (_playerLayer.overlay) {
+		_playerLayer.overlay->raise();
+	}
 }
 
 bool Controller::overlaps(const QRect &globalRect) const {
-	const auto check = [&](not_null<const Ui::RpWidget*> widget) {
-		return !widget->isHidden()
+	const auto covers = [&](const Layer &layer) {
+		return layer.overlay
+			&& layer.shown
+			&& !layer.animation.animating()
+			&& !layer.overlay->isHidden()
 			&& QRect(
-				widget->mapToGlobal(QPoint()),
-				widget->size()).intersects(globalRect);
+				layer.overlay->mapToGlobal(QPoint()),
+				layer.overlay->size()).contains(globalRect);
 	};
-	return (_overlay && _overlayShown.current() && check(_overlay.get()))
-		|| (_bar && _barShown && check(_bar.get()));
+	return covers(_playerLayer) || covers(_musicLayer);
 }
 
 bool Controller::setInnerFocus() {
-	if (!_overlayShown.current()) {
-		return false;
-	} else if (_playerMode && _panel) {
+	if (_playerLayer.shown && _panel) {
 		_panel->setInnerFocus();
-	} else if (_music) {
+	} else if (_musicLayer.shown && _music) {
 		_music->setInnerFocus();
 	} else {
 		return false;
