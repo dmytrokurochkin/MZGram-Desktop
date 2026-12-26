@@ -195,7 +195,7 @@ TrackInfo::TrackInfo()
 TrackInfo::~TrackInfo() = default;
 
 void TrackInfo::clear() {
-	base::invalidate_weak_ptrs(&_guard);
+	invalidate_weak_ptrs(&_guard);
 	_trackLifetime.destroy();
 	_track = AudioMsgId();
 	_loader = nullptr;
