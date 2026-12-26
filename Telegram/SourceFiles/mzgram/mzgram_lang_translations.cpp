@@ -309,7 +309,7 @@ const std::vector<Translation> kru = {
 	{ "player_more", "Ещё" },
 	{ "player_lyrics_searching", "Ищем текст…" },
 	{ "player_no_lyrics", "В файле нет текста" },
-	{ "player_no_lyrics_text", "Можно поискать текст в онлайн-сервисах текстов песен. Название трека уйдёт этим сервисам и в поиск Apple Music. Поиск Apple Music также найдёт обложки для треков без них." },
+	{ "player_no_lyrics_text", "Можно поискать текст в онлайн-сервисах текстов песен. Название трека уйдёт этим сервисам и в поиск Apple Music. Поиск Apple Music также найдёт обложки для треков без них. Это делается и заранее - для треков, которые видны в списках музыки, и для следующих." },
 	{ "player_find_lyrics", "Найти в сети" },
 	{ "player_lyrics_not_found", "Текст не найден" },
 	{ "player_lyrics_error", "Не удалось загрузить текст" },
@@ -322,7 +322,7 @@ const std::vector<Translation> kru = {
 	{ "player_lyrics_synced_file", "Синхронный текст из файла" },
 	{ "player_lyrics_plain_file", "Текст из файла" },
 	{ "player_online", "Искать тексты и обложки" },
-	{ "player_online_info", "Для треков без текста или обложки. Название трека отправляется в поиск Apple Music, а также онлайн-сервисам текстов песен." },
+	{ "player_online_info", "Для треков без текста или обложки. Название трека отправляется в поиск Apple Music, а также онлайн-сервисам текстов песен. Это делается и заранее - для треков, которые видны в списках музыки, и для следующих." },
 };
 
 const std::vector<Translation> kpl = {
@@ -620,7 +620,7 @@ const std::vector<Translation> kpl = {
 	{ "player_more", "Więcej" },
 	{ "player_lyrics_searching", "Szukanie tekstu…" },
 	{ "player_no_lyrics", "Plik nie zawiera tekstu" },
-	{ "player_no_lyrics_text", "Możesz wyszukać tekst w internetowych serwisach z tekstami piosenek. Nazwa utworu zostanie wysłana do tych usług i do wyszukiwarki Apple Music. Wyszukiwarka Apple Music znajdzie też okładki dla utworów bez okładki." },
+	{ "player_no_lyrics_text", "Możesz wyszukać tekst w internetowych serwisach z tekstami piosenek. Nazwa utworu zostanie wysłana do tych usług i do wyszukiwarki Apple Music. Wyszukiwarka Apple Music znajdzie też okładki dla utworów bez okładki. Dzieje się to także z wyprzedzeniem dla utworów widocznych na listach muzyki i dla następnych." },
 	{ "player_find_lyrics", "Szukaj w sieci" },
 	{ "player_lyrics_not_found", "Nie znaleziono tekstu" },
 	{ "player_lyrics_error", "Nie udało się wczytać tekstu" },
@@ -633,7 +633,7 @@ const std::vector<Translation> kpl = {
 	{ "player_lyrics_synced_file", "Zsynchronizowany tekst z pliku" },
 	{ "player_lyrics_plain_file", "Tekst z pliku" },
 	{ "player_online", "Szukaj tekstów i okładek" },
-	{ "player_online_info", "Dla utworów bez tekstu lub okładki. Nazwa utworu jest wysyłana do wyszukiwarki Apple Music oraz do internetowych serwisów z tekstami piosenek." },
+	{ "player_online_info", "Dla utworów bez tekstu lub okładki. Nazwa utworu jest wysyłana do wyszukiwarki Apple Music oraz do internetowych serwisów z tekstami piosenek. Dzieje się to także z wyprzedzeniem dla utworów widocznych na listach muzyki i dla następnych." },
 };
 
 const std::vector<Translation> kes = {
@@ -931,7 +931,7 @@ const std::vector<Translation> kes = {
 	{ "player_more", "Más" },
 	{ "player_lyrics_searching", "Buscando la letra…" },
 	{ "player_no_lyrics", "El archivo no tiene letra" },
-	{ "player_no_lyrics_text", "Puedes buscar la letra en servicios de letras en línea. El nombre de la canción se enviará a estos servicios y a la búsqueda de Apple Music. La búsqueda de Apple Music también encuentra portadas para las canciones que no la tienen." },
+	{ "player_no_lyrics_text", "Puedes buscar la letra en servicios de letras en línea. El nombre de la canción se enviará a estos servicios y a la búsqueda de Apple Music. La búsqueda de Apple Music también encuentra portadas para las canciones que no la tienen. También se hace por adelantado con las canciones que ves en las listas de música y con las siguientes." },
 	{ "player_find_lyrics", "Buscar en línea" },
 	{ "player_lyrics_not_found", "Letra no encontrada" },
 	{ "player_lyrics_error", "No se pudo cargar la letra" },
@@ -944,7 +944,7 @@ const std::vector<Translation> kes = {
 	{ "player_lyrics_synced_file", "Letra sincronizada del archivo" },
 	{ "player_lyrics_plain_file", "Letra del archivo" },
 	{ "player_online", "Buscar letras y portadas" },
-	{ "player_online_info", "Para canciones sin letra o sin portada. El nombre de la canción se envía a la búsqueda de Apple Music y a servicios de letras en línea." },
+	{ "player_online_info", "Para canciones sin letra o sin portada. El nombre de la canción se envía a la búsqueda de Apple Music y a servicios de letras en línea. También se hace por adelantado con las canciones que ves en las listas de música y con las siguientes." },
 };
 
 const std::vector<Translation> kde = {
@@ -1242,7 +1242,7 @@ const std::vector<Translation> kde = {
 	{ "player_more", "Mehr" },
 	{ "player_lyrics_searching", "Liedtext wird gesucht…" },
 	{ "player_no_lyrics", "Kein Liedtext in der Datei" },
-	{ "player_no_lyrics_text", "Du kannst bei Online-Songtextdiensten nach dem Text suchen. Der Titelname wird an diese Dienste und an die Apple-Music-Suche gesendet. Die Apple-Music-Suche findet auch Cover für Titel ohne Cover." },
+	{ "player_no_lyrics_text", "Du kannst bei Online-Songtextdiensten nach dem Text suchen. Der Titelname wird an diese Dienste und an die Apple-Music-Suche gesendet. Die Apple-Music-Suche findet auch Cover für Titel ohne Cover. Das geschieht auch im Voraus für die Titel, die in Musiklisten zu sehen sind, und für die nächsten." },
 	{ "player_find_lyrics", "Online suchen" },
 	{ "player_lyrics_not_found", "Kein Liedtext gefunden" },
 	{ "player_lyrics_error", "Liedtext konnte nicht geladen werden" },
@@ -1255,7 +1255,7 @@ const std::vector<Translation> kde = {
 	{ "player_lyrics_synced_file", "Synchronisierter Text aus der Datei" },
 	{ "player_lyrics_plain_file", "Liedtext aus der Datei" },
 	{ "player_online", "Songtexte und Cover suchen" },
-	{ "player_online_info", "Für Titel ohne Songtext oder Cover. Der Titelname wird an die Apple-Music-Suche sowie an Online-Songtextdienste gesendet." },
+	{ "player_online_info", "Für Titel ohne Songtext oder Cover. Der Titelname wird an die Apple-Music-Suche sowie an Online-Songtextdienste gesendet. Das geschieht auch im Voraus für die Titel, die in Musiklisten zu sehen sind, und für die nächsten." },
 };
 
 const std::vector<Translation> kfr = {
@@ -1553,7 +1553,7 @@ const std::vector<Translation> kfr = {
 	{ "player_more", "Plus" },
 	{ "player_lyrics_searching", "Recherche des paroles…" },
 	{ "player_no_lyrics", "Pas de paroles dans le fichier" },
-	{ "player_no_lyrics_text", "Vous pouvez chercher les paroles sur des services de paroles en ligne. Le titre sera envoyé à ces services et à la recherche Apple Music. La recherche Apple Music trouve aussi des pochettes pour les titres qui n’en ont pas." },
+	{ "player_no_lyrics_text", "Vous pouvez chercher les paroles sur des services de paroles en ligne. Le titre sera envoyé à ces services et à la recherche Apple Music. La recherche Apple Music trouve aussi des pochettes pour les titres qui n’en ont pas. Cela se fait aussi à l’avance pour les titres visibles dans les listes de musique et pour les suivants." },
 	{ "player_find_lyrics", "Chercher en ligne" },
 	{ "player_lyrics_not_found", "Paroles introuvables" },
 	{ "player_lyrics_error", "Impossible de charger les paroles" },
@@ -1566,7 +1566,7 @@ const std::vector<Translation> kfr = {
 	{ "player_lyrics_synced_file", "Paroles synchronisées du fichier" },
 	{ "player_lyrics_plain_file", "Paroles du fichier" },
 	{ "player_online", "Chercher paroles et pochettes" },
-	{ "player_online_info", "Pour les titres sans paroles ni pochette. Le nom du titre est envoyé à la recherche Apple Music ainsi qu’à des services de paroles en ligne." },
+	{ "player_online_info", "Pour les titres sans paroles ni pochette. Le nom du titre est envoyé à la recherche Apple Music ainsi qu’à des services de paroles en ligne. Cela se fait aussi à l’avance pour les titres visibles dans les listes de musique et pour les suivants." },
 };
 
 const std::vector<Translation> kptBR = {
@@ -1864,7 +1864,7 @@ const std::vector<Translation> kptBR = {
 	{ "player_more", "Mais" },
 	{ "player_lyrics_searching", "Buscando letra…" },
 	{ "player_no_lyrics", "Sem letra no arquivo" },
-	{ "player_no_lyrics_text", "Você pode buscar a letra em serviços de letras on-line. O nome da faixa será enviado a esses serviços e à busca do Apple Music. A busca do Apple Music também encontra capas para faixas sem capa." },
+	{ "player_no_lyrics_text", "Você pode buscar a letra em serviços de letras on-line. O nome da faixa será enviado a esses serviços e à busca do Apple Music. A busca do Apple Music também encontra capas para faixas sem capa. Isso também é feito com antecedência para as faixas visíveis nas listas de música e para as próximas." },
 	{ "player_find_lyrics", "Buscar online" },
 	{ "player_lyrics_not_found", "Letra não encontrada" },
 	{ "player_lyrics_error", "Não foi possível carregar a letra" },
@@ -1877,7 +1877,7 @@ const std::vector<Translation> kptBR = {
 	{ "player_lyrics_synced_file", "Letra sincronizada do arquivo" },
 	{ "player_lyrics_plain_file", "Letra do arquivo" },
 	{ "player_online", "Buscar letras e capas" },
-	{ "player_online_info", "Para faixas sem letra ou sem capa. O nome da faixa é enviado à busca do Apple Music e a serviços de letras on-line." },
+	{ "player_online_info", "Para faixas sem letra ou sem capa. O nome da faixa é enviado à busca do Apple Music e a serviços de letras on-line. Isso também é feito com antecedência para as faixas visíveis nas listas de música e para as próximas." },
 };
 
 const std::vector<Translation> ktr = {
@@ -2175,7 +2175,7 @@ const std::vector<Translation> ktr = {
 	{ "player_more", "Daha fazla" },
 	{ "player_lyrics_searching", "Sözler aranıyor…" },
 	{ "player_no_lyrics", "Dosyada şarkı sözü yok" },
-	{ "player_no_lyrics_text", "Sözleri çevrimiçi şarkı sözü hizmetlerinde arayabilirsiniz. Parça adı bu hizmetlere ve Apple Music aramasına gönderilir. Apple Music araması kapağı olmayan parçalar için kapak da bulur." },
+	{ "player_no_lyrics_text", "Sözleri çevrimiçi şarkı sözü hizmetlerinde arayabilirsiniz. Parça adı bu hizmetlere ve Apple Music aramasına gönderilir. Apple Music araması kapağı olmayan parçalar için kapak da bulur. Bu, müzik listelerinde gördüğünüz parçalar ve sıradakiler için önceden de yapılır." },
 	{ "player_find_lyrics", "Çevrimiçi ara" },
 	{ "player_lyrics_not_found", "Söz bulunamadı" },
 	{ "player_lyrics_error", "Sözler yüklenemedi" },
@@ -2188,7 +2188,7 @@ const std::vector<Translation> ktr = {
 	{ "player_lyrics_synced_file", "Dosyadan senkron sözler" },
 	{ "player_lyrics_plain_file", "Dosyadan sözler" },
 	{ "player_online", "Sözleri ve kapakları bul" },
-	{ "player_online_info", "Sözü veya kapağı olmayan parçalar için. Parça adı Apple Music aramasına ve çevrimiçi şarkı sözü hizmetlerine gönderilir." },
+	{ "player_online_info", "Sözü veya kapağı olmayan parçalar için. Parça adı Apple Music aramasına ve çevrimiçi şarkı sözü hizmetlerine gönderilir. Bu, müzik listelerinde gördüğünüz parçalar ve sıradakiler için önceden de yapılır." },
 };
 
 const std::vector<Translation> kar = {
@@ -2486,7 +2486,7 @@ const std::vector<Translation> kar = {
 	{ "player_more", "المزيد" },
 	{ "player_lyrics_searching", "جارٍ البحث عن الكلمات…" },
 	{ "player_no_lyrics", "لا توجد كلمات في الملف" },
-	{ "player_no_lyrics_text", "يمكنك البحث عن الكلمات في خدمات كلمات الأغاني على الإنترنت. سيُرسل اسم المقطع إلى هذه الخدمات وإلى بحث Apple Music. يجد بحث Apple Music أيضًا أغلفة للمقاطع التي ليس لها غلاف." },
+	{ "player_no_lyrics_text", "يمكنك البحث عن الكلمات في خدمات كلمات الأغاني على الإنترنت. سيُرسل اسم المقطع إلى هذه الخدمات وإلى بحث Apple Music. يجد بحث Apple Music أيضًا أغلفة للمقاطع التي ليس لها غلاف. يحدث ذلك أيضًا مسبقًا للمقاطع التي تظهر في قوائم الموسيقى وللمقاطع التالية." },
 	{ "player_find_lyrics", "البحث عبر الإنترنت" },
 	{ "player_lyrics_not_found", "لم يُعثر على الكلمات" },
 	{ "player_lyrics_error", "تعذّر تحميل الكلمات" },
@@ -2499,7 +2499,7 @@ const std::vector<Translation> kar = {
 	{ "player_lyrics_synced_file", "كلمات متزامنة من الملف" },
 	{ "player_lyrics_plain_file", "كلمات من الملف" },
 	{ "player_online", "البحث عن الكلمات والأغلفة" },
-	{ "player_online_info", "للمقاطع التي ليس لها كلمات أو غلاف. يُرسل اسم المقطع إلى بحث Apple Music وإلى خدمات كلمات الأغاني على الإنترنت." },
+	{ "player_online_info", "للمقاطع التي ليس لها كلمات أو غلاف. يُرسل اسم المقطع إلى بحث Apple Music وإلى خدمات كلمات الأغاني على الإنترنت. يحدث ذلك أيضًا مسبقًا للمقاطع التي تظهر في قوائم الموسيقى وللمقاطع التالية." },
 };
 
 const std::vector<Translation> kbe = {
@@ -2797,7 +2797,7 @@ const std::vector<Translation> kbe = {
 	{ "player_more", "Яшчэ" },
 	{ "player_lyrics_searching", "Пошук тэксту…" },
 	{ "player_no_lyrics", "У файле няма тэксту" },
-	{ "player_no_lyrics_text", "Тэкст можна пашукаць у анлайн-сэрвісах тэкстаў песень. Назва трэка будзе адпраўлена гэтым сэрвісам і пошуку Apple Music. Пошук Apple Music таксама знойдзе вокладкі для трэкаў без іх." },
+	{ "player_no_lyrics_text", "Тэкст можна пашукаць у анлайн-сэрвісах тэкстаў песень. Назва трэка будзе адпраўлена гэтым сэрвісам і пошуку Apple Music. Пошук Apple Music таксама знойдзе вокладкі для трэкаў без іх. Гэта робіцца і загадзя - для трэкаў, якія відаць у спісах музыкі, і для наступных." },
 	{ "player_find_lyrics", "Шукаць у сетцы" },
 	{ "player_lyrics_not_found", "Тэкст не знойдзены" },
 	{ "player_lyrics_error", "Не ўдалося загрузіць тэкст" },
@@ -2810,7 +2810,7 @@ const std::vector<Translation> kbe = {
 	{ "player_lyrics_synced_file", "Сінхранізаваны тэкст з файла" },
 	{ "player_lyrics_plain_file", "Тэкст з файла" },
 	{ "player_online", "Шукаць тэксты і вокладкі" },
-	{ "player_online_info", "Для трэкаў без тэксту ці вокладкі. Назва трэка адпраўляецца пошуку Apple Music, а таксама анлайн-сэрвісам тэкстаў песень." },
+	{ "player_online_info", "Для трэкаў без тэксту ці вокладкі. Назва трэка адпраўляецца пошуку Apple Music, а таксама анлайн-сэрвісам тэкстаў песень. Гэта робіцца і загадзя - для трэкаў, якія відаць у спісах музыкі, і для наступных." },
 };
 
 const std::vector<Translation> kkk = {
@@ -3108,7 +3108,7 @@ const std::vector<Translation> kkk = {
 	{ "player_more", "Тағы" },
 	{ "player_lyrics_searching", "Мәтін ізделуде…" },
 	{ "player_no_lyrics", "Файлда мәтін жоқ" },
-	{ "player_no_lyrics_text", "Мәтінді ән мәтіндерінің онлайн қызметтерінен іздеуге болады. Трек атауы осы қызметтерге және Apple Music іздеуіне жіберіледі. Apple Music іздеуі мұқабасы жоқ тректерге мұқаба да табады." },
+	{ "player_no_lyrics_text", "Мәтінді ән мәтіндерінің онлайн қызметтерінен іздеуге болады. Трек атауы осы қызметтерге және Apple Music іздеуіне жіберіледі. Apple Music іздеуі мұқабасы жоқ тректерге мұқаба да табады. Бұл музыка тізімдерінде көрінетін және келесі тректер үшін алдын ала да жасалады." },
 	{ "player_find_lyrics", "Желіден іздеу" },
 	{ "player_lyrics_not_found", "Мәтін табылмады" },
 	{ "player_lyrics_error", "Мәтінді жүктеу мүмкін болмады" },
@@ -3121,7 +3121,7 @@ const std::vector<Translation> kkk = {
 	{ "player_lyrics_synced_file", "Файлдан үндестірілген мәтін" },
 	{ "player_lyrics_plain_file", "Файлдан мәтін" },
 	{ "player_online", "Мәтіндер мен мұқабаларды іздеу" },
-	{ "player_online_info", "Мәтіні не мұқабасы жоқ тректер үшін. Трек атауы Apple Music іздеуіне, сондай-ақ ән мәтіндерінің онлайн қызметтеріне жіберіледі." },
+	{ "player_online_info", "Мәтіні не мұқабасы жоқ тректер үшін. Трек атауы Apple Music іздеуіне, сондай-ақ ән мәтіндерінің онлайн қызметтеріне жіберіледі. Бұл музыка тізімдерінде көрінетін және келесі тректер үшін алдын ала да жасалады." },
 };
 
 const std::vector<Translation> kNone;

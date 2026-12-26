@@ -402,11 +402,14 @@ private:
 	return FromTimed(std::move(lines));
 }
 
-[[nodiscard]] QString NameKey(const QString &name) {
+[[nodiscard]] QString WithoutBraces(QString name) {
 	static const auto Braces = QRegularExpression(QStringLiteral(
 		"[(\\[][^)\\]]*[)\\]]"));
-	auto text = name.toLower();
-	text.remove(Braces);
+	return name.remove(Braces).simplified();
+}
+
+[[nodiscard]] QString NameKey(const QString &name) {
+	const auto text = WithoutBraces(name.toLower());
 	auto result = QString();
 	for (const auto ch : text) {
 		if (ch.isLetterOrNumber()) {
@@ -416,16 +419,17 @@ private:
 	return result;
 }
 
+[[nodiscard]] bool SimilarNames(const QString &a, const QString &b) {
+	return !a.isEmpty()
+		&& !b.isEmpty()
+		&& (a.contains(b) || b.contains(a));
+}
+
 [[nodiscard]] bool SameTrack(
 		const TrackQuery &query,
 		const QString &title,
 		const QString &artist,
 		double duration) {
-	const auto similar = [](const QString &a, const QString &b) {
-		return !a.isEmpty()
-			&& !b.isEmpty()
-			&& (a.contains(b) || b.contains(a));
-	};
 	const auto difference = (query.duration > 0 && duration > 0.)
 		? std::abs(duration - query.duration)
 		: 0.;
@@ -435,8 +439,8 @@ private:
 		? (!wanted.isEmpty()
 			&& wanted == found
 			&& difference <= kExactDurationSlack)
-		: (similar(wanted, found)
-			&& similar(NameKey(query.artist), NameKey(artist))
+		: (SimilarNames(wanted, found)
+			&& SimilarNames(NameKey(query.artist), NameKey(artist))
 			&& difference <= kDurationSlack);
 }
 
@@ -733,6 +737,11 @@ TrackQuery MakeTrackQuery(
 		QStringLiteral("\\s*[(\\[][^)\\]]*\\b(official|lyrics?|video|audio"
 			"|visuali[sz]er|remaster(ed)?|hq|hd)\\b[^)\\]]*[)\\]]"),
 		QRegularExpression::CaseInsensitiveOption);
+	// The names of channels with videos of songs.
+	static const auto Channel = QRegularExpression(
+		QStringLiteral("(\\s+-\\s+Topic|\\s*VEVO)$"));
+	static const auto Dash = QRegularExpression(
+		QStringLiteral("\\s+[-\\x{2013}\\x{2014}]\\s+"));
 
 	auto name = title.trimmed();
 	auto performer = artist.trimmed();
@@ -741,11 +750,17 @@ TrackQuery MakeTrackQuery(
 	if (file || !name.contains(u' ')) {
 		name.replace(u'_', u' ');
 	}
-	if (performer.isEmpty()) {
-		const auto dash = name.indexOf(QStringLiteral(" - "));
-		if (dash > 0) {
-			performer = name.left(dash).trimmed();
-			name = name.mid(dash + 3).trimmed();
+	performer.remove(Channel);
+	if (const auto dash = Dash.match(name); dash.capturedStart() > 0) {
+		// "Artist - Song", often with the same artist in its own field.
+		const auto left = name.left(dash.capturedStart()).trimmed();
+		const auto right = name.mid(dash.capturedEnd()).trimmed();
+		if (performer.isEmpty()) {
+			performer = left;
+			name = right;
+		} else if (!NameKey(right).isEmpty()
+			&& SimilarNames(NameKey(left), NameKey(performer))) {
+			name = right;
 		}
 	}
 	name.remove(Decoration);
@@ -841,13 +856,15 @@ QUrl CoverSearchUrl(const TrackQuery &query) {
 	if (!query.valid()) {
 		return QUrl();
 	}
+	const auto plain = WithoutBraces(query.title);
+	const auto title = plain.isEmpty() ? query.title : plain;
 	return MakeUrl(QStringLiteral("https://itunes.apple.com/search"), {
 		{
 			QStringLiteral("term"),
-			(query.artist + u' ' + query.title).trimmed(),
+			(query.artist + u' ' + title).trimmed(),
 		},
 		{ QStringLiteral("entity"), QStringLiteral("song") },
-		{ QStringLiteral("limit"), QStringLiteral("10") },
+		{ QStringLiteral("limit"), QStringLiteral("25") },
 	});
 }
 
@@ -856,18 +873,22 @@ QUrl CoverFromAnswer(const QByteArray &answer, const TrackQuery &query) {
 		QStringLiteral("/\\d+x\\d+(bb)?\\.(jpg|png|webp)$"));
 	const auto results = QJsonDocument::fromJson(answer).object().value(
 		QStringLiteral("results")).toArray();
+	auto another = QUrl();
 	for (const auto &value : results) {
 		const auto track = value.toObject();
 		const auto text = [&](const char *key) {
 			return track.value(QLatin1String(key)).toString();
 		};
+		const auto title = text("trackName");
+		const auto artist = text("artistName");
 		const auto duration = track.value(
 			QStringLiteral("trackTimeMillis")).toDouble() / 1000.;
-		if (!SameTrack(
-				query,
-				text("trackName"),
-				text("artistName"),
-				duration)) {
+		const auto same = SameTrack(query, title, artist, duration);
+		// A video of the song is longer, its cover is the same.
+		const auto longer = !query.artist.isEmpty()
+			&& SameTrack(query, title, artist, 0.)
+			&& (NameKey(query.title) == NameKey(title));
+		if (!same && (!longer || !another.isEmpty())) {
 			continue;
 		}
 		auto address = text("artworkUrl100");
@@ -876,12 +897,15 @@ QUrl CoverFromAnswer(const QByteArray &answer, const TrackQuery &query) {
 			QStringLiteral("/%1x%1bb.jpg").arg(kCoverSize));
 		const auto url = QUrl(address);
 		// Only the pictures of the same service, whatever is answered.
-		if (url.scheme() == QStringLiteral("https")
-			&& url.host().endsWith(QStringLiteral(".mzstatic.com"))) {
+		if (url.scheme() != QStringLiteral("https")
+			|| !url.host().endsWith(QStringLiteral(".mzstatic.com"))) {
+			continue;
+		} else if (same) {
 			return url;
 		}
+		another = url;
 	}
-	return QUrl();
+	return another;
 }
 
 qint64 TagsSize(const QByteArray &head, qint64 fileSize) {

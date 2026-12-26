@@ -84,6 +84,7 @@ private:
 	void setupQueue();
 
 	void refreshTrack();
+	void refreshInfo();
 	void refreshState(const ::Media::Player::TrackState &state);
 	void refreshNearby();
 	void refreshModes();
@@ -116,9 +117,10 @@ private:
 	[[nodiscard]] QImage prepareCover(int side) const;
 
 	const not_null<Window::SessionController*> _controller;
-	const std::unique_ptr<TrackInfo> _info;
 	const std::unique_ptr<::Media::View::PlaybackProgress> _progress;
 	AudioMsgId _track;
+	std::shared_ptr<TrackInfo> _info; // Null before the first track.
+	rpl::lifetime _infoLifetime;
 	rpl::lifetime _sessionLifetime;
 
 	// The children keep a pointer to it.
@@ -159,7 +161,8 @@ private:
 	QPixmap _backdropWas;
 	Ui::Animations::Simple _coverAnimation;
 
-	Ui::Text::String _title;
+	// The height of a title in two lines is counted for the real width.
+	Ui::Text::String _title{ 1 };
 	Ui::Text::String _artist;
 	Ui::Text::String _titleSmall;
 	Ui::Text::String _artistSmall;

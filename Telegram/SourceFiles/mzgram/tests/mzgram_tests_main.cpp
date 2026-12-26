@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_lyrics.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_scheme.h"
+#include "mzgram/mzgram_player_upscale.h"
 #include "mzgram/mzgram_presence_rules.h"
 #include "mzgram/mzgram_protected_content.h"
 #include "mzgram/mzgram_self_update_rules.h"
@@ -4469,6 +4470,26 @@ void TestPlayerLyrics() {
 		&& LrclibSearchUrl(MakeTrackQuery(u"A+B"_q, u"C"_q, 1))
 			.toEncoded().contains("A%2BB"), "addresses");
 
+	const auto named = [](
+			const QString &title,
+			const QString &artist) -> QString {
+		const auto result = MakeTrackQuery(title, artist, 200);
+		return result.artist + u'|' + result.title;
+	};
+	check(named(
+			u"Ed Sheeran & Elton John - Merry Christmas [Official Video]"_q,
+			u"Ed Sheeran"_q) == u"Ed Sheeran|Merry Christmas"_q
+		&& named(u"Kesha - Song (Official Audio)"_q, u"kesha"_q)
+			== u"kesha|Song"_q
+		&& named(u"Song"_q, u"BandVEVO"_q) == u"Band|Song"_q
+		&& named(u"Song"_q, u"Band - Topic"_q) == u"Band|Song"_q
+		&& named(u"Song - Live"_q, u"Band"_q) == u"Band|Song - Live"_q,
+		"artist in the title");
+	check(!CoverSearchUrl(MakeTrackQuery(
+			u"Winter (Singles Holiday)"_q,
+			u"Band"_q,
+			1)).toEncoded().contains("Holiday"), "cover query");
+
 	const auto lrclib = [&](const QByteArray &answer) {
 		return LyricsFromAnswer(LyricsSource::Lrclib, answer, query);
 	};
@@ -4481,13 +4502,21 @@ void TestPlayerLyrics() {
 	const auto silent = lrclib("{\"instrumental\":true}");
 	check(silent && silent->instrumental, "instrumental");
 
-	const auto cover = [&](const char *address) {
+	const auto cover = [&](
+			const char *address,
+			const char *title = "Song",
+			int duration = 200000) {
 		return CoverFromAnswer(
-			"{\"results\":[{\"trackName\":\"Song\","
-			"\"artistName\":\"Band\",\"trackTimeMillis\":200000,"
+			"{\"results\":[{\"trackName\":\"" + QByteArray(title) + "\","
+			"\"artistName\":\"Band\",\"trackTimeMillis\":"
+			+ QByteArray::number(duration) + ","
 			"\"artworkUrl100\":\"" + QByteArray(address) + "\"}]}",
 			query);
 	};
+	const auto picture = "https://is1-ssl.mzstatic.com/image/a/100x100bb.jpg";
+	check(!cover(picture, "Song", 150000).isEmpty()
+		&& cover(picture, "Song of another kind", 150000).isEmpty()
+		&& cover(picture, "Other").isEmpty(), "cover of a video");
 	check(cover("https://is1-ssl.mzstatic.com/image/a/100x100bb.jpg")
 		.toString().endsWith(u"/1200x1200bb.jpg"_q)
 		&& cover("https://example.com/image/a/100x100bb.jpg").isEmpty()
@@ -4498,6 +4527,31 @@ void TestPlayerLyrics() {
 			10'000'000) == 128 + 20 + 64 * 1024
 		&& TagsSize("nothing of these", 1000) == 0, "tags");
 	Check(problems.isEmpty(), "player: lyrics and covers", problems.join(u", "_q).toStdString().c_str());
+}
+
+void TestPlayerUpscale() {
+	using namespace MZGram::Player;
+	auto problems = QStringList();
+	const auto flat = UpscaleCover(
+		std::vector<std::uint32_t>(100 * 100, 0xFF336699U),
+		100,
+		400);
+	if (flat.size() != 400 * 400
+		|| std::any_of(flat.begin(), flat.end(), [](std::uint32_t pixel) {
+			return pixel != 0xFF336699U;
+		})) {
+		problems.push_back(u"flat color"_q);
+	}
+	if (!UpscaleCover({ 1, 2, 3 }, 2, 4).empty()
+		|| !UpscaleCover({}, 0, 4).empty()) {
+		problems.push_back(u"wrong input"_q);
+	}
+	if (UpscaledSide(90) != 360
+		|| UpscaledSide(320) != 800
+		|| UpscaledSide(900) != 900) {
+		problems.push_back(u"side"_q);
+	}
+	Check(problems.isEmpty(), "player: small covers become larger", problems.join(u", "_q).toStdString().c_str());
 }
 
 // The player is in the window: the chats and the folders leave it a place,
@@ -4520,6 +4574,9 @@ void TestPlayerIsWired() {
 		// The names of songs go nowhere until the user agrees.
 		{ "mzgram/mzgram_options.cpp", "return OptionPlayerOnline.value();" },
 		{ "mzgram/mzgram_player_track_info.cpp", "PlayerOnline()" },
+		// Otherwise its height is always of one line, under the artist.
+		{ "mzgram/mzgram_player_panel.h", "Ui::Text::String _title{ 1 };" },
+		{ "mzgram/mzgram_player_widgets.cpp", "_preloader->setTracks(" },
 	};
 	for (const auto &[path, needed] : wired) {
 		if (!ReadSource(path).contains(QString::fromLatin1(needed))) {
@@ -4560,6 +4617,7 @@ int main() {
 		TestPlayerRules,
 		TestPlayerScheme,
 		TestPlayerLyrics,
+		TestPlayerUpscale,
 		TestPlayerIsWired,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

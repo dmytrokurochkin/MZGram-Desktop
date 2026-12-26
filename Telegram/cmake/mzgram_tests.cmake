@@ -42,6 +42,8 @@ PRIVATE
     mzgram/mzgram_player_rules.h
     mzgram/mzgram_player_scheme.cpp
     mzgram/mzgram_player_scheme.h
+    mzgram/mzgram_player_upscale.cpp
+    mzgram/mzgram_player_upscale.h
     mzgram/mzgram_presence_rules.cpp
     mzgram/mzgram_peer_id.cpp
     mzgram/mzgram_peer_id.h

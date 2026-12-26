@@ -36,7 +36,9 @@ namespace MZGram::Player {
 class ChevronButton;
 class MetaButton;
 class PlayButton;
+class Preloader;
 class SeekLine;
+class TrackInfo;
 
 // The bar at the bottom of the window. Its top st::mzPlayerSeekOverlap
 // pixels are over the chats: only the progress line is there. The open
@@ -71,6 +73,7 @@ private:
 	void refreshTrack();
 	void refreshState(const ::Media::Player::TrackState &state);
 	void refreshNearby();
+	void preloadNearby();
 	void refreshVolume();
 	void refreshModes();
 	void refreshClock();
@@ -98,6 +101,9 @@ private:
 
 	AudioMsgId _track;
 	rpl::lifetime _sessionLifetime;
+	// The cover and the lyrics are here before the player is opened.
+	std::shared_ptr<TrackInfo> _info;
+	const std::unique_ptr<Preloader> _preloader;
 	WidthClass _width = WidthClass::Wide;
 	bool _playing = false;
 

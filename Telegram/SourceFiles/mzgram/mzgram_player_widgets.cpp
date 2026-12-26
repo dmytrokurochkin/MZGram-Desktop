@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_player_controls.h"
 #include "mzgram/mzgram_player_rules.h"
+#include "mzgram/mzgram_player_track_info.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/image/image.h"
 #include "ui/image/image_prepare.h"
@@ -53,6 +54,8 @@ namespace {
 constexpr auto kKeepCovers = 200;
 constexpr auto kKeepRows = 200;
 constexpr auto kPreloadRows = 10;
+constexpr auto kPrepareRows = 3; // After the last one seen.
+constexpr auto kPrepareDelay = crl::time(300);
 
 [[nodiscard]] QImage PrepareCover(QImage original, int size, int radius) {
 	const auto side = std::min(original.width(), original.height());
@@ -301,6 +304,17 @@ bool SpeedAvailable(const AudioMsgId &track) {
 }
 
 CoverCache::CoverCache(Fn<void()> repaint) : _repaint(std::move(repaint)) {
+	SmallCoverChanges(
+	) | rpl::on_next([=](DocumentId id) {
+		for (auto i = begin(_entries); i != end(_entries);) {
+			if (!i->second.media && i->first->id == id) {
+				i = _entries.erase(i);
+			} else {
+				++i;
+			}
+		}
+		_repaint();
+	}, _lifetime);
 }
 
 CoverCache::~CoverCache() = default;
@@ -339,12 +353,29 @@ void CoverCache::paint(
 		int radius,
 		const Scheme *scheme) {
 	const auto document = track.audio();
-	if (!document || !document->isSongWithCover()) {
+	if (!document) {
 		PaintNoCover(p, rect, radius, scheme);
 		return;
 	}
+	const auto size = rect.width();
 	auto i = _entries.find(document);
-	if (i == end(_entries)) {
+	if (!document->isSongWithCover()
+		&& (i == end(_entries) || i->second.size != size)) {
+		const auto found = SmallCover(document->id);
+		if (found.isNull()) {
+			PaintNoCover(p, rect, radius, scheme);
+			return;
+		} else if (_entries.size() >= kKeepCovers) {
+			_entries.clear();
+		}
+		subscribe(&document->session());
+		_entries[document] = Entry{
+			.image = PrepareCover(found, size, radius),
+			.size = size,
+			.full = true,
+		};
+		i = _entries.find(document);
+	} else if (i == end(_entries)) {
 		if (_entries.size() >= kKeepCovers) {
 			_entries.clear();
 		}
@@ -354,8 +385,7 @@ void CoverCache::paint(
 		i = _entries.emplace(document, std::move(entry)).first;
 	}
 	auto &entry = i->second;
-	const auto size = rect.width();
-	if (entry.size != size || !entry.full) {
+	if (entry.media && (entry.size != size || !entry.full)) {
 		if (const auto image = entry.media->thumbnail()) {
 			entry.image = PrepareCover(image->original(), size, radius);
 			entry.full = true;
@@ -627,7 +657,9 @@ TrackList::TrackList(QWidget *parent, Descriptor &&descriptor)
 , _play(std::move(descriptor.play))
 , _chats(descriptor.chats)
 , _covers([=] { update(); })
-, _current(::Media::Player::instance()->current(AudioMsgId::Type::Song)) {
+, _current(::Media::Player::instance()->current(AudioMsgId::Type::Song))
+, _preloader(std::make_unique<Preloader>())
+, _preloadTimer([=] { preloadVisible(); }) {
 	setMouseTracking(true);
 	setFocusPolicy(Qt::StrongFocus);
 
@@ -665,6 +697,7 @@ void TrackList::setTracks(std::vector<AudioMsgId> tracks) {
 	if (width() > 0) {
 		resizeToWidth(width());
 	}
+	_preloadTimer.callOnce(kPrepareDelay);
 	update();
 }
 
@@ -714,7 +747,38 @@ int TrackList::resizeGetHeight(int newWidth) {
 void TrackList::visibleTopBottomUpdated(int visibleTop, int visibleBottom) {
 	_visibleTop = visibleTop;
 	_visibleBottom = visibleBottom;
+	_preloadTimer.callOnce(kPrepareDelay);
 	checkEdges();
+}
+
+void TrackList::showEvent(QShowEvent *e) {
+	_preloadTimer.callOnce(kPrepareDelay);
+}
+
+// Once the list stops: a long one is not asked about while it scrolls by.
+void TrackList::preloadVisible() {
+	if (!isVisible()) {
+		return;
+	}
+	const auto shown = VisibleRows(
+		_visibleTop,
+		_visibleBottom,
+		rowHeight(),
+		int(_tracks.size()));
+	const auto till = std::min(
+		shown.till + kPrepareRows,
+		int(_tracks.size()));
+	auto tracks = std::vector<AudioMsgId>();
+	if (shown.from < shown.till) {
+		tracks.assign(
+			begin(_tracks) + shown.from,
+			begin(_tracks) + till);
+	}
+	// The rows that have only the logo are the first.
+	ranges::stable_partition(tracks, [](const AudioMsgId &track) {
+		return !track.audio()->isSongWithCover();
+	});
+	_preloader->setTracks(std::move(tracks));
 }
 
 void TrackList::checkEdges() {

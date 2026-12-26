@@ -565,7 +565,7 @@ const std::vector<Phrase> kPhrases = {
 	{ "player_more", "More", "Більше" },
 	{ "player_lyrics_searching", "Searching for lyrics…", "Пошук тексту…" },
 	{ "player_no_lyrics", "No lyrics in the file", "У файлі немає тексту" },
-	{ "player_no_lyrics_text", "You can search online lyrics services for lyrics. The track name will be sent to these services and to Apple Music search. Apple Music search also finds covers for tracks without one.", "Текст можна пошукати в онлайн-сервісах текстів пісень. Назва треку буде надіслана цим сервісам і пошуку Apple Music. Пошук Apple Music також знайде обкладинки для треків без них." },
+	{ "player_no_lyrics_text", "You can search online lyrics services for lyrics. The track name will be sent to these services and to Apple Music search. Apple Music search also finds covers for tracks without one. This is also done in advance for the tracks you see in music lists and for the next ones.", "Текст можна пошукати в онлайн-сервісах текстів пісень. Назва треку буде надіслана цим сервісам і пошуку Apple Music. Пошук Apple Music також знайде обкладинки для треків без них. Це також робиться завчасно для треків, які ти бачиш у списках музики, і для наступних." },
 	{ "player_find_lyrics", "Search online", "Шукати в мережі" },
 	{ "player_lyrics_not_found", "Lyrics not found", "Текст не знайдено" },
 	{ "player_lyrics_error", "Couldn't load lyrics", "Не вдалося завантажити текст" },
@@ -578,7 +578,7 @@ const std::vector<Phrase> kPhrases = {
 	{ "player_lyrics_synced_file", "Synced lyrics from the file", "Синхронізований текст із файлу" },
 	{ "player_lyrics_plain_file", "Lyrics from the file", "Текст із файлу" },
 	{ "player_online", "Find lyrics and covers", "Шукати тексти й обкладинки" },
-	{ "player_online_info", "For tracks without lyrics or a cover. The track name is sent to Apple Music search and to online lyrics services.", "Для треків без тексту чи обкладинки. Назва треку надсилається пошуку Apple Music, а також онлайн-сервісам текстів пісень." },
+	{ "player_online_info", "For tracks without lyrics or a cover. The track name is sent to Apple Music search and to online lyrics services. This is also done in advance for the tracks you see in music lists and for the next ones.", "Для треків без тексту чи обкладинки. Назва треку надсилається пошуку Apple Music, а також онлайн-сервісам текстів пісень. Це також робиться завчасно для треків, які ти бачиш у списках музики, і для наступних." },
 };
 
 const std::map<std::string, const Phrase*> &Index() {

@@ -333,7 +333,6 @@ Panel::Panel(
 	not_null<Window::SessionController*> controller)
 : RpWidget(parent)
 , _controller(controller)
-, _info(std::make_unique<TrackInfo>())
 , _progress(std::make_unique<::Media::View::PlaybackProgress>())
 , _collapse(Ui::CreateChild<SchemeButton>(
 	this,
@@ -424,14 +423,6 @@ Panel::Panel(
 	setupQueue();
 	_about = _aboutScroll->setOwnedWidget(object_ptr<About>(_aboutScroll));
 
-	_info->coverChanges(
-	) | rpl::on_next([=] {
-		coverChanged();
-	}, lifetime());
-	_info->lyricsChanges(
-	) | rpl::on_next([=] {
-		refreshLyrics();
-	}, lifetime());
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
 		refreshScheme(anim::type::instant);
@@ -673,7 +664,9 @@ void Panel::setupTabs() {
 	}, lifetime());
 	_lyrics->buttonClicks(
 	) | rpl::on_next([=] {
-		if (_info->lyricsState() == LyricsState::Offer) {
+		if (!_info) {
+			return;
+		} else if (_info->lyricsState() == LyricsState::Offer) {
 			// The consent: the text above the button tells what is sent.
 			base::options::lookup<bool>(kOptionPlayerOnline).set(true);
 		} else {
@@ -813,11 +806,31 @@ void Panel::refreshTrack() {
 	_total = TrackDuration(track);
 	_about->setTrack(track);
 	_speedController->reloadFromLookup();
-	_info->setTrack(track);
+	refreshInfo();
 	refreshQueue();
 	refreshNearby();
 	updateLayout();
 	update();
+}
+
+void Panel::refreshInfo() {
+	auto info = TrackInfo::For(_track);
+	if (_info == info) {
+		return;
+	}
+	_infoLifetime.destroy();
+	_info = std::move(info);
+	_info->setUrgent();
+	_info->coverChanges(
+	) | rpl::on_next([=] {
+		coverChanged();
+	}, _infoLifetime);
+	_info->lyricsChanges(
+	) | rpl::on_next([=] {
+		refreshLyrics();
+	}, _infoLifetime);
+	coverChanged();
+	refreshLyrics();
 }
 
 void Panel::refreshState(const TrackState &state) {

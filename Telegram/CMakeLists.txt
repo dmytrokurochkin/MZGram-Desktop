@@ -1931,6 +1931,8 @@ PRIVATE
     mzgram/mzgram_player_scheme.h
     mzgram/mzgram_player_track_info.cpp
     mzgram/mzgram_player_track_info.h
+    mzgram/mzgram_player_upscale.cpp
+    mzgram/mzgram_player_upscale.h
     mzgram/mzgram_player_widgets.cpp
     mzgram/mzgram_player_widgets.h
     mzgram/mzgram_qr_scan.cpp

@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_volume_controller.h"
 #include "media/view/media_view_playback_progress.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_player_track_info.h"
 #include "mzgram/mzgram_player_widgets.h"
 #include "ui/painter.h"
 #include "ui/text/format_values.h"
@@ -43,6 +44,7 @@ using ::Media::RepeatMode;
 using ::Media::Player::TrackState;
 
 constexpr auto kSong = AudioMsgId::Type::Song;
+constexpr auto kPreloadNearby = 2;
 
 [[nodiscard]] not_null<::Media::Player::Instance*> Instance() {
 	return ::Media::Player::instance();
@@ -72,7 +74,8 @@ Bar::Bar(
 , _repeat(Ui::CreateChild<Ui::IconButton>(this, st::mzPlayerRepeat))
 , _shuffle(Ui::CreateChild<Ui::IconButton>(this, st::mzPlayerShuffle))
 , _close(Ui::CreateChild<Ui::IconButton>(this, st::mzPlayerClose))
-, _chevron(Ui::CreateChild<ChevronButton>(this)) {
+, _chevron(Ui::CreateChild<ChevronButton>(this))
+, _preloader(std::make_unique<Preloader>()) {
 	setupSeek();
 	setupButtons();
 	setupSpeed(menuParent);
@@ -301,6 +304,8 @@ void Bar::refreshTrack() {
 		_track = AudioMsgId(); // The file goes away with its session.
 		_meta->setTrack(_track);
 	}, _sessionLifetime);
+	_info = TrackInfo::For(track);
+	_info->setUrgent();
 	_speedController->reloadFromLookup();
 	refreshNearby();
 	updateVisibility();
@@ -318,6 +323,31 @@ void Bar::refreshNearby() {
 	};
 	refresh(_previous, Instance()->previousAvailable(kSong));
 	refresh(_next, Instance()->nextAvailable(kSong));
+	preloadNearby();
+}
+
+void Bar::preloadNearby() {
+	const auto tracks = Instance()->queue(kSong).tracks;
+	const auto current = Instance()->current(kSong);
+	const auto i = ranges::find_if(tracks, [&](const AudioMsgId &track) {
+		return SameTrack(track, current);
+	});
+	if (i == end(tracks)) {
+		return;
+	}
+	// Both ways: the next one depends on the order.
+	auto nearby = std::vector<AudioMsgId>();
+	const auto index = int(i - begin(tracks));
+	const auto add = [&](int place) {
+		if (place >= 0 && place < int(tracks.size())) {
+			nearby.push_back(tracks[place]);
+		}
+	};
+	for (auto shift = 1; shift <= kPreloadNearby; ++shift) {
+		add(index + shift);
+		add(index - shift);
+	}
+	_preloader->setTracks(std::move(nearby));
 }
 
 void Bar::refreshState(const TrackState &state) {

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/timer.h"
 #include "base/unique_qptr.h"
 #include "data/data_audio_msg_id.h"
 #include "media/player/media_player_button.h"
@@ -45,6 +46,7 @@ class SessionController;
 
 namespace MZGram::Player {
 
+class Preloader;
 struct Scheme;
 
 // The parts the bar, the open player and Music are made of. A track is an
@@ -86,7 +88,8 @@ void SwitchMute();
 [[nodiscard]] bool SpeedAvailable(const AudioMsgId &track);
 
 // Covers of songs, cut to a square with round corners, or MZGram's logo
-// for a song without one. Loads what it paints.
+// for a song without one. Loads what it paints; a cover from the file or
+// from the internet appears once it is found by TrackInfo.
 class CoverCache final {
 public:
 	explicit CoverCache(Fn<void()> repaint);
@@ -101,7 +104,7 @@ public:
 
 private:
 	struct Entry {
-		std::shared_ptr<Data::DocumentMedia> media;
+		std::shared_ptr<Data::DocumentMedia> media; // Null for a found one.
 		QImage image;
 		int size = 0;
 		bool full = false;
@@ -227,6 +230,7 @@ protected:
 	void visibleTopBottomUpdated(
 		int visibleTop,
 		int visibleBottom) override;
+	void showEvent(QShowEvent *e) override;
 	void paintEvent(QPaintEvent *e) override;
 	void mouseMoveEvent(QMouseEvent *e) override;
 	void mousePressEvent(QMouseEvent *e) override;
@@ -253,6 +257,7 @@ private:
 	void clearTracks();
 	void updateAccessibleName();
 	void checkEdges();
+	void preloadVisible();
 
 	const not_null<Window::SessionController*> _controller;
 	const Fn<void(AudioMsgId)> _play;
@@ -268,6 +273,8 @@ private:
 	int _pressed = -1;
 	int _visibleTop = 0;
 	int _visibleBottom = 0;
+	const std::unique_ptr<Preloader> _preloader;
+	base::Timer _preloadTimer;
 	base::unique_qptr<Ui::PopupMenu> _menu;
 
 	rpl::event_stream<> _edgeReached;
