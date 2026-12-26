@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "info/profile/info_profile_badge.h"
 #include "mzgram/mzgram_ai.h"
+#include "mzgram/mzgram_lang.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/stories/info_stories_widget.h"
 #include "info/info_memento.h"
@@ -789,6 +790,14 @@ void MainMenu::setupMenu() {
 		// MZGram: buttons that open an AI site with no message, each shown
 		// while its switch in Settings > MZGram > AI is on
 		MZGram::Ai::AddMainMenuButtons(_menu, controller);
+		// MZGram: the music of all the chats
+		addAction(
+			MZGram::Tr("player_music"),
+			{ &st::menuIconSoundSelect }
+		)->setClickedCallback([=] {
+			controller->window().hideSettingsAndLayer();
+			controller->widget()->showMusic();
+		});
 	} else {
 		addAction(
 			tr::lng_profile_add_contact(),

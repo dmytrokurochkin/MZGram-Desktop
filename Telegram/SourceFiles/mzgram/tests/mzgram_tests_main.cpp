@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_local_pins_rules.h"
 #include "mzgram/mzgram_peer_id.h"
+#include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_presence_rules.h"
 #include "mzgram/mzgram_protected_content.h"
 #include "mzgram/mzgram_self_update_rules.h"
@@ -40,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -4268,6 +4270,116 @@ void TestAiSelectedMessages() {
 	Check(problems.isEmpty(), "ai: the selection bar's button and the menu for any number of messages", problems.join(u", "_q).toStdString().c_str());
 }
 
+// The music player: what fits into the bar, the wave of its line, the grid
+// and the rows of the lists, the search and the format of a file.
+void TestPlayerRules() {
+	using namespace MZGram::Player;
+	auto problems = QStringList();
+	const auto check = [&](bool good, const char *what) {
+		if (!good) {
+			problems.push_back(QString::fromLatin1(what));
+		}
+	};
+	check(ClassifyWidth(639, 640, 900) == WidthClass::Narrow
+		&& ClassifyWidth(640, 640, 900) == WidthClass::Medium
+		&& ClassifyWidth(899, 640, 900) == WidthClass::Medium
+		&& ClassifyWidth(900, 640, 900) == WidthClass::Wide, "width");
+	const auto narrow = ComputeBarButtons(WidthClass::Narrow, false);
+	const auto open = ComputeBarButtons(WidthClass::Narrow, true);
+	const auto medium = ComputeBarButtons(WidthClass::Medium, false);
+	const auto wide = ComputeBarButtons(WidthClass::Wide, false);
+	check(narrow.meta
+		&& !narrow.previous
+		&& !narrow.clock
+		&& !narrow.speed
+		&& !narrow.volume
+		&& !narrow.volumeSlider
+		&& !narrow.modes, "narrow bar");
+	check(!open.meta
+		&& open.previous
+		&& open.clock
+		&& open.speed
+		&& open.modes, "narrow open bar");
+	check(medium.meta
+		&& medium.previous
+		&& medium.volume
+		&& !medium.volumeSlider
+		&& !medium.clock, "medium bar");
+	check(wide.clock && wide.volumeSlider && wide.modes, "wide bar");
+
+	check(WaveOffset(0., 100., 1., 3., 20.) == 0.
+		&& WaveOffset(100., 100., 1., 3., 20.) == 0.
+		&& WaveOffset(150., 100., 1., 3., 20.) == 0., "wave at the ends");
+	auto wave = true;
+	for (auto x = 0; x <= 100; ++x) {
+		if (std::abs(WaveOffset(x, 100., 1., 3., 20.)) > 3.) {
+			wave = false;
+		}
+	}
+	check(wave, "wave higher than its amplitude");
+	auto state = WaveState();
+	for (auto i = 0; i != 120; ++i) {
+		state = AdvanceWave(state, 3., 1. / 60);
+	}
+	check(state.amplitude == 3. && state.phase > 0., "wave grows");
+	for (auto i = 0; i != 120; ++i) {
+		state = AdvanceWave(state, 0., 1. / 60);
+	}
+	check(state.amplitude == 0., "wave stops");
+
+	check(GridColumns(100, 210, 4) == 1
+		&& GridColumns(424, 210, 4) == 2
+		&& GridColumns(423, 210, 4) == 1, "grid columns");
+	check(GridRows(0, 3) == 0
+		&& GridRows(3, 3) == 1
+		&& GridRows(4, 3) == 2, "grid rows");
+	check(VisibleRows(0, 100, 50, 10) == RowsRange{ 0, 2 }
+		&& VisibleRows(49, 101, 50, 10) == RowsRange{ 0, 3 }
+		&& VisibleRows(480, 900, 50, 10) == RowsRange{ 9, 10 }
+		&& VisibleRows(0, 100, 50, 0) == RowsRange{}, "visible rows");
+	check(ScrollToShow(100, 200, 50, 100) == 50
+		&& ScrollToShow(100, 200, 150, 200) == 100
+		&& ScrollToShow(100, 200, 280, 330) == 130, "scroll to a row");
+
+	const auto fields = QStringList{ u"Night Drive"_q, u"The Band"_q };
+	check(MatchesQuery(fields, QString())
+		&& MatchesQuery(fields, u"  band  NIGHT "_q)
+		&& !MatchesQuery(fields, u"band day"_q), "search");
+	check(AudioFormat(u"a.b.flac"_q, u"audio/x-flac"_q) == u"FLAC"_q
+		&& AudioFormat(QString(), u"audio/mpeg"_q) == u"MP3"_q
+		&& AudioFormat(u"track"_q, u"audio/mp4"_q) == u"M4A"_q
+		&& AudioFormat(u"track"_q, u"audio/x-wav"_q) == u"WAV"_q
+		&& AudioFormat(QString(), QString()).isEmpty(), "format");
+	Check(problems.isEmpty(), "player: the bar, the wave, the lists, the search", problems.join(u", "_q).toStdString().c_str());
+}
+
+// The player is in the window: the chats and the folders leave it a place,
+// a lock hides it, an opened chat closes it, and the songs do not open
+// Telegram's player at the top.
+void TestPlayerIsWired() {
+	auto problems = QStringList();
+	const auto wired = std::vector<std::pair<const char*, const char*>>{
+		{ "mainwindow.cpp", "body.height() - _playerBarHeight.current()" },
+		{ "mainwindow.cpp", "_player->setLocked(_passcodeLock || _setupEmailLock);" },
+		{ "mainwindow.cpp", "!(_player && _player->overlayShown())" },
+		{ "mainwindow.cpp", "if (_player) _player->raise();" },
+		{ "window/window_filters_menu.cpp", "_session->widget()->playerBarHeightValue()" },
+		{ "window/window_main_menu.cpp", "controller->widget()->showMusic();" },
+		{ "mainwidget.cpp", "hideVoicePlayerForSong(state);" },
+		{ "mainwidget.cpp", "_controller->widget()->hidePlayerOverlay();" },
+		{ "media/player/media_player_instance.cpp", "data->playlistLimit" },
+	};
+	for (const auto &[path, needed] : wired) {
+		if (!ReadSource(path).contains(QString::fromLatin1(needed))) {
+			problems.push_back(QString::fromLatin1(needed));
+		}
+	}
+	if (ReadSource("mainwindow.cpp").count(u"	updatePlayerLocked();"_q) != 5) {
+		problems.push_back(u"the locks"_q);
+	}
+	Check(problems.isEmpty(), "player: wired into the window", problems.join(u", "_q).toStdString().c_str());
+}
+
 int main() {
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
@@ -4293,6 +4405,8 @@ int main() {
 		TestRunesFontWired,
 		TestAiBarLayout,
 		TestAiSelectedMessages,
+		TestPlayerRules,
+		TestPlayerIsWired,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,
 		TestPresenceRules,

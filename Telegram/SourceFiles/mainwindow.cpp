@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
+#include "mzgram/mzgram_player.h"
 #include "settings/settings_intro.h"
 #include "storage/storage_account.h"
 #include "test/test_agent.h"
@@ -156,6 +157,8 @@ void MainWindow::finishFirstShow() {
 
 void MainWindow::clearWidgetsHook() {
 	_mediaPreview.destroy();
+	_player = nullptr;
+	_playerBarHeight = 0;
 	_main.destroy();
 	_intro.destroy();
 	if (!Core::App().passcodeLocked()) {
@@ -189,6 +192,7 @@ void MainWindow::setupPasscodeLock() {
 	if (_intro) {
 		_intro->hide();
 	}
+	updatePlayerLocked();
 	checkActivation();
 	if (animated) {
 		_passcodeLock->showAnimated(std::move(oldContentCache));
@@ -217,6 +221,7 @@ void MainWindow::setupSetupEmailLock() {
 	if (_passcodeLock) {
 		_passcodeLock->hide();
 	}
+	updatePlayerLocked();
 	checkActivation();
 	if (animated) {
 		_setupEmailLock->showAnimated(std::move(oldContentCache));
@@ -237,6 +242,7 @@ void MainWindow::clearSetupEmailLock() {
 
 	auto oldContentCache = grabForSlideAnimation();
 	_setupEmailLock.destroy();
+	updatePlayerLocked();
 	if (_passcodeLock) {
 		_passcodeLock->show();
 		updateControlsGeometry();
@@ -261,6 +267,7 @@ void MainWindow::clearPasscodeLock() {
 
 	auto oldContentCache = grabForSlideAnimation();
 	_passcodeLock.destroy();
+	updatePlayerLocked();
 	if (_setupEmailLock) {
 		_setupEmailLock->show();
 		updateControlsGeometry();
@@ -341,6 +348,7 @@ void MainWindow::setupMain(
 	auto created = object_ptr<MainWidget>(bodyWidget(), sessionController());
 	clearWidgets();
 	_main = std::move(created);
+	setupPlayer();
 	updateControlsGeometry();
 	Ui::SendPendingMoveResizeEvents(_main);
 	auto params = Window::SectionShow(Window::SectionShow::Way::ClearStack);
@@ -361,6 +369,52 @@ void MainWindow::setupMain(
 	fixOrder();
 	if (const auto strong = weakAnimatedLayer.get()) {
 		strong->hideAllAnimatedRun();
+	}
+}
+
+void MainWindow::setupPlayer() {
+	_player = std::make_unique<MZGram::Player::Controller>(
+		bodyWidget(),
+		sessionController());
+	updatePlayerLocked();
+	_player->barHeightValue(
+	) | rpl::on_next([=](int height) {
+		if (_playerBarHeight.current() != height) {
+			_playerBarHeight = height;
+			updateControlsGeometry();
+		}
+	}, _main->lifetime());
+	rpl::merge(
+		_player->orderChanges(),
+		sessionController()->filtersMenuChanged()
+	) | rpl::on_next([=] {
+		fixOrder();
+	}, _main->lifetime());
+	_player->overlayShownChanges(
+	) | rpl::on_next([=] {
+		checkActivation();
+	}, _main->lifetime());
+}
+
+void MainWindow::updatePlayerLocked() {
+	if (_player) {
+		_player->setLocked(_passcodeLock || _setupEmailLock);
+	}
+}
+
+rpl::producer<int> MainWindow::playerBarHeightValue() const {
+	return _playerBarHeight.value();
+}
+
+void MainWindow::showMusic() {
+	if (_player) {
+		_player->showMusic();
+	}
+}
+
+void MainWindow::hidePlayerOverlay() {
+	if (_player) {
+		_player->hideOverlay();
 	}
 }
 
@@ -621,6 +675,7 @@ bool MainWindow::contentShown() const {
 		&& !_main->isHidden()
 		&& !_main->animatingShow()
 		&& !_layer
+		&& !(_player && _player->overlayShown()) // MZGram
 		&& !isHidden()
 		&& !isMinimized()
 		&& windowHandle()->isExposed();
@@ -635,6 +690,7 @@ void MainWindow::checkActivation() {
 
 bool MainWindow::contentOverlapped(const QRect &globalRect) {
 	return (_main && _main->contentOverlapped(globalRect))
+		|| (_player && _player->overlaps(globalRect)) // MZGram
 		|| (_layer
 			&& !Ui::CapturingUnderLayer()
 			&& _layer->contentOverlapped(globalRect));
@@ -649,6 +705,7 @@ void MainWindow::setInnerFocus() {
 		_passcodeLock->setInnerFocus();
 	} else if (_setupEmailLock) {
 		_setupEmailLock->setInnerFocus();
+	} else if (_player && _player->setInnerFocus()) { // MZGram
 	} else if (_main) {
 		_main->setInnerFocus();
 	} else if (_intro) {
@@ -732,6 +789,7 @@ bool MainWindow::takeThirdSectionFromLayer() {
 }
 
 void MainWindow::fixOrder() {
+	if (_player) _player->raise(); // MZGram
 	if (_setupEmailLock) _setupEmailLock->raise();
 	if (_passcodeLock) _passcodeLock->raise();
 	if (_layer) _layer->raise();
@@ -784,12 +842,14 @@ void MainWindow::updateControlsGeometry() {
 		}
 	}
 	if (_main) {
+		// MZGram: the music player takes the bottom of the window
 		_main->setGeometry({
 			body.x() + mainLeft,
 			body.y(),
 			mainWidth,
-			body.height() });
+			body.height() - _playerBarHeight.current() });
 	}
+	if (_player) _player->updateGeometry(); // MZGram
 	if (_intro) _intro->setGeometry(body);
 	if (_layer) _layer->setGeometry(body);
 	if (_mediaPreview) _mediaPreview->setGeometry(body);

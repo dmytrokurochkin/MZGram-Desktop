@@ -50,6 +50,10 @@ constexpr auto kIdsLimit = 32;
 // Preload next messages if we went further from current than that.
 constexpr auto kIdsPreloadAfter = 28;
 
+// MZGram: how the queue in the player grows while it is scrolled.
+constexpr auto kQueueLimitStep = 64;
+constexpr auto kQueueLimitMax = 1024;
+
 constexpr auto kShufflePlaylistLimit = 10'000;
 constexpr auto kRememberShuffledOrderItems = 16;
 
@@ -469,8 +473,8 @@ void Instance::validatePlaylist(not_null<Data*> data) {
 		sharedMediaViewer(
 			&data->history->session(),
 			SharedMediaMergedKey(*key, data->overview),
-			kIdsLimit,
-			kIdsLimit
+			std::max(data->playlistLimit, kIdsLimit), // MZGram
+			std::max(data->playlistLimit, kIdsLimit)
 		) | rpl::on_next([=](SparseIdsMergedSlice &&update) {
 			data->playlistSlice = std::move(update);
 			data->playlistSliceKey = key;
@@ -581,6 +585,62 @@ HistoryItem *Instance::itemByIndex(not_null<Data*> data, int index) {
 	Assert(data->history != nullptr);
 	const auto fullId = (*data->playlistSlice)[index];
 	return data->history->owner().message(fullId);
+}
+
+// MZGram
+Instance::Queue Instance::queue(AudioMsgId::Type type) const {
+	auto result = Queue();
+	const auto data = getData(type);
+	if (!data || !data->current) {
+		return result;
+	}
+	if (data->currentTracks.size() > 1) {
+		const auto contextId = data->current.contextId();
+		result.tracks.reserve(data->currentTracks.size());
+		for (const auto &track : data->currentTracks) {
+			result.tracks.push_back(AudioMsgId(track, contextId));
+		}
+		result.fullCount = int(result.tracks.size());
+		return result;
+	}
+	if (data->playlistSlice && data->history) {
+		const auto &slice = *data->playlistSlice;
+		const auto size = slice.size();
+		result.tracks.reserve(size);
+		for (auto i = 0; i != size; ++i) {
+			const auto fullId = slice[i];
+			const auto item = data->history->owner().message(fullId);
+			const auto media = item ? item->media() : nullptr;
+			const auto document = media ? media->document() : nullptr;
+			if (document && !media->ttlSeconds()) {
+				result.tracks.push_back(AudioMsgId(document, fullId));
+			}
+		}
+		result.fullCount = slice.fullCount();
+	}
+	if (result.tracks.empty()) {
+		result.tracks.push_back(data->current);
+		result.fullCount = 1;
+	}
+	return result;
+}
+
+// MZGram
+void Instance::extendQueue(AudioMsgId::Type type) {
+	const auto data = getData(type);
+	if (!data || !data->playlistSlice) {
+		return;
+	}
+	const auto &slice = *data->playlistSlice;
+	const auto limit = std::max(data->playlistLimit, kIdsLimit);
+	if ((slice.skippedBefore() == 0 && slice.skippedAfter() == 0)
+		|| (data->playlistSliceKey != data->playlistRequestedKey)
+		|| (slice.size() < limit)
+		|| (limit >= kQueueLimitMax)) {
+		return;
+	}
+	data->playlistLimit = std::min(limit + kQueueLimitStep, kQueueLimitMax);
+	validatePlaylist(data);
 }
 
 AudioMsgId Instance::trackInItem(

@@ -1,0 +1,213 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+
+using "ui/basic.style";
+using "ui/widgets/widgets.style";
+using "media/player/media_player.style";
+
+mzPlayerNarrowBelow: 640px;
+mzPlayerWideFrom: 900px;
+
+// The bar.
+mzPlayerControlsHeight: 60px;
+mzPlayerSeekOverlap: 6px;
+mzPlayerSeekSize: 12px;
+mzPlayerSeekLine: 3px;
+mzPlayerSeekDot: 12px;
+mzPlayerSeekStep: 3px;
+mzPlayerSeekDuration: 150;
+mzPlayerSeekOpenHeight: 26px;
+mzPlayerSeekOpenTop: 8px;
+mzPlayerSeekOpenSide: 22px;
+mzPlayerWave: 5px;
+mzPlayerWaveFade: 24px;
+
+mzPlayerControlsPadding: margins(14px, 4px, 14px, 10px);
+mzPlayerControlsPaddingNarrow: margins(8px, 4px, 8px, 8px);
+mzPlayerControlsSkip: 4px;
+mzPlayerColumnsSkip: 12px;
+mzPlayerClockSkip: 10px;
+mzPlayerClockLine: 24px;
+mzPlayerVolumeWidth: 84px;
+mzPlayerSmallFont: font(13px);
+mzPlayerSmallTextStyle: TextStyle(defaultTextStyle) {
+	font: mzPlayerSmallFont;
+}
+
+mzPlayerPlaySize: 46px;
+mzPlayerPlayRipple: RippleAnimation(defaultRippleAnimation) {
+	color: activeButtonBgRipple;
+}
+
+mzPlayerButton: IconButton(mediaPlayerRepeatButton) {
+	width: 40px;
+	height: 40px;
+	iconPosition: point(-1px, -1px);
+	rippleAreaPosition: point(0px, 0px);
+	rippleAreaSize: 40px;
+	ripple: RippleAnimation(defaultRippleAnimation) {
+		color: windowBgOver;
+	}
+}
+mzPlayerPrevious: IconButton(mzPlayerButton) {
+	icon: icon {{ "player/player_backward", menuIconFg }};
+	iconOver: icon {{ "player/player_backward", menuIconFgOver }};
+}
+mzPlayerNext: IconButton(mzPlayerButton) {
+	icon: icon {{ "player/player_forward", menuIconFg }};
+	iconOver: icon {{ "player/player_forward", menuIconFgOver }};
+}
+mzPlayerRepeat: IconButton(mzPlayerButton) {
+	icon: icon {{ "player/player_repeat", menuIconFg }};
+	iconOver: icon {{ "player/player_repeat", menuIconFgOver }};
+}
+mzPlayerShuffle: IconButton(mzPlayerButton) {
+	icon: icon {{ "player/player_shuffle", menuIconFg }};
+	iconOver: icon {{ "player/player_shuffle", menuIconFgOver }};
+}
+mzPlayerRepeatActive: icon {{ "player/player_repeat", mediaPlayerActiveFg }};
+mzPlayerRepeatOne: icon {{ "player/player_repeat_single", mediaPlayerActiveFg }};
+mzPlayerShuffleActive: icon {{ "player/player_shuffle", mediaPlayerActiveFg }};
+mzPlayerReverseActive: icon {{ "player/player_order", mediaPlayerActiveFg }};
+mzPlayerVolume: IconButton(mzPlayerButton) {
+	icon: icon {{ "player/player_mini_full", menuIconFg }};
+	iconOver: icon {{ "player/player_mini_full", menuIconFgOver }};
+}
+mzPlayerVolumeHalf: icon {{ "player/player_mini_half", menuIconFg }};
+mzPlayerVolumeHalfOver: icon {{ "player/player_mini_half", menuIconFgOver }};
+mzPlayerVolumeOff: icon {{ "player/player_mini_off", menuIconFg }};
+mzPlayerVolumeOffOver: icon {{ "player/player_mini_off", menuIconFgOver }};
+mzPlayerClose: IconButton(mzPlayerButton) {
+	icon: icon {{ "player/panel_close", menuIconFg }};
+	iconOver: icon {{ "player/panel_close", menuIconFgOver }};
+}
+mzPlayerSpeed: MediaSpeedButton(mediaPlayerSpeedButton) {
+	size: size(40px, 40px);
+	padding: margins(5px, 8px, 5px, 8px);
+	menuAlign: align(bottomright);
+	menuPosition: point(0px, 0px);
+}
+mzPlayerChevronSize: size(12px, 6px);
+mzPlayerChevronLine: 2px;
+
+mzPlayerMetaPadding: margins(4px, 4px, 10px, 4px);
+mzPlayerMetaSkip: 12px;
+mzPlayerMetaCover: 46px;
+mzPlayerCoverRadius: 6px;
+mzPlayerRadius: 8px;
+mzPlayerLogoSmall: icon {{ "mzgram_qr_logo-28x28", windowFgActive }};
+mzPlayerLogoLarge: icon {{ "mzgram_intro_logo", windowFgActive }};
+
+// The open player.
+mzPlayerSideMinWidth: 320px;
+mzPlayerCoverMax: 400px;
+mzPlayerCoverMin: 96px;
+mzPlayerCoverMaxNarrow: 210px;
+mzPlayerCoverLargeRadius: 12px;
+mzPlayerNowPadding: margins(28px, 28px, 28px, 28px);
+mzPlayerNowPaddingNarrow: margins(18px, 18px, 18px, 12px);
+mzPlayerNowSkip: 20px;
+mzPlayerNowSkipNarrow: 12px;
+mzPlayerNamesWidth: 440px;
+mzPlayerNameSkip: 2px;
+mzPlayerFromSkip: 12px;
+mzPlayerTitle: FlatLabel(defaultFlatLabel) {
+	minWidth: 60px;
+	align: align(top);
+	maxHeight: 66px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(24px semibold);
+	}
+}
+mzPlayerTitleNarrow: FlatLabel(mzPlayerTitle) {
+	maxHeight: 54px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(19px semibold);
+	}
+}
+mzPlayerArtist: FlatLabel(defaultFlatLabel) {
+	minWidth: 60px;
+	align: align(top);
+	maxHeight: 40px;
+	textFg: windowSubTextFg;
+}
+
+mzPlayerTabs: SettingsSlider(defaultTabsSlider) {
+	labelFg: windowSubTextFg;
+	labelFgActive: windowActiveTextFg;
+	barFgActive: windowActiveTextFg;
+	strictSkip: 28px;
+}
+mzPlayerTabsLeft: 16px;
+mzPlayerTabsTop: 8px;
+mzPlayerMusicLinkRight: 16px;
+
+mzPlayerScroll: ScrollArea(defaultScrollArea) {
+	deltat: 4px;
+	deltab: 4px;
+}
+mzPlayerListPadding: margins(8px, 0px, 8px, 8px);
+mzPlayerRowHeight: 56px;
+mzPlayerRowPadding: 10px;
+mzPlayerRowCover: 44px;
+mzPlayerRowSkip: 12px;
+mzPlayerRowDuration: 50px;
+mzPlayerQueueHeader: 36px;
+mzPlayerAboutPadding: margins(20px, 18px, 20px, 14px);
+mzPlayerAboutSkip: size(20px, 12px);
+mzPlayerAboutLabel: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+}
+mzPlayerAboutValue: FlatLabel(defaultFlatLabel) {
+	minWidth: 60px;
+}
+
+// Music.
+mzMusicRailWidth: 210px;
+mzMusicRailWidthMedium: 64px;
+mzMusicRailPadding: margins(8px, 12px, 8px, 12px);
+mzMusicRailBackSkip: 10px;
+mzMusicRailRowSkip: 2px;
+mzMusicRailButton: size(52px, 42px);
+mzMusicRailRowHeight: 42px;
+mzMusicRailIconLeft: 12px;
+mzMusicRailIconSkip: 14px;
+mzMusicRailNarrowPadding: margins(8px, 4px, 8px, 4px);
+mzMusicBackIcon: icon {{ "menu/chats", windowActiveTextFg }};
+mzMusicOverviewIcon: icon {{ "menu/sound_select", menuIconFg }};
+mzMusicSavedIcon: icon {{ "menu/saved_messages", menuIconFg }};
+mzMusicDownloadsIcon: icon {{ "menu/download", menuIconFg }};
+mzMusicPadding: margins(22px, 18px, 22px, 18px);
+mzMusicPaddingNarrow: margins(22px, 14px, 22px, 14px);
+mzMusicSearchHeight: 40px;
+mzMusicSearchWidth: 520px;
+mzMusicSearchLeft: 42px;
+mzMusicSearchRight: 10px;
+mzMusicSearchOutline: 2px;
+mzMusicSearchBottom: 14px;
+mzMusicSearchIcon: icon {{ "box_search", menuIconFg }};
+mzMusicSearch: InputField(defaultMultiSelectSearchField) {
+}
+mzMusicHeading: FlatLabel(defaultFlatLabel) {
+	minWidth: 60px;
+	maxHeight: 26px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(18px semibold);
+	}
+}
+mzMusicHeadingTop: 24px;
+mzMusicHeadingSkip: 10px;
+mzMusicCellWidth: 210px;
+mzMusicCellHeight: 62px;
+mzMusicCellSkip: 4px;
+mzMusicCellPadding: point(10px, 8px);
+mzMusicCellPhoto: 46px;
+mzMusicEmpty: FlatLabel(defaultFlatLabel) {
+	minWidth: 60px;
+	textFg: windowSubTextFg;
+}

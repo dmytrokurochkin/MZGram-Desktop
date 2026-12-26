@@ -36,6 +36,8 @@ PRIVATE
     mzgram/mzgram_lang_translations.cpp
     mzgram/mzgram_local_pins_rules.cpp
     mzgram/mzgram_local_pins_rules.h
+    mzgram/mzgram_player_rules.cpp
+    mzgram/mzgram_player_rules.h
     mzgram/mzgram_presence_rules.cpp
     mzgram/mzgram_peer_id.cpp
     mzgram/mzgram_peer_id.h
