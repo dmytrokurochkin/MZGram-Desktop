@@ -59,7 +59,7 @@ All MZGram features are in **Settings > MZGram**, grouped by topic. Every MZGram
 
 ### Ads and filters
 
-- Disable sponsored messages in channels and the promo banner in the chat list.
+- No ads: in channels, bots, videos, News and search, and no promoted chat or Premium offers above the chat list.
 - Zalgo filter: removes stacked combining marks from names, chat titles and message text.
 
 ## Download

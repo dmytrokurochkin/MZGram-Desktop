@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
+#include "base/options.h"
 #include "base/unixtime.h"
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -54,21 +55,22 @@ PromoSuggestions::PromoSuggestions(
 	) | rpl::on_next([=] {
 		refreshTopPromotion();
 	}, _lifetime);
+
+	// MZGram: the ads go away and come back at once.
+	base::options::lookup<bool>(
+		MZGram::kOptionDisableSponsoredMessages
+	).changes() | rpl::on_next([=] {
+		if (MZGram::DisableSponsoredMessages()) {
+			setTopPromoted(nullptr, QString(), QString());
+		}
+		_refreshed.fire({});
+		invalidate();
+	}, _lifetime);
 }
 
 PromoSuggestions::~PromoSuggestions() = default;
 
 void PromoSuggestions::refreshTopPromotion() {
-	// MZGram: own code. Stops the chat-list promo/proxy banner at the
-	// single place it is periodically (re-)fetched from, and clears an
-	// already-set one immediately, mirroring Android's
-	// checkPromoInfoInternal/hidePromoDialog.
-	if (MZGram::DisableSponsoredMessages()) {
-		if (_topPromoted) {
-			setTopPromoted(nullptr, QString(), QString());
-		}
-		return;
-	}
 	if (_contactBirthdaysLastDayRequest != -1
 		&& _contactBirthdaysLastDayRequest != QDate::currentDate().day()) {
 		_refreshed.fire({});
@@ -147,7 +149,10 @@ void PromoSuggestions::refreshTopPromotion() {
 					|= _dismissedSuggestions.emplace(qs(suggestion)).second;
 			}
 
-			if (const auto peer = data.vpeer()) {
+			// MZGram: the answer also has the hints about the safety of the
+			// account, so it is asked for, but the promoted chat isn't shown.
+			const auto peer = data.vpeer();
+			if (peer && !MZGram::DisableSponsoredMessages()) {
 				const auto peerId = peerFromMTP(*peer);
 				const auto history = _session->data().history(peerId);
 				setTopPromoted(
@@ -237,6 +242,13 @@ void PromoSuggestions::setTopPromoted(
 }
 
 bool PromoSuggestions::current(const QString &key) const {
+	// MZGram: the offers to buy Premium above the chats.
+	if (MZGram::DisableSponsoredMessages()
+		&& (key == u"PREMIUM_ANNUAL"_q
+			|| key == u"PREMIUM_UPGRADE"_q
+			|| key == u"PREMIUM_RESTORE"_q)) {
+		return false;
+	}
 	if (key == u"BIRTHDAY_CONTACTS_TODAY"_q) {
 		if (_dismissedSuggestions.contains(key)) {
 			return false;
@@ -292,6 +304,9 @@ void PromoSuggestions::invalidate() {
 }
 
 std::optional<CustomSuggestion> PromoSuggestions::custom() const {
+	if (MZGram::DisableSponsoredMessages()) {
+		return std::nullopt; // MZGram: an offer of the server.
+	}
 	return (_custom && !_dismissedSuggestions.contains(_custom->suggestion))
 		? _custom
 		: std::nullopt;

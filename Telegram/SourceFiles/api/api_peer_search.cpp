@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "dialogs/ui/chat_search_in.h" // IsHashOrCashtagSearchQuery
 #include "main/main_session.h"
+#include "mzgram/mzgram_options.h"
 
 namespace Api {
 namespace {
@@ -55,7 +56,8 @@ void PeerSearch::request(
 	cache.requested = true;
 	cache.result.query = _query;
 	if (_type != Type::WithSponsored
-		|| _query.size() < kMinSponsoredQueryLength) {
+		|| _query.size() < kMinSponsoredQueryLength
+		|| MZGram::DisableSponsoredMessages()) { // MZGram: no ads.
 		cache.sponsoredReady = true;
 	} else {
 		requestSponsored();
@@ -160,6 +162,9 @@ void PeerSearch::finishSponsored(
 }
 
 void PeerSearch::finish(PeerSearchResult result) {
+	if (MZGram::DisableSponsoredMessages()) {
+		result.sponsored.clear(); // MZGram: found before it was turned on.
+	}
 	if (const auto onstack = base::take(_callback)) {
 		onstack(std::move(result));
 	}

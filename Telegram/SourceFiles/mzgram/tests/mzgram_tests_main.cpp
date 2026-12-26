@@ -4554,6 +4554,48 @@ void TestPlayerUpscale() {
 	Check(problems.isEmpty(), "player: small covers become larger", problems.join(u", "_q).toStdString().c_str());
 }
 
+// Each place that asks for ads looks at the switch, and the popups are
+// rounded before their window appears.
+void TestAdsAndPopups() {
+	auto problems = QStringList();
+	const auto body = [&](const char *path, const char *from) {
+		const auto text = ReadSource(path);
+		const auto start = text.indexOf(QString::fromLatin1(from));
+		const auto end = text.indexOf(u"\n}\n"_q, start);
+		if (start < 0) {
+			problems.push_back(QString::fromLatin1(from));
+		}
+		return (start < 0) ? QString() : text.mid(start, end - start);
+	};
+	const auto guarded = {
+		std::pair{ "api/api_news_feed.cpp", "void NewsFeed::requestAds(" },
+		std::pair{ "api/api_peer_search.cpp", "void PeerSearch::request(" },
+		std::pair{ "api/api_peer_search.cpp", "void PeerSearch::finish(" },
+		std::pair{
+			"data/components/promo_suggestions.cpp",
+			"void PromoSuggestions::refreshTopPromotion(" },
+		std::pair{
+			"data/components/promo_suggestions.cpp",
+			"bool PromoSuggestions::current(" },
+		std::pair{
+			"data/components/promo_suggestions.cpp",
+			"PromoSuggestions::custom() const {" },
+	};
+	for (const auto &[path, from] : guarded) {
+		if (!body(path, from).contains(u"DisableSponsoredMessages()"_q)) {
+			problems.push_back(QString::fromLatin1(from));
+		}
+	}
+	const auto popup = body(
+		"window/notifications_manager_default.cpp",
+		"Widget::Widget(");
+	const auto round = popup.indexOf(u"RoundPopupCorners(this)"_q);
+	if (round < 0 || round > popup.indexOf(u"InitOnTopPanel(this)"_q)) {
+		problems.push_back(u"popup corners"_q);
+	}
+	Check(problems.isEmpty(), "ads are off everywhere, popups are round", problems.join(u", "_q).toStdString().c_str());
+}
+
 // The player is in the window: the chats and the folders leave it a place,
 // a lock hides it, an opened chat closes it, and the songs do not open
 // Telegram's player at the top.
@@ -4619,6 +4661,7 @@ int main() {
 		TestPlayerLyrics,
 		TestPlayerUpscale,
 		TestPlayerIsWired,
+		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,
 		TestPresenceRules,

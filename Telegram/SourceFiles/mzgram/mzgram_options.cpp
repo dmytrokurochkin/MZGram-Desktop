@@ -67,8 +67,9 @@ base::options::toggle OptionGhostSilentSend({
 base::options::toggle OptionDisableSponsoredMessages({
 	.id = kOptionDisableSponsoredMessages,
 	.name = "Disable sponsored messages",
-	.description = "Stops sponsored (ad) messages in channels from being "
-		"requested or shown.",
+	.description = "No sponsored messages, no ads in News, search and "
+		"videos, no offers above the chat list.",
+	.defaultValue = true,
 });
 
 // Not gated on ghost mode being on already -- this is what offers turning it on.

@@ -49,6 +49,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/notifications_manager.h"
 #include "window/section_widget.h"
 #include "window/window_session_controller.h"
+#include "mzgram/mzgram_popup_corners.h"
 
 #include "styles/style_background_preview_box.h"
 #include "styles/style_chat.h"
@@ -680,6 +681,7 @@ NotificationsCount::SampleWidget::SampleWidget(
 	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
 	setAttribute(Qt::WA_TransparentForMouseEvents);
 	setAttribute(Qt::WA_OpaquePaintEvent);
+	MZGram::RoundPopupCorners(this); // MZGram: as the real ones.
 
 	setWindowOpacity(0.);
 	show();
@@ -1565,6 +1567,10 @@ void BuildSystemIntegrationAndAdvancedSection(SectionBuilder &builder) {
 		) | rpl::on_next([=](int section) {
 			position->setCount(section + 1);
 		}, countSlider->lifetime());
+
+		// MZGram: the rounding of the popups.
+		Ui::AddSkip(advancedWrap, st::settingsCheckboxesSkip);
+		MZGram::AddPopupRadiusSetting(advancedWrap);
 		Ui::AddSkip(advancedWrap, st::settingsCheckboxesSkip);
 
 		if (Core::App().settings().nativeNotifications()) {

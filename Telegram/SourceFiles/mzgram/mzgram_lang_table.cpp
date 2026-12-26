@@ -395,12 +395,9 @@ const std::vector<Phrase> kPhrases = {
 		"пристроях ні." },
 
 	// Ads and filters.
-	{ "disable_sponsored", "Disable sponsored messages", "Вимкнути рекламні повідомлення" },
-	{ "disable_sponsored_info",
-		"Stops sponsored (ad) messages in channels from being requested or "
-		"shown.",
-		"Рекламні повідомлення в каналах більше не запитуються і не "
-		"показуються." },
+	{ "disable_sponsored", "Disable ads", "Вимкнути рекламу" },
+	{ "disable_sponsored_info", "Ads in channels, bots, videos, News and search are no longer requested. The promoted chat and offers above the chat list are not shown.", "Реклама в каналах, ботах, відео, новинах і пошуку більше не запитується. Рекламний чат і пропозиції над списком чатів не показуються." },
+	{ "popup_corners", "Rounded corners", "Заокруглення кутів" },
 	{ "zalgo_filter", "Zalgo filter", "Фільтр Zalgo" },
 	{ "zalgo_filter_info",
 		"Removes stacked Unicode combining marks (Zalgo-style corrupted "

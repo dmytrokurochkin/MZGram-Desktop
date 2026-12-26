@@ -246,12 +246,13 @@ Each item has its own switch.
 | Runes in names | Characters of names that the usual font has no glyphs for, as Old Turkic runes, Gothic, Egyptian hieroglyphs or Glagolitic, come from Windows' own Segoe UI Historic instead of squares; other text keeps its font. | 1.0.9 |
 | Hide rows of Telegram's Settings | Settings > MZGram > Interface > Hide in Telegram's Settings: a switch for each of Telegram Premium, My Stars, Gram Earnings, Telegram Business, Premium Gifting, Telegram FAQ, Telegram Features and Ask a Question (with the last three hidden, the whole help group goes). A hidden row is gone from Telegram's Settings and from its search; nothing else changes. All off by default. | 1.0.9 |
 | Topics as on Android | Settings > MZGram lists its topics in Android's order: Archive, Ghost mode, Message menu, Media and calls, Interface, Ads and filters, AI, Other; Other holds Check for updates. The note under the topics is gone. | 1.0.9 |
+| Rounded notification popups | Settings > Notifications > Rounded corners: the rounding of the popups the app draws itself, from 0 (as in Telegram) to 24, 16 by default. The notifications of the system look as the system wants. | Next release |
 
 ### Ads and filters
 
 | Feature | What it does, and how it differs from Telegram | Since |
 |---|---|---|
-| No sponsored messages | Sponsored messages in channels and the promo banner in the chat list are not shown. | 1.0.0 |
+| No ads | Sponsored messages in channels and bots, ads in videos, News and search are not requested; the promoted chat and the offers of Premium above the chat list are not shown. On by default from the next release. The hints about the safety of the account stay. | 1.0.0, News and search: next release |
 | Zalgo filter | Removes stacked Unicode combining marks from names, chat titles and message text. | 1.0.0 |
 
 ### Updates and branding

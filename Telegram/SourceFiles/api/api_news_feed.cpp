@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "core/application.h"
 #include "data/components/sponsored_messages.h"
+#include "mzgram/mzgram_options.h"
 #include "data/data_channel.h"
 #include "data/data_histories.h"
 #include "data/data_peer_values.h"
@@ -353,6 +354,10 @@ void NewsFeed::requestForYou(int limit) {
 
 void NewsFeed::requestAds(Fn<void(Data::SponsoredForNews&&)> done) {
 	if (_adsRequestId || _adsFinished || !_query.isEmpty()) {
+		return;
+	}
+	// MZGram: Settings > MZGram > Ads and filters.
+	if (MZGram::DisableSponsoredMessages()) {
 		return;
 	}
 	using Flag = MTPfeed_getSponsoredMessages::Flag;

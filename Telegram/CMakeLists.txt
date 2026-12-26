@@ -1935,6 +1935,8 @@ PRIVATE
     mzgram/mzgram_player_upscale.h
     mzgram/mzgram_player_widgets.cpp
     mzgram/mzgram_player_widgets.h
+    mzgram/mzgram_popup_corners.cpp
+    mzgram/mzgram_popup_corners.h
     mzgram/mzgram_qr_scan.cpp
     mzgram/mzgram_qr_scan.h
     mzgram/mzgram_settings.cpp

@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/power_saving.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
+#include "mzgram/mzgram_popup_corners.h"
 
 #include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
@@ -533,6 +534,7 @@ Widget::Widget(
 		| Qt::Tool);
 	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
 	setAttribute(Qt::WA_OpaquePaintEvent);
+	MZGram::RoundPopupCorners(this); // MZGram: Settings > Notifications.
 
 	Ui::Platform::InitOnTopPanel(this);
 
