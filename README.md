@@ -116,7 +116,7 @@ git log --grep='^\[mzgram\]'
 
 ## License
 
-MZGram Desktop is free software under the GNU General Public License v3 with the OpenSSL exception, inherited from Telegram Desktop. See [LICENSE](LICENSE) and [LEGAL](LEGAL). If you distribute a modified build, you must publish its source code under the same license.
+MZGram Desktop is free software under the GNU General Public License v3 with the OpenSSL exception, inherited from Telegram Desktop. If you distribute a modified build, you must publish its source code under the same license.
 
 MZGram for Android is licensed under GPL v3, see its [repository](https://github.com/dmytrokurochkin/MZGram-Android).
 
