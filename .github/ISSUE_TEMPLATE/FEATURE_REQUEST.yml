@@ -1,29 +1,21 @@
----
-name: 💡 Feature request
-description: Suggest an idea.
-labels: [enhancement]
+name: Feature request
+description: Suggest an improvement to MZGram for Desktop.
 body:
-  - type: textarea
+  - type: markdown
     attributes:
-      label: Is your feature request related to a problem?
-      placeholder: A clear and concise description of what the problem is.
+      value: |
+        **This issue is public.** Do not share your phone number, login codes, private messages, or session files.
+
+        Можна також писати українською.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this feature solve?
     validations:
       required: true
   - type: textarea
+    id: solution
     attributes:
-      label: Describe the solution you'd like
-      placeholder: A clear and concise description of what you want to happen.
+      label: How should the feature work?
     validations:
       required: true
-  - type: textarea
-    attributes:
-      label: Describe alternatives you've considered
-      placeholder: A clear and concise description of any alternative solutions or features you've considered.
-    validations:
-      required: true
-  - type: textarea
-    attributes:
-      label: Additional context
-      placeholder: Add any other context or screenshots about the feature request here.
-    validations:
-      required: false

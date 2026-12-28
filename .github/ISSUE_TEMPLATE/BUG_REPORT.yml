@@ -1,74 +1,55 @@
-name: 🐞 Bug report
-description: Report errors or unexpected behavior.
-labels: [bug]
+name: Bug report
+description: Report a problem with MZGram for Desktop.
 body:
-  - type: textarea
+  - type: markdown
     attributes:
-      label: Steps to reproduce
-      placeholder: |
-        1. 
-        2. 
-        3. 
-    validations:
-      required: true
-  - type: textarea
+      value: |
+        **This issue is public.** Do not share your phone number, login codes, private messages, or session files.
+
+        Можна також писати українською.
+  - type: input
+    id: version
     attributes:
-      label: Expected behaviour
-      placeholder: Tell us what should happen
-    validations:
-      required: true
-  - type: textarea
-    attributes:
-      label: Actual behaviour
-      placeholder: Tell us what happens instead
+      label: MZGram version
     validations:
       required: true
   - type: input
+    id: system
     attributes:
-      label: Operating system
-      description: |
-        Write exact OS (e.g. Windows 11, macOS 14, Ubuntu 24.04 GNOME).
-        * 🛑 NO KERNEL VERSIONS (uname)
+      label: Operating system and version
     validations:
       required: true
-  - type: input
+  - type: textarea
+    id: actual
     attributes:
-      label: Version of Telegram Desktop
-      description: |
-        Write EXACT version number (e.g. 5.1.2).
-        * 🛑 DO NOT WRITE "LATEST". We will instantly close the issue.
-        * 🛑 LINUX REPO VERSIONS ARE NOT SUPPORTED. Go to your distro's tracker (unless you are the distro maintainer).
+      label: What happened?
     validations:
       required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What steps can we follow to reproduce the problem?
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or video with private details hidden
+    validations:
+      required: false
   - type: dropdown
+    id: official
     attributes:
-      label: Installation source
-      multiple: false
+      label: Does this also happen in the official Telegram app?
       options:
-        - Downloaded from desktop.telegram.org or GitHub
-        - Microsoft Store
-        - Mac App Store
-        - Flatpak
-        - Snap
-        - Linux package manager (apt, dnf, pacman, etc)
-        - Other source
+        - "Yes"
+        - "No"
+        - "Not checked"
     validations:
-      required: true
-  - type: input
-    attributes:
-      label: Crash ID
-      description: |
-        If the app crashed, we need a Crash ID.
-        1. Go to Settings -> Advanced
-        2. Enable "Install beta versions"
-        3. Reproduce the crash
-        4. Copy the Crash ID on next launch
-  - type: textarea
-    attributes:
-      label: Logs
-      description: >
-        Type the word `viewlogs`
-        [directly into your settings menu](https://github.com/telegramdesktop/tdesktop/wiki/Cheat-Codes)
-        to open the logs folder.
-      placeholder: Insert log.txt here
-      render: shell
+      required: false
