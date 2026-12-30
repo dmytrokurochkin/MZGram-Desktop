@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/invoke_queued.h"
 #include "base/options.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_material.h"
 #include "ui/painter.h"
 #include "ui/platform/ui_platform_utility.h"
 #include "ui/rp_widget.h"
@@ -90,7 +91,11 @@ void Corners::paintEvent(QPaintEvent *e) {
 	const auto line = float64(st::notifyBorderWidth);
 	const auto half = line / 2.;
 	p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-	p.setPen(QPen(st::notifyBorder->c, line));
+	// MZGram: align notification border with Material 3 outlineVariant.
+	const auto borderColor = Material::Enabled()
+		? Material::Color(Material::Colors().outlineVariant)
+		: st::notifyBorder->c;
+	p.setPen(QPen(borderColor, line));
 	p.setBrush(Qt::NoBrush);
 	p.drawRoundedRect(
 		full.marginsRemoved({ half, half, half, half }),

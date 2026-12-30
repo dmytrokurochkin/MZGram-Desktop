@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mainwindow.h"
 
+#include "mzgram/mzgram_material_common.h"
+
 #include "api/api_updates.h"
 #include "apiwrap.h"
 #include "base/options.h"
@@ -82,6 +84,8 @@ const char kOptionAutoScrollInactiveChat[]
 MainWindow::MainWindow(not_null<Window::Controller*> controller)
 : Platform::MainWindow(controller) {
 	Test::PrepareWindow(this);
+	// MZGram: Material 3 outlines and focus rings for common widgets.
+	MZGram::Material::InstallGlobalDecorator();
 	resize(st::windowDefaultWidth, st::windowDefaultHeight);
 
 	setLocale(QLocale(QLocale::English, QLocale::UnitedStates));
