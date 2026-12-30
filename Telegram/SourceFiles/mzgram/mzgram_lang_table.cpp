@@ -576,6 +576,11 @@ const std::vector<Phrase> kPhrases = {
 	{ "player_lyrics_plain_file", "Lyrics from the file", "Текст із файлу" },
 	{ "player_online", "Find lyrics and covers", "Шукати тексти й обкладинки" },
 	{ "player_online_info", "For tracks without lyrics or a cover. The track name is sent to Apple Music search and to online lyrics services. This is also done in advance for the tracks you see in music lists and for the next ones.", "Для треків без тексту чи обкладинки. Назва треку надсилається пошуку Apple Music, а також онлайн-сервісам текстів пісень. Це також робиться завчасно для треків, які ти бачиш у списках музики, і для наступних." },
+	{ "material_design", "Material 3 design", "Дизайн Material 3" },
+	{ "material_design_info", "Tonal surfaces, grouped cards and Material 3 controls on top of your current theme. Turn off for the standard Telegram look. Requires a restart.", "Тональні поверхні, згруповані картки й елементи Material 3 поверх поточної теми. Вимкніть, щоб повернути стандартний вигляд Telegram. Потрібен перезапуск." },
+	{ "material_design_restart", "Restart MZGram now to apply the new look?", "Перезапустити MZGram зараз, щоб застосувати новий вигляд?" },
+	{ "button_restart", "Restart", "Перезапустити" },
+	{ "button_later", "Later", "Пізніше" },
 };
 
 const std::map<std::string, const Phrase*> &Index() {

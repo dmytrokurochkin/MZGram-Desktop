@@ -1,0 +1,44 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#pragma once
+
+#include "base/basic_types.h"
+#include "mzgram/mzgram_material_rules.h"
+
+#include <QtCore/QRectF>
+#include <QtGui/QColor>
+
+class QPainter;
+
+namespace MZGram::Material {
+
+// Master switch stored in base::options.
+extern const char kOptionMaterialDesign[];
+
+// Active state for the current process (latched on first read so toggling
+// in Settings does not leave half-styled widgets before restart).
+[[nodiscard]] bool Enabled();
+
+// Saved option value for the Settings UI toggle.
+[[nodiscard]] bool OptionEnabled();
+void SetOptionEnabled(bool enabled);
+
+// Cached M3 color roles derived from the active Telegram palette.
+// Recomputed only when style::PaletteChanged() fires.
+[[nodiscard]] const Palette &Colors();
+
+[[nodiscard]] QColor Color(Argb color);
+
+// Respects anim::Disabled() and PowerSaving::kAnimations.
+[[nodiscard]] bool AnimationsEnabled();
+[[nodiscard]] crl::time Duration(int ms);
+
+// Shared keyboard focus ring for Material controls.
+void PaintFocusRing(QPainter &p, const QRectF &rect, float64 radius);
+
+} // namespace MZGram::Material

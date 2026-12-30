@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_archive_rules.h"
 #include "mzgram/mzgram_archive_wipe.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_material.h"
 #include "mzgram/mzgram_message_store.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_peer_id.h"
@@ -1012,6 +1013,33 @@ void BuildInterface(SectionBuilder &builder) {
 
 	builder.addSkip();
 	const auto controller = builder.controller();
+	if (const auto material = builder.addButton({
+		.id = u"mzgram/material-design"_q,
+		.title = Text("material_design"),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = OptionValue(Material::kOptionMaterialDesign),
+		.keywords = { u"material"_q, u"design"_q, u"theme"_q, u"look"_q },
+	})) {
+		material->toggledChanges(
+		) | rpl::filter([](bool toggled) {
+			return (toggled != Material::OptionEnabled());
+		}) | rpl::on_next([=](bool toggled) {
+			Material::SetOptionEnabled(toggled);
+			controller->show(Ui::MakeConfirmBox({
+				.text = Text("material_design_restart"),
+				.confirmed = [=](Fn<void()> close) {
+					close();
+					Core::Restart();
+				},
+				.confirmText = Text("button_restart"),
+				.cancelText = Text("button_later"),
+			}));
+		}, material->lifetime());
+	}
+	builder.addSkip();
+	builder.addDividerText(Text("material_design_info"));
+
+	builder.addSkip();
 	builder.addButton({
 		.id = u"mzgram/language"_q,
 		.title = Text("mzgram_language"),

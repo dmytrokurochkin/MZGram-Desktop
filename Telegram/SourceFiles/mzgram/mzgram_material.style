@@ -1,0 +1,47 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+using "ui/basic.style";
+
+// Material 3 tokens for MZGram Desktop (Variant A - Dense Desktop).
+// All dimensions scale with Telegram Desktop's interface scale (100/150/200%).
+
+mzMaterialRadiusXs: 6px;
+mzMaterialRadiusSm: 8px;
+mzMaterialRadiusMd: 12px;
+mzMaterialRadiusLg: 16px;
+mzMaterialRadiusXl: 24px;
+
+mzMaterialBorderWidth: 1px;
+mzMaterialFocusWidth: 2px;
+
+// Settings cards and rows.
+mzMaterialCardMargin: margins(14px, 4px, 14px, 4px);
+mzMaterialCardInset: 6px;
+mzMaterialCardRadius: 16px;
+mzMaterialRowRadius: 12px;
+mzMaterialSectionGap: 12px;
+mzMaterialDividerTextPadding: margins(26px, 6px, 26px, 10px);
+mzMaterialSubsectionPadding: margins(26px, 12px, 22px, 6px);
+
+// M3 switch (matching Android Material3SwitchHelper proportions, desktop density).
+mzMaterialSwitchWidth: 44px;
+mzMaterialSwitchHeight: 26px;
+mzMaterialSwitchOutline: 2px;
+mzMaterialSwitchThumbOff: 14px;
+mzMaterialSwitchThumbOn: 20px;
+mzMaterialSwitchCheckStroke: 2px;
+
+// Search pill.
+mzMaterialSearchHeight: 36px;
+mzMaterialSearchRadius: 18px;
+mzMaterialSearchMargin: margins(12px, 8px, 12px, 8px);
+
+// Animation durations (ms).
+mzMaterialDurationFast: 150;
+mzMaterialDurationNormal: 180;
+mzMaterialDurationSlow: 240;

@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_ipc_rules.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_local_pins_rules.h"
+#include "mzgram/mzgram_material_rules.h"
 #include "mzgram/mzgram_peer_id.h"
 #include "mzgram/mzgram_player_lyrics.h"
 #include "mzgram/mzgram_player_rules.h"
@@ -4275,6 +4276,48 @@ void TestAiSelectedMessages() {
 
 // The music player: what fits into the bar, the wave of its line, the grid
 // and the rows of the lists, the search and the format of a file.
+void TestMaterialPaletteDerive() {
+	using namespace MZGram::Material;
+	auto problems = QStringList();
+	const auto check = [&](bool good, const char *what) {
+		if (!good) {
+			problems.push_back(QString::fromLatin1(what));
+		}
+	};
+	// Standard light, standard dark, AMOLED pure black, pure white, custom teal.
+	struct Sample {
+		const char *name;
+		Argb bg;
+		Argb fg;
+		Argb sub;
+		Argb accent;
+		bool dark;
+	};
+	const Sample samples[] = {
+		{ "light", 0xFFFFFFFFU, 0xFF000000U, 0xFF999999U, 0xFF3B9BF2U, false },
+		{ "dark", 0xFF17212BU, 0xFFF5F5F5U, 0xFF708499U, 0xFF5288C1U, true },
+		{ "amoled", 0xFF000000U, 0xFFFFFFFFU, 0xFF888888U, 0xFF3B9BF2U, true },
+		{ "custom", 0xFFF4F7F2U, 0xFF1A241BU, 0xFF607062U, 0xFF2E8B57U, false },
+		{ "low-accent", 0xFFFFFFFFU, 0xFF111111U, 0xFF777777U, 0xFFCCE4FFU, false },
+	};
+	for (const auto &s : samples) {
+		const auto p = DerivePalette(s.bg, s.fg, s.sub, s.accent);
+		check(p.dark == s.dark, s.name);
+		check(p.surface != p.surfaceLow, s.name);
+		check(p.surface != p.surfaceContainer, s.name);
+		check(Contrast(p.onSurface, p.surface) >= 4.5, s.name);
+		check(Contrast(p.onPrimary, p.primary) >= 4.5, s.name);
+		check(Contrast(p.onPrimaryContainer, p.primaryContainer) >= 4.5, s.name);
+		check(Contrast(p.onSecondaryContainer, p.secondaryContainer) >= 4.5, s.name);
+		check(((p.hoverOverlay >> 24) & 0xFFU) > 0, s.name);
+		check(((p.focusRing >> 24) & 0xFFU) > 0, s.name);
+	}
+	Check(
+		problems.isEmpty(),
+		"material: derived palette roles keep contrast and surface steps",
+		problems.join(u", "_q).toStdString().c_str());
+}
+
 void TestPlayerRules() {
 	using namespace MZGram::Player;
 	auto problems = QStringList();
@@ -4733,6 +4776,7 @@ int main() {
 		TestArchiveWipe,
 		TestArchiveSize,
 		TestConfirmBoxesClose,
+		TestMaterialPaletteDerive,
 	};
 	for (const auto &test : tests) {
 		test();

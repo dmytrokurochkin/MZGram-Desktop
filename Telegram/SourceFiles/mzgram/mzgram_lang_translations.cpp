@@ -324,6 +324,11 @@ const std::vector<Translation> kru = {
 	{ "player_lyrics_plain_file", "Текст из файла" },
 	{ "player_online", "Искать тексты и обложки" },
 	{ "player_online_info", "Для треков без текста или обложки. Название трека отправляется в поиск Apple Music, а также онлайн-сервисам текстов песен. Это делается и заранее - для треков, которые видны в списках музыки, и для следующих." },
+	{ "material_design", "Дизайн Material 3" },
+	{ "material_design_info", "Тональные поверхности, сгруппированные карточки и элементы Material 3 поверх вашей текущей темы. Отключите для стандартного вида Telegram. Требуется перезапуск." },
+	{ "material_design_restart", "Перезапустить MZGram сейчас, чтобы применить новый вид?" },
+	{ "button_restart", "Перезапустить" },
+	{ "button_later", "Позже" },
 };
 
 const std::vector<Translation> kpl = {
@@ -636,6 +641,11 @@ const std::vector<Translation> kpl = {
 	{ "player_lyrics_plain_file", "Tekst z pliku" },
 	{ "player_online", "Szukaj tekstów i okładek" },
 	{ "player_online_info", "Dla utworów bez tekstu lub okładki. Nazwa utworu jest wysyłana do wyszukiwarki Apple Music oraz do internetowych serwisów z tekstami piosenek. Dzieje się to także z wyprzedzeniem dla utworów widocznych na listach muzyki i dla następnych." },
+	{ "material_design", "Styl Material 3" },
+	{ "material_design_info", "Tonalne powierzchnie, zgrupowane karty i kontrolki Material 3 na bazie bieżącego motywu. Wyłącz, aby przywrócić standardowy wygląd Telegrama. Wymaga ponownego uruchomienia." },
+	{ "material_design_restart", "Uruchomić ponownie MZGram teraz, aby zastosować nowy wygląd?" },
+	{ "button_restart", "Uruchom ponownie" },
+	{ "button_later", "Później" },
 };
 
 const std::vector<Translation> kes = {
@@ -948,6 +958,11 @@ const std::vector<Translation> kes = {
 	{ "player_lyrics_plain_file", "Letra del archivo" },
 	{ "player_online", "Buscar letras y portadas" },
 	{ "player_online_info", "Para canciones sin letra o sin portada. El nombre de la canción se envía a la búsqueda de Apple Music y a servicios de letras en línea. También se hace por adelantado con las canciones que ves en las listas de música y con las siguientes." },
+	{ "material_design", "Diseño Material 3" },
+	{ "material_design_info", "Superficies tonales, tarjetas agrupadas y controles Material 3 sobre tu tema actual. Desactívalo para el aspecto estándar de Telegram. Requiere reiniciar." },
+	{ "material_design_restart", "¿Reiniciar MZGram ahora para aplicar el nuevo aspecto?" },
+	{ "button_restart", "Reiniciar" },
+	{ "button_later", "Más tarde" },
 };
 
 const std::vector<Translation> kde = {
@@ -1260,6 +1275,11 @@ const std::vector<Translation> kde = {
 	{ "player_lyrics_plain_file", "Liedtext aus der Datei" },
 	{ "player_online", "Songtexte und Cover suchen" },
 	{ "player_online_info", "Für Titel ohne Songtext oder Cover. Der Titelname wird an die Apple-Music-Suche sowie an Online-Songtextdienste gesendet. Das geschieht auch im Voraus für die Titel, die in Musiklisten zu sehen sind, und für die nächsten." },
+	{ "material_design", "Material-3-Design" },
+	{ "material_design_info", "Tonale Flächen, gruppierte Karten und Material-3-Steuerelemente auf Basis deines aktuellen Designs. Für den Standard-Telegram-Look deaktivieren. Neustart erforderlich." },
+	{ "material_design_restart", "MZGram jetzt neu starten, um das neue Aussehen anzuwenden?" },
+	{ "button_restart", "Neu starten" },
+	{ "button_later", "Später" },
 };
 
 const std::vector<Translation> kfr = {
@@ -1572,6 +1592,11 @@ const std::vector<Translation> kfr = {
 	{ "player_lyrics_plain_file", "Paroles du fichier" },
 	{ "player_online", "Chercher paroles et pochettes" },
 	{ "player_online_info", "Pour les titres sans paroles ni pochette. Le nom du titre est envoyé à la recherche Apple Music ainsi qu’à des services de paroles en ligne. Cela se fait aussi à l’avance pour les titres visibles dans les listes de musique et pour les suivants." },
+	{ "material_design", "Design Material 3" },
+	{ "material_design_info", "Surfaces tonales, cartes groupées et contrôles Material 3 sur la base de votre thème actuel. Désactivez pour l’apparence standard de Telegram. Redémarrage requis." },
+	{ "material_design_restart", "Redémarrer MZGram maintenant pour appliquer la nouvelle apparence ?" },
+	{ "button_restart", "Redémarrer" },
+	{ "button_later", "Plus tard" },
 };
 
 const std::vector<Translation> kptBR = {
@@ -1884,6 +1909,11 @@ const std::vector<Translation> kptBR = {
 	{ "player_lyrics_plain_file", "Letra do arquivo" },
 	{ "player_online", "Buscar letras e capas" },
 	{ "player_online_info", "Para faixas sem letra ou sem capa. O nome da faixa é enviado à busca do Apple Music e a serviços de letras on-line. Isso também é feito com antecedência para as faixas visíveis nas listas de música e para as próximas." },
+	{ "material_design", "Design Material 3" },
+	{ "material_design_info", "Superfícies tonais, cartões agrupados e controles Material 3 sobre o seu tema atual. Desative para o visual padrão do Telegram. Requer reinicialização." },
+	{ "material_design_restart", "Reiniciar o MZGram agora para aplicar o novo visual?" },
+	{ "button_restart", "Reiniciar" },
+	{ "button_later", "Depois" },
 };
 
 const std::vector<Translation> ktr = {
@@ -2196,6 +2226,11 @@ const std::vector<Translation> ktr = {
 	{ "player_lyrics_plain_file", "Dosyadan sözler" },
 	{ "player_online", "Sözleri ve kapakları bul" },
 	{ "player_online_info", "Sözü veya kapağı olmayan parçalar için. Parça adı Apple Music aramasına ve çevrimiçi şarkı sözü hizmetlerine gönderilir. Bu, müzik listelerinde gördüğünüz parçalar ve sıradakiler için önceden de yapılır." },
+	{ "material_design", "Material 3 tasarımı" },
+	{ "material_design_info", "Mevcut temanızın üzerinde tonal yüzeyler, gruplanmış kartlar ve Material 3 denetimleri. Standart Telegram görünümü için kapatın. Yeniden başlatma gerekir." },
+	{ "material_design_restart", "Yeni görünümü uygulamak için MZGram şimdi yeniden başlatılsın mı?" },
+	{ "button_restart", "Yeniden başlat" },
+	{ "button_later", "Sonra" },
 };
 
 const std::vector<Translation> kar = {
@@ -2508,6 +2543,11 @@ const std::vector<Translation> kar = {
 	{ "player_lyrics_plain_file", "كلمات من الملف" },
 	{ "player_online", "البحث عن الكلمات والأغلفة" },
 	{ "player_online_info", "للمقاطع التي ليس لها كلمات أو غلاف. يُرسل اسم المقطع إلى بحث Apple Music وإلى خدمات كلمات الأغاني على الإنترنت. يحدث ذلك أيضًا مسبقًا للمقاطع التي تظهر في قوائم الموسيقى وللمقاطع التالية." },
+	{ "material_design", "تصميم Material 3" },
+	{ "material_design_info", "أسطح لونية متدرجة وبطاقات مجمعة وعناصر تحكم Material 3 فوق المظهر الحالي. أوقفه للعودة إلى مظهر Telegram القياسي. يتطلب إعادة التشغيل." },
+	{ "material_design_restart", "هل تريد إعادة تشغيل MZGram الآن لتطبيق المظهر الجديد؟" },
+	{ "button_restart", "إعادة التشغيل" },
+	{ "button_later", "لاحقًا" },
 };
 
 const std::vector<Translation> kbe = {
@@ -2820,6 +2860,11 @@ const std::vector<Translation> kbe = {
 	{ "player_lyrics_plain_file", "Тэкст з файла" },
 	{ "player_online", "Шукаць тэксты і вокладкі" },
 	{ "player_online_info", "Для трэкаў без тэксту ці вокладкі. Назва трэка адпраўляецца пошуку Apple Music, а таксама анлайн-сэрвісам тэкстаў песень. Гэта робіцца і загадзя - для трэкаў, якія відаць у спісах музыкі, і для наступных." },
+	{ "material_design", "Дызайн Material 3" },
+	{ "material_design_info", "Танальныя паверхні, згрупаваныя карткі і элементы Material 3 паверх вашай бягучай тэмы. Выключыце для стандартнага выгляду Telegram. Патрабуецца перазапуск." },
+	{ "material_design_restart", "Перазапусціць MZGram зараз, каб прымяніць новы выгляд?" },
+	{ "button_restart", "Перазапусціць" },
+	{ "button_later", "Пазней" },
 };
 
 const std::vector<Translation> kkk = {
@@ -3132,6 +3177,11 @@ const std::vector<Translation> kkk = {
 	{ "player_lyrics_plain_file", "Файлдан мәтін" },
 	{ "player_online", "Мәтіндер мен мұқабаларды іздеу" },
 	{ "player_online_info", "Мәтіні не мұқабасы жоқ тректер үшін. Трек атауы Apple Music іздеуіне, сондай-ақ ән мәтіндерінің онлайн қызметтеріне жіберіледі. Бұл музыка тізімдерінде көрінетін және келесі тректер үшін алдын ала да жасалады." },
+	{ "material_design", "Material 3 дизайны" },
+	{ "material_design_info", "Ағымдағы тақырыптың үстіндегі реңкті беттер, топтастырылған карточкалар және Material 3 элементтері. Стандартты Telegram түрі үшін өшіріңіз. Қайта іске қосу қажет." },
+	{ "material_design_restart", "Жаңа көріністі қолдану үшін MZGram қолданбасын қазір қайта іске қосу керек пе?" },
+	{ "button_restart", "Қайта іске қосу" },
+	{ "button_later", "Кейінірек" },
 };
 
 const std::vector<Translation> kNone;

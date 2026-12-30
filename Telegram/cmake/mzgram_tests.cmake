@@ -36,6 +36,8 @@ PRIVATE
     mzgram/mzgram_lang_translations.cpp
     mzgram/mzgram_local_pins_rules.cpp
     mzgram/mzgram_local_pins_rules.h
+    mzgram/mzgram_material_rules.cpp
+    mzgram/mzgram_material_rules.h
     mzgram/mzgram_player_lyrics.cpp
     mzgram/mzgram_player_lyrics.h
     mzgram/mzgram_player_rules.cpp
