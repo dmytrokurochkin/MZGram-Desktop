@@ -8,9 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/chat_style_radius.h"
 
 #include "base/options.h"
+#include "mzgram/mzgram_material.h"
 #include "ui/chat/message_bubble.h"
 
 #include "styles/style_chat.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Ui {
 namespace {
@@ -34,6 +36,9 @@ int BubbleRadiusLarge() {
 	static const auto result = [] {
 		if (UseSmallMsgBubbleRadius.value()) {
 			return st::bubbleRadiusSmall;
+		} else if (MZGram::Material::Enabled()) {
+			// MZGram: Material 3 softer message bubble radius.
+			return st::mzMaterialBubbleRadius;
 		} else {
 			return st::bubbleRadiusLarge;
 		}

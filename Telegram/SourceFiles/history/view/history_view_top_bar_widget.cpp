@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
 
+#include "mzgram/mzgram_material_chat.h"
+
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
 #include "mzgram/mzgram_ai.h"
@@ -555,7 +557,11 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 		: -st::topBarHeight;
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
-	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+	const auto topBarRect = QRect(0, 0, width(), st::topBarHeight);
+	// MZGram: Material 3 tonal surface and outline for chat header.
+	if (!MZGram::Material::PaintChatTopBarBackground(p, topBarRect)) {
+		p.fillRect(topBarRect, st::topBarBg);
+	}
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);

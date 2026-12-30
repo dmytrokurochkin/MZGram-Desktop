@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/emoji_suggestions_widget.h"
 #include "chat_helpers/field_autocomplete.h"
 #include "chat_helpers/message_field.h"
+#include "mzgram/mzgram_material_chat.h"
 #include "chat_helpers/rich_paste_toast.h"
 #include "chat_helpers/tabbed_panel.h"
 #include "chat_helpers/tabbed_section.h"
@@ -408,7 +409,10 @@ void FieldHeader::init() {
 	) | rpl::on_next([=] {
 		auto p = QPainter(this);
 		const auto paused = _show->paused(Window::GifPauseReason::Any);
-		p.fillRect(rect(), st::historyComposeAreaBg);
+		// MZGram: Material 3 tonal surface for reply/edit preview bar.
+		if (!MZGram::Material::PaintComposeReplyBackground(p, rect())) {
+			p.fillRect(rect(), st::historyComposeAreaBg);
+		}
 
 		const auto position = st::historyReplyIconPosition;
 		if (_suggestOptions) {
@@ -6243,7 +6247,16 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 		}
 		p.drawRoundedRect(full, _st.radius, _st.radius);
 	} else {
-		p.fillRect(clip, _st.bg);
+		// MZGram: Material 3 docked compose bar with tonal input pill.
+		if (!MZGram::Material::PaintComposeBarBackground(
+				p,
+				full,
+				clip,
+				_field ? _field->geometry() : QRect(),
+				_field && _field->isVisible(),
+				_field && _field->hasFocus())) {
+			p.fillRect(clip, _st.bg);
+		}
 	}
 }
 

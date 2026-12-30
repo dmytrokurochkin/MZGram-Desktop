@@ -1880,6 +1880,8 @@ PRIVATE
     mzgram/mzgram_local_pins_rules.h
     mzgram/mzgram_material.cpp
     mzgram/mzgram_material.h
+    mzgram/mzgram_material_chat.cpp
+    mzgram/mzgram_material_chat.h
     mzgram/mzgram_material_dialogs.cpp
     mzgram/mzgram_material_dialogs.h
     mzgram/mzgram_material_rules.cpp

@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/chat/pinned_bar.h"
 
+#include "mzgram/mzgram_material_chat.h"
+
 #include "styles/palette.h"
 #include "ui/chat/message_bar.h"
 #include "ui/effects/spoiler_mess.h"
@@ -40,7 +42,14 @@ PinnedBar::PinnedBar(
 
 	_wrap.entity()->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		QPainter(_wrap.entity()).fillRect(clip, st::historyPinnedBg);
+		auto p = QPainter(_wrap.entity());
+		// MZGram: Material 3 tonal surface and outline for pinned bar.
+		if (!MZGram::Material::PaintPinnedBarBackground(
+				p,
+				_wrap.entity()->rect(),
+				clip)) {
+			p.fillRect(clip, st::historyPinnedBg);
+		}
 	}, lifetime());
 	_wrap.setAttribute(Qt::WA_OpaquePaintEvent);
 
