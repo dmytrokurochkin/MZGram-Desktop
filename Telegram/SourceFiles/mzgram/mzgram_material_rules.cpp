@@ -153,11 +153,19 @@ Palette DerivePalette(
 		onSurface,
 		dark ? 0.14 : 0.12);
 
-	// Primary role: keep the theme's accent, adjust slightly only if contrast
-	// against the surface is too low for icons/headers.
+	// Primary role: keep the theme's accent, adjust brightness if needed so
+	// both primary-on-surface (>= 3.0) and onPrimary-on-primary (>= 4.5) hold
+	// even on mid-tone custom themes (e.g. medium green or orange).
 	auto primary = accent;
 	if (Contrast(primary, surface) < 3.0) {
 		primary = BlendOpaque(accent, dark ? kPureWhite : kDarkInk, 0.28);
+	}
+	for (auto step = 0; step != 8; ++step) {
+		if (std::max(Contrast(kPureWhite, primary), Contrast(kDarkInk, primary))
+			>= 4.5) {
+			break;
+		}
+		primary = BlendOpaque(primary, dark ? kPureWhite : kDarkInk, 0.14);
 	}
 	const auto onPrimary = EnsureContrast(
 		kPureWhite,
