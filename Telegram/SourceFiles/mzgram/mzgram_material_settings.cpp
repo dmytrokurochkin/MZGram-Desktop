@@ -54,10 +54,10 @@ constexpr auto kContainerWatchedProp = "mzMaterialContainerWatched";
 		|| w->property("mzMaterialHeader").toBool()) {
 		return false;
 	}
-	if (qobject_cast<const Ui::BoxContentDivider*>(w)) {
+	if (dynamic_cast<const Ui::BoxContentDivider*>(w)) {
 		return false;
 	}
-	return (qobject_cast<const Ui::SettingsButton*>(w) != nullptr);
+	return (dynamic_cast<const Ui::SettingsButton*>(w) != nullptr);
 }
 
 // Determines whether a SettingsButton is the top and/or bottom row of its
@@ -376,7 +376,7 @@ void SettingsTreeWatcher::scan(not_null<QWidget*> widget) {
 		widget->setProperty(kContainerWatchedProp, true);
 		widget->installEventFilter(this);
 	}
-	if (const auto button = qobject_cast<Ui::SettingsButton*>(widget.get())) {
+	if (const auto button = dynamic_cast<Ui::SettingsButton*>(widget.get())) {
 		AttachToButton(button);
 		return;
 	}
