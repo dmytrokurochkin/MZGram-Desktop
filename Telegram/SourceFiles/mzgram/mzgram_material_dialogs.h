@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/style/style_core_color.h"
 
 #include <QtCore/QRect>
+#include <QtGui/QBrush>
 
 class QPainter;
 class QWidget;
@@ -29,7 +30,7 @@ void PaintDialogRowBackground(
 	const QRect &geometry,
 	bool active,
 	bool selected,
-	style::color currentBg);
+	const QBrush &currentBg);
 
 // Paints a smooth Material 3 pill unread badge when enabled.
 // Returns true if painted, false to let Telegram paint the stock badge.

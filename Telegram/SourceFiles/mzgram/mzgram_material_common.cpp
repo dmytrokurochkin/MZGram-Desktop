@@ -179,12 +179,12 @@ bool GlobalMaterialFilter::eventFilter(QObject *o, QEvent *e) {
 				widget,
 				st::boxRadius,
 				QMargins());
-		} else if (dynamic_cast<Ui::PopupMenu*>(widget)) {
+		} else if (const auto popup = dynamic_cast<Ui::PopupMenu*>(widget)) {
 			widget->setProperty(kCommonDecoratedProp, true);
 			Ui::CreateChild<SurfaceOutlineOverlay>(
 				widget,
 				st::mzMaterialMenuRadius,
-				st::defaultPopupMenu.shadow.extend);
+				popup->preparedPadding());
 		} else if (dynamic_cast<Ui::Tooltip*>(widget)) {
 			widget->setProperty(kCommonDecoratedProp, true);
 			Ui::CreateChild<SurfaceOutlineOverlay>(

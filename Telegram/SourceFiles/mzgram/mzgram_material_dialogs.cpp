@@ -367,14 +367,15 @@ void PaintDialogRowBackground(
 		const QRect &geometry,
 		bool active,
 		bool selected,
-		style::color currentBg) {
+		const QBrush &currentBg) {
 	if (!Enabled()) {
-		const auto bg = active
-			? st::dialogsBgActive
-			: selected
-			? st::dialogsBgOver
-			: currentBg;
-		p.fillRect(geometry, bg);
+		if (active) {
+			p.fillRect(geometry, st::dialogsBgActive);
+		} else if (selected) {
+			p.fillRect(geometry, st::dialogsBgOver);
+		} else {
+			p.fillRect(geometry, currentBg);
+		}
 		return;
 	}
 
