@@ -302,9 +302,15 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 
 	// 2. Material 3 switch over Telegram's stock toggle area.
 	if (_hasToggle) {
-		const auto stockRect = _button->maybeToggleRect();
+		const auto &st = _button->st();
+		const auto &toggleSt = st.toggle;
+		const auto toggleSize = QSize(
+			2 * toggleSt.border + toggleSt.diameter + toggleSt.width,
+			2 * toggleSt.border + toggleSt.diameter);
+		const auto stockRect = QRect(
+			QPoint(w - st.toggleSkip - toggleSize.width(), (h - toggleSize.height()) / 2),
+			toggleSize);
 		if (!stockRect.isEmpty()) {
-			const auto &st = _button->st();
 			const auto over = (_button->isOver() || _button->isDown())
 				&& !_button->isDisabled();
 			const auto rowBg = over ? st.textBgOver->c : st.textBg->c;
@@ -343,7 +349,7 @@ void AttachToButton(not_null<Ui::SettingsButton*> button) {
 		return;
 	}
 	button->setProperty(kRowDecoratedProp, true);
-	Ui::CreateChild<RowOverlay>(button.get(), button);
+	Ui::CreateChild<RowOverlay>(button.get());
 }
 
 // Watches a Settings page widget tree and decorates existing and newly added
@@ -588,7 +594,7 @@ void DecorateSettingsPage(
 	}
 	page->setProperty("mzMaterialSurfaceLow", true);
 	inner->setProperty("mzMaterialSurfaceLow", true);
-	Ui::CreateChild<SettingsTreeWatcher>(inner.get(), inner);
+	Ui::CreateChild<SettingsTreeWatcher>(inner.get());
 }
 
 void DecorateTopBarSearch(
@@ -597,7 +603,7 @@ void DecorateTopBarSearch(
 	if (!Enabled()) {
 		return;
 	}
-	Ui::CreateChild<SearchPillBackdrop>(wrap.get(), wrap, field);
+	Ui::CreateChild<SearchPillBackdrop>(wrap.get(), field);
 }
 
 } // namespace MZGram::Material

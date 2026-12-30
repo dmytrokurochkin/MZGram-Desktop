@@ -333,3 +333,4 @@ Yes: present. No: absent. Partly: present in a narrower form.
 | Self-update from GitHub with a SHA-256 check | Yes | Yes |
 | MZGram name everywhere | Yes | Yes |
 | ARM64 builds | Yes (the APK) | Yes |
+| Material 3 design (base roles, grouped Settings cards, M3 switches, search pill) | Yes | Yes (parts 1-2 in w-material) |
