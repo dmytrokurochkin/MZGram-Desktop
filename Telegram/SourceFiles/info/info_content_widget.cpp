@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_content_widget.h"
 
+#include "mzgram/mzgram_material.h"
+
 #include "api/api_who_reacted.h"
 #include "boxes/peer_list_box.h"
 #include "data/data_channel.h"
@@ -159,8 +161,21 @@ bool ContentWidget::isStackBottom() const {
 
 void ContentWidget::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
+	// MZGram: Material 3 tonal backdrop for decorated Settings pages.
+	const auto useMaterialBg = MZGram::Material::Enabled()
+		&& property("mzMaterialSurfaceLow").toBool();
+	const auto fillRect = [&](const QRect &rect) {
+		if (useMaterialBg) {
+			p.fillRect(
+				rect,
+				MZGram::Material::Color(
+					MZGram::Material::Colors().surfaceLow));
+		} else {
+			p.fillRect(rect, _bg);
+		}
+	};
 	if (_paintPadding.isNull()) {
-		p.fillRect(e->rect(), _bg);
+		fillRect(e->rect());
 	} else {
 		const auto &r = e->rect();
 		const auto padding = QMargins(
@@ -168,7 +183,7 @@ void ContentWidget::paintEvent(QPaintEvent *e) {
 			std::min(0, (r.top() - _paintPadding.top())),
 			0,
 			std::min(0, (r.bottom() - _paintPadding.bottom())));
-		p.fillRect(r + padding, _bg);
+		fillRect(r + padding);
 	}
 }
 

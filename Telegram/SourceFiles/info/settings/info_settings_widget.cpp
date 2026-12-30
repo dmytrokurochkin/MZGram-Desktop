@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "info/info_memento.h"
 #include "menu/menu_send.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_information.h"
 #include "settings/sections/settings_main.h"
 #include "settings/settings_common_session.h"
@@ -162,6 +163,9 @@ Widget::Widget(
 			QCoreApplication::sendEvent(_inner, e);
 		}));
 	}
+
+	// MZGram: Material 3 grouped cards, switches and tonal backdrop.
+	MZGram::Material::DecorateSettingsPage(this, _inner);
 }
 
 Widget::~Widget() = default;

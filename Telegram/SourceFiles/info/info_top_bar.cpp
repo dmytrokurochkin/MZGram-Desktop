@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_top_bar.h"
 
+#include "mzgram/mzgram_material_settings.h"
+
 #include "mzgram/mzgram_options.h"
 #include "boxes/delete_messages_box.h"
 #include "dialogs/ui/dialogs_stories_list.h"
@@ -264,6 +266,8 @@ void TopBar::createSearchView(
 
 	_searchField = field;
 	field->customUpDown(true);
+	// MZGram: Material 3 tonal pill behind top bar search field.
+	MZGram::Material::DecorateTopBarSearch(wrap, field);
 	auto fieldWrap = Ui::CreateChild<Ui::FadeWrap<Ui::InputField>>(
 		wrap,
 		object_ptr<Ui::InputField>::fromRaw(field),
