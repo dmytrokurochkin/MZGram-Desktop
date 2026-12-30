@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/unread_badge_paint.h"
 
+#include "mzgram/mzgram_material_dialogs.h"
 #include "ui/ui_utility.h"
 
 #include "styles/style_dialogs.h"
@@ -112,6 +113,10 @@ void PaintUnreadBadge(QPainter &p, const QRect &rect, const UnreadBadgeStyle &st
 		: (st.sizeId == UnreadBadgeSize::PollInDialogs)
 		? styles.pollBg[index]
 		: styles.bg[index];
+	// MZGram: Material 3 smooth pill unread counter.
+	if (MZGram::Material::PaintUnreadBadgePill(p, rect, bg)) {
+		return;
+	}
 	if (badgeData->left[index].isNull()) {
 		const auto ratio = style::DevicePixelRatio();
 		int imgsize = size * ratio, imgsizehalf = sizehalf * ratio;

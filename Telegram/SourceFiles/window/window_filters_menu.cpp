@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "menu/menu_mark_as_read.h"
+#include "mzgram/mzgram_material_dialogs.h"
 #include "settings/sections/settings_folders.h"
 #include "storage/storage_media_prepare.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
@@ -142,10 +143,19 @@ void FiltersMenu::setup() {
 	_outer.paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(&_outer);
+		// MZGram: Material 3 tonal folder rail surface and edge divider.
+		if (MZGram::Material::PaintFiltersRailBackground(
+				p,
+				clip,
+				_outer.width(),
+				_outer.height())) {
+			return;
+		}
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowFiltersButton.textBg);
 		p.drawRect(clip);
 	}, _outer.lifetime());
+	MZGram::Material::DecorateFiltersRail(&_outer);
 
 	// MZGram: the music player takes the bottom of the window
 	rpl::combine(

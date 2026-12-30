@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_layout.h"
 
 #include "mzgram/mzgram_local_pins.h"
+#include "mzgram/mzgram_material_dialogs.h"
 
 #include "base/options.h"
 #include "core/ui_integration.h"
@@ -527,7 +528,13 @@ void PaintRow(
 	if (swipeTranslation) {
 		p.translate(swipeMirrored ? swipeTranslation : -swipeTranslation, 0);
 	}
-	p.fillRect(geometry, bg);
+	// MZGram: Material 3 rounded row pill background.
+	MZGram::Material::PaintDialogRowBackground(
+		p,
+		geometry,
+		context.active,
+		context.selected,
+		context.currentBg);
 	if (!(flags & Flag::TopicJumpRipple)) {
 		auto ripple = context.active
 			? st::dialogsRippleBgActive

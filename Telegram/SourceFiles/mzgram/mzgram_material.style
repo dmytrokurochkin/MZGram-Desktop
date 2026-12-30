@@ -41,6 +41,25 @@ mzMaterialSearchHeight: 36px;
 mzMaterialSearchRadius: 18px;
 mzMaterialSearchMargin: margins(12px, 8px, 12px, 8px);
 
+// Chat list rows, folder rail, side menu.
+mzMaterialDialogRowMargin: margins(6px, 1px, 6px, 1px);
+mzMaterialMainMenuRowMargin: margins(8px, 1px, 8px, 1px);
+mzMaterialRailPillWidth: 48px;
+mzMaterialRailPillHeight: 30px;
+mzMaterialRailPillRadius: 15px;
+mzMaterialRailPillTop: 8px;
+
+// Chat header, pinned bar, compose bar, bubbles.
+mzMaterialComposeRadius: 20px;
+mzMaterialComposeMargin: margins(10px, 6px, 10px, 6px);
+mzMaterialBubbleRadius: 16px;
+mzMaterialReplyRadius: 8px;
+
+// Common: dialogs, menus, tooltips, tabs.
+mzMaterialDialogRadius: 24px;
+mzMaterialMenuRadius: 14px;
+mzMaterialTooltipRadius: 10px;
+
 // Animation durations (ms).
 mzMaterialDurationFast: 150;
 mzMaterialDurationNormal: 180;
