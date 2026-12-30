@@ -4318,6 +4318,32 @@ void TestMaterialPaletteDerive() {
 		problems.join(u", "_q).toStdString().c_str());
 }
 
+void TestMaterialIsWired() {
+	auto problems = QStringList();
+	const auto checkFile = [&](const char *rel, const char *needle) {
+		auto file = QFile(
+			QString::fromUtf8(MZGRAM_SOURCE_DIR)
+				+ u"/"_q
+				+ QString::fromLatin1(rel));
+		if (!file.open(QIODevice::ReadOnly)
+			|| !QString::fromUtf8(file.readAll()).contains(
+				QString::fromLatin1(needle))) {
+			problems.push_back(QString::fromLatin1(rel));
+		}
+	};
+	checkFile("mzgram/mzgram_settings.cpp", "kOptionMaterialDesign");
+	checkFile("info/settings/info_settings_widget.cpp", "DecorateSettingsPage");
+	checkFile("dialogs/ui/dialogs_layout.cpp", "PaintDialogRowBackground");
+	checkFile("window/window_filters_menu.cpp", "PaintFiltersRailBackground");
+	checkFile("history/view/controls/history_view_compose_controls.cpp", "PaintComposeBarBackground");
+	checkFile("mainwindow.cpp", "InstallGlobalDecorator");
+	checkFile("mzgram/mzgram_player_bar.cpp", "Material::Enabled");
+	Check(
+		problems.isEmpty(),
+		"material: all 6 UI areas are wired",
+		problems.join(u", "_q).toStdString().c_str());
+}
+
 void TestPlayerRules() {
 	using namespace MZGram::Player;
 	auto problems = QStringList();
@@ -4777,6 +4803,7 @@ int main() {
 		TestArchiveSize,
 		TestConfirmBoxesClose,
 		TestMaterialPaletteDerive,
+		TestMaterialIsWired,
 	};
 	for (const auto &test : tests) {
 		test();

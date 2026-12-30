@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_volume_controller.h"
 #include "media/view/media_view_playback_progress.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_material.h"
 #include "mzgram/mzgram_player_track_info.h"
 #include "mzgram/mzgram_player_widgets.h"
 #include "ui/painter.h"
@@ -31,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "styles/style_media_player.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_mzgram_player.h"
 #include "styles/style_widgets.h"
 
@@ -537,11 +539,24 @@ void Bar::updateLayout() {
 void Bar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto top = st::mzPlayerSeekOverlap;
-	p.fillRect(0, top, width(), height() - top, st::windowBg);
-	p.fillRect(0, top, width(), st::lineWidth, st::shadowFg);
+	if (Material::Enabled()) {
+		const auto &colors = Material::Colors();
+		p.fillRect(0, top, width(), height() - top, Material::Color(colors.surface));
+		p.fillRect(
+			0,
+			top,
+			width(),
+			st::mzMaterialBorderWidth,
+			Material::Color(colors.outlineVariant));
+	} else {
+		p.fillRect(0, top, width(), height() - top, st::windowBg);
+		p.fillRect(0, top, width(), st::lineWidth, st::shadowFg);
+	}
 	if (!_clockRect.isEmpty() && e->rect().intersects(_clockRect)) {
 		p.setFont(st::mzPlayerSmallFont);
-		p.setPen(st::windowSubTextFg);
+		p.setPen(Material::Enabled()
+			? QPen(Material::Color(Material::Colors().onSurfaceVariant))
+			: QPen(st::windowSubTextFg));
 		p.drawText(_clockRect, _clock, style::al_left);
 	}
 }
