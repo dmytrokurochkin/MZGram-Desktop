@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/timer.h"
 #include "lottie/lottie_icon.h"
 #include "menu/menu_send_details.h"
+#include "mzgram/mzgram_material.h"
 #include "mzgram/mzgram_material_settings.h"
 #include "settings/settings_key_navigation.h"
 #include "ui/effects/animations.h"
@@ -28,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rect.h"
 #include "ui/search_field_controller.h"
 
+#include "styles/style_mzgram_material.h"
 #include "styles/style_edit_peer_members.h"
 #include "styles/style_info.h"
 #include "styles/style_menu_icons.h"
@@ -596,8 +598,14 @@ SeparatedToggle AddSeparatedToggle(
 		not_null<Button*> button,
 		const style::SettingsButton &st,
 		bool checked) {
+	const auto material = MZGram::Material::Enabled();
+	const auto toggleWidth = material
+		? (st::mzMaterialRowRightPadding
+			+ st::mzMaterialSwitchWidth
+			+ st::mzMaterialCardInnerPadding)
+		: st::rightsButtonToggleWidth;
 	auto padding = st.padding;
-	padding.setRight(st::rightsButtonToggleWidth + st::lineWidth);
+	padding.setRight(toggleWidth + st::lineWidth);
 	button->setPaddingOverride(padding);
 	const auto toggle = Ui::CreateChild<Button>(button.get(), nullptr, st);
 	const auto checkView = button->lifetime().make_state<Ui::ToggleView>(
@@ -609,32 +617,47 @@ SeparatedToggle AddSeparatedToggle(
 	separator->paintRequest(
 	) | rpl::on_next([=, bg = st.textBgOver] {
 		auto p = QPainter(separator);
-		p.fillRect(separator->rect(), bg);
+		p.fillRect(
+			separator->rect(),
+			material
+				? QBrush(MZGram::Material::Color(
+					MZGram::Material::Colors().outlineVariant))
+				: QBrush(bg));
 	}, separator->lifetime());
 	const auto separatorHeight = 2 * st.toggle.border + st.toggle.diameter;
 	button->sizeValue(
 	) | rpl::on_next([=](QSize size) {
-		const auto width = st::rightsButtonToggleWidth;
-		toggle->resize(width, size.height());
+		toggle->resize(toggleWidth, size.height());
 		toggle->moveToRight(0, 0, size.width());
 		separator->resize(st::lineWidth, separatorHeight);
 		separator->moveToRight(
-			width,
+			toggleWidth,
 			(size.height() - separatorHeight) / 2,
 			size.width());
 	}, toggle->lifetime());
 
 	const auto checkWidget = Ui::CreateChild<Ui::RpWidget>(toggle);
-	checkWidget->resize(checkView->getSize());
+	checkWidget->resize(material
+		? QSize(st::mzMaterialSwitchWidth, st::mzMaterialSwitchHeight)
+		: checkView->getSize());
 	checkWidget->paintRequest(
 	) | rpl::on_next([=] {
 		auto p = QPainter(checkWidget);
-		checkView->paint(p, 0, 0, checkWidget->width());
+		if (material) {
+			MZGram::Material::PaintMaterialSwitch(
+				p,
+				checkWidget->rect(),
+				checkWidget->width(),
+				checkView->currentAnimationValue(),
+				false);
+		} else {
+			checkView->paint(p, 0, 0, checkWidget->width());
+		}
 	}, checkWidget->lifetime());
 	toggle->sizeValue(
 	) | rpl::on_next([=, &st](const QSize &s) {
 		checkWidget->moveToRight(
-			st.toggleSkip,
+			material ? st::mzMaterialRowRightPadding : st.toggleSkip,
 			(s.height() - checkWidget->height()) / 2);
 	}, toggle->lifetime());
 
