@@ -1,0 +1,817 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
+
+// Pictures of the real screens with made-up data: no login, no network.
+// Run it with tools/mzgram/shots.ps1, which prepares a separate profile.
+//
+// MZGRAM_SCENES         scene names over a comma, or "all"
+// MZGRAM_SCENES_THEME   "day,night" (default), "day" or "night"
+// MZGRAM_SCENES_LANG    MZGram language code, "en" by default
+//
+// Every scene saves <theme>_<scene>.png and <theme>_<scene>.txt with the
+// position and size of every visible widget. To add a screen, add an entry
+// to Scenes().
+
+#include "base/options.h"
+#include "base/unixtime.h"
+#include "core/application.h"
+#include "data/data_chat_filters.h"
+#include "data/data_photo.h"
+#include "data/data_session.h"
+#include "data/data_types.h"
+#include "data/data_user.h"
+#include "dialogs/dialogs_main_list.h"
+#include "history/history.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "mainwindow.h"
+#include "mtproto/mtproto_proxy_data.h"
+#include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_settings.h"
+#include "settings/sections/settings_chat.h"
+#include "settings/sections/settings_folders.h"
+#include "settings/sections/settings_notifications.h"
+#include "storage/storage_account.h"
+#include "test/test_capture.h"
+#include "test/test_log.h"
+#include "test/test_palette.h"
+#include "test/test_runner.h"
+#include "ui/abstract_button.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/layers/box_content.h"
+#include "ui/layers/generic_box.h"
+#include "ui/style/style_core_scale.h"
+#include "ui/widgets/scroll_area.h"
+#include "window/window_controller.h"
+#include "window/window_session_controller.h"
+
+#include <QtCore/QFile>
+#include <QtGui/QContextMenuEvent>
+#include <QtGui/QLinearGradient>
+#include <QtGui/QPainter>
+#include <QtWidgets/QApplication>
+
+namespace {
+
+using namespace Test;
+
+constexpr auto kSelf = uint64(1000);
+constexpr auto kDirectChat = uint64(1001);
+constexpr auto kGroup = uint64(2001);
+constexpr auto kSettle = crl::time(700);
+
+[[nodiscard]] QStringList List(const char *name, const QString &fallback) {
+	const auto value = qEnvironmentVariable(name);
+	return (value.isEmpty() ? fallback : value).split(
+		',',
+		Qt::SkipEmptyParts);
+}
+
+[[nodiscard]] Main::Session &Session() {
+	return Core::App().domain().active().session();
+}
+
+[[nodiscard]] Window::SessionController *Controller() {
+	const auto window = Core::App().activePrimaryWindow();
+	return window ? window->sessionController() : nullptr;
+}
+
+[[nodiscard]] QWidget *Root() {
+	const auto window = Core::App().activePrimaryWindow();
+	return window ? window->widget().get() : nullptr;
+}
+
+[[nodiscard]] QString TypeName(const QObject *object) {
+	const auto name = QString::fromLatin1(typeid(*object).name());
+	return name.startsWith(u"class "_q) ? name.mid(6) : name;
+}
+
+[[nodiscard]] QWidget *FindVisible(QWidget *root, const QString &type) {
+	if (root) {
+		for (const auto child : root->findChildren<QWidget*>()) {
+			if (child->isVisible() && TypeName(child) == type) {
+				return child;
+			}
+		}
+	}
+	return nullptr;
+}
+
+// Made-up data.
+
+struct Line {
+	bool out = false;
+	QString text;
+	int minutes = 0;
+	int replyTo = 0;
+	enum class Media { None, Photo, File, Audio } media = Media::None;
+	uint64 from = 0;
+};
+
+struct Chat {
+	uint64 id = 0;
+	bool channel = false;
+	bool broadcast = false;
+	QString first;
+	QString last;
+	int unread = 0;
+	bool pinned = false;
+	bool muted = false;
+	bool online = false;
+	std::vector<Line> lines;
+};
+
+[[nodiscard]] MTPUser User(
+		uint64 id,
+		const QString &first,
+		const QString &last,
+		bool online) {
+	using Flag = MTPDuser::Flag;
+	const auto self = (id == kSelf);
+	const auto now = base::unixtime::now();
+	return MTP_user(
+		MTP_flags(Flag::f_access_hash
+			| Flag::f_first_name
+			| Flag::f_last_name
+			| Flag::f_status
+			| (self ? (Flag::f_self | Flag::f_phone | Flag::f_username)
+				: Flag::f_contact)),
+		MTP_long(id),
+		MTP_long(id),
+		MTP_string(first),
+		MTP_string(last),
+		MTP_string(self ? u"demo_user"_q : QString()),
+		MTP_string(self ? u"9996610000"_q : QString()),
+		MTPUserProfilePhoto(),
+		(online
+			? MTP_userStatusOnline(MTP_int(now + 3600))
+			: MTP_userStatusOffline(MTP_int(now - 1500))),
+		MTPint(), // bot_info_version
+		MTPVector<MTPRestrictionReason>(),
+		MTPstring(), // bot_inline_placeholder
+		MTPstring(), // lang_code
+		MTPEmojiStatus(),
+		MTPVector<MTPUsername>(),
+		MTPRecentStory(),
+		MTPPeerColor(), // color
+		MTPPeerColor(), // profile_color
+		MTPint(), // bot_active_users
+		MTPlong(), // bot_verification_icon
+		MTPlong(), // send_paid_messages_stars
+		MTPlong()); // linked_community_id
+}
+
+[[nodiscard]] MTPChat Channel(const Chat &chat) {
+	using Flag = MTPDchannel::Flag;
+	return MTP_channel(
+		MTP_flags(Flag::f_access_hash
+			| Flag::f_participants_count
+			| (chat.broadcast ? Flag::f_broadcast : Flag::f_megagroup)),
+		MTP_long(chat.id),
+		MTP_long(chat.id),
+		MTP_string(chat.first),
+		MTPstring(), // username
+		MTP_chatPhotoEmpty(),
+		MTP_int(base::unixtime::now() - 86400 * 30),
+		MTPVector<MTPRestrictionReason>(),
+		MTPChatAdminRights(),
+		MTPChatBannedRights(), // banned_rights
+		MTPChatBannedRights(), // default_banned_rights
+		MTP_int(chat.broadcast ? 48200 : 24),
+		MTPVector<MTPUsername>(),
+		MTPRecentStory(),
+		MTPPeerColor(), // color
+		MTPPeerColor(), // profile_color
+		MTPEmojiStatus(),
+		MTPint(), // level
+		MTPint(), // subscription_until_date
+		MTPlong(), // bot_verification_icon
+		MTPlong(), // send_paid_messages_stars
+		MTPlong(), // linked_monoforum_id
+		MTPlong(), // linked_community_id
+		MTPint()); // pinned_msg_id
+}
+
+[[nodiscard]] QImage Picture() {
+	auto result = QImage(1280, 860, QImage::Format_RGB32);
+	auto p = QPainter(&result);
+	auto sky = QLinearGradient(0, 0, 0, 860);
+	sky.setColorAt(0., QColor(0x24, 0x3b, 0x55));
+	sky.setColorAt(.6, QColor(0xe0, 0x8e, 0x6a));
+	sky.setColorAt(1., QColor(0x2b, 0x2d, 0x42));
+	p.fillRect(result.rect(), sky);
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+	p.setBrush(QColor(0xff, 0xe1, 0xa8));
+	p.drawEllipse(QPoint(880, 430), 90, 90);
+	p.setBrush(QColor(0x1b, 0x26, 0x31));
+	p.drawPolygon(QPolygon()
+		<< QPoint(0, 860) << QPoint(0, 600) << QPoint(300, 360)
+		<< QPoint(620, 640) << QPoint(860, 500) << QPoint(1280, 720)
+		<< QPoint(1280, 860));
+	return result;
+}
+
+[[nodiscard]] MTPMessageMedia Media(Line::Media type, int id) {
+	using Media = Line::Media;
+	const auto now = MTP_int(base::unixtime::now());
+	if (type == Media::Photo) {
+		const auto image = Picture();
+		const auto size = [&](const char *letter) {
+			return MTP_photoSize(
+				MTP_string(letter),
+				MTP_int(image.width()),
+				MTP_int(image.height()),
+				MTP_int(1024));
+		};
+		const auto photo = MTP_photo(
+			MTP_flags(0),
+			MTP_long(id),
+			MTP_long(id),
+			MTP_bytes(),
+			now,
+			MTP_vector<MTPPhotoSize>({ size("m"), size("x"), size("y") }),
+			MTPVector<MTPVideoSize>(),
+			MTP_int(2));
+		auto thumbs = PreparedPhotoThumbs();
+		thumbs.emplace('m', PreparedPhotoThumb{ .image = image });
+		thumbs.emplace('x', PreparedPhotoThumb{ .image = image });
+		thumbs.emplace('y', PreparedPhotoThumb{ .image = image });
+		Session().data().processPhoto(photo, thumbs);
+		return MTP_messageMediaPhoto(
+			MTP_flags(MTPDmessageMediaPhoto::Flag::f_photo),
+			photo,
+			MTPint(), // ttl_seconds
+			MTPDocument()); // video
+	} else if (type == Media::None) {
+		return MTP_messageMediaEmpty();
+	}
+	const auto audio = (type == Media::Audio);
+	using AudioFlag = MTPDdocumentAttributeAudio::Flag;
+	auto attributes = QVector<MTPDocumentAttribute>{
+		MTP_documentAttributeFilename(MTP_string(audio
+			? u"evening-walk.mp3"_q
+			: u"budget-2027.pdf"_q)),
+	};
+	if (audio) {
+		attributes.push_back(MTP_documentAttributeAudio(
+			MTP_flags(AudioFlag::f_title | AudioFlag::f_performer),
+			MTP_int(214),
+			MTP_string(u"Evening walk"_q),
+			MTP_string(u"Demo Band"_q),
+			MTPbytes()));
+	}
+	return MTP_messageMediaDocument(
+		MTP_flags(MTPDmessageMediaDocument::Flag::f_document),
+		MTP_document(
+			MTP_flags(0),
+			MTP_long(id),
+			MTP_long(id),
+			MTP_bytes(),
+			now,
+			MTP_string(audio ? u"audio/mpeg"_q : u"application/pdf"_q),
+			MTP_long(4'823'449),
+			MTPVector<MTPPhotoSize>(),
+			MTPVector<MTPVideoSize>(),
+			MTP_int(2),
+			MTP_vector<MTPDocumentAttribute>(attributes)),
+		MTPVector<MTPDocument>(), // alt_documents
+		MTPPhoto(), // video_cover
+		MTPint(), // video_timestamp
+		MTPint()); // ttl_seconds
+}
+
+[[nodiscard]] MTPPeer Peer(const Chat &chat) {
+	return chat.channel
+		? MTP_peerChannel(MTP_long(chat.id))
+		: MTP_peerUser(MTP_long(chat.id));
+}
+
+[[nodiscard]] int MessageId(const Chat &chat, int index) {
+	return (chat.channel ? 100 : int(chat.id - kSelf) * 100) + index + 1;
+}
+
+[[nodiscard]] MTPMessage Message(const Chat &chat, int index) {
+	using Flag = MTPDmessage::Flag;
+	const auto &line = chat.lines[index];
+	const auto media = (line.media != Line::Media::None);
+	const auto from = line.out ? kSelf : line.from ? line.from : chat.id;
+	const auto reply = line.replyTo
+		? MTP_messageReplyHeader(
+			MTP_flags(MTPDmessageReplyHeader::Flag::f_reply_to_msg_id),
+			MTP_int(MessageId(chat, line.replyTo - 1)),
+			MTPPeer(),
+			MTPMessageFwdHeader(),
+			MTPMessageMedia(),
+			MTPint(), // reply_to_top_id
+			MTPstring(), // quote_text
+			MTPVector<MTPMessageEntity>(),
+			MTPint(), // quote_offset
+			MTPint(), // todo_item_id
+			MTPbytes(), // poll_option
+			MTPVector<MTPRichText>())
+		: MTPMessageReplyHeader();
+	return MTP_message(
+		MTP_flags((line.out ? Flag::f_out : Flag())
+			| (chat.broadcast ? Flag::f_post : Flag::f_from_id)
+			| (line.replyTo ? Flag::f_reply_to : Flag())
+			| (media ? Flag::f_media : Flag())),
+		MTP_int(MessageId(chat, index)),
+		MTP_peerUser(MTP_long(from)),
+		MTPint(), // from_boosts_applied
+		MTPstring(), // from_rank
+		Peer(chat),
+		MTPPeer(), // saved_peer_id
+		MTPMessageFwdHeader(),
+		MTPlong(), // via_bot_id
+		MTPlong(), // via_business_bot_id
+		MTPPeer(), // guestchat_via_from
+		reply,
+		MTP_int(base::unixtime::now() - line.minutes * 60),
+		MTP_string(line.text),
+		Media(line.media, MessageId(chat, index)),
+		MTPReplyMarkup(),
+		MTPVector<MTPMessageEntity>(),
+		MTPint(), // views
+		MTPint(), // forwards
+		MTPMessageReplies(),
+		MTPint(), // edit_date
+		MTPstring(), // post_author
+		MTPlong(), // grouped_id
+		MTPMessageReactions(),
+		MTPVector<MTPRestrictionReason>(),
+		MTPint(), // ttl_period
+		MTPint(), // quick_reply_shortcut_id
+		MTPlong(), // effect
+		MTPFactCheck(),
+		MTPint(), // report_delivery_until_date
+		MTPlong(), // paid_message_stars
+		MTPSuggestedPost(),
+		MTPint(), // schedule_repeat_period
+		MTPstring(), // summary_from_language
+		MTPRichMessage());
+}
+
+[[nodiscard]] MTPDialog Dialog(const Chat &chat) {
+	using Flag = MTPDdialog::Flag;
+	const auto last = MessageId(chat, int(chat.lines.size()) - 1);
+	return MTP_dialog(
+		MTP_flags(chat.pinned ? Flag::f_pinned : Flag()),
+		Peer(chat),
+		MTP_int(last),
+		MTP_int(last - chat.unread),
+		MTP_int(last),
+		MTP_int(chat.unread),
+		MTP_int(0), // unread_mentions_count
+		MTP_int(0), // unread_reactions_count
+		MTP_int(0), // unread_poll_votes_count
+		MTP_peerNotifySettings(
+			MTP_flags(MTPDpeerNotifySettings::Flag::f_mute_until),
+			MTPBool(),
+			MTPBool(),
+			MTP_int(chat.muted ? std::numeric_limits<int32>::max() : 0),
+			MTPNotificationSound(),
+			MTPNotificationSound(),
+			MTPNotificationSound(),
+			MTPBool(),
+			MTPBool(),
+			MTPNotificationSound(),
+			MTPNotificationSound(),
+			MTPNotificationSound()),
+		MTPint(), // pts
+		MTPDraftMessage(),
+		MTPint(), // folder_id
+		MTPint()); // ttl_period
+}
+
+[[nodiscard]] std::vector<Chat> Chats() {
+	using Media = Line::Media;
+	auto result = std::vector<Chat>();
+	result.push_back({
+		.id = kDirectChat,
+		.first = u"Olena"_q,
+		.last = u"Demo"_q,
+		.pinned = true,
+		.online = true,
+		.lines = {
+			{ .text = u"Привіт! Дивись, який захід сонця вчора був"_q, .minutes = 96 },
+			{ .text = u"Знято з даху"_q, .minutes = 95, .media = Media::Photo },
+			{ .out = true, .text = u"Дуже гарно"_q, .minutes = 90, .replyTo = 2 },
+			{ .out = true, .text = u"Ось файл, про який ми говорили. Подивись, будь ласка, на другу сторінку: там я змінив суми й додав два нових рядки."_q, .minutes = 60, .media = Media::File },
+			{ .text = u"Ок"_q, .minutes = 40 },
+			{ .text = u"І пісня на вечір"_q, .minutes = 22, .media = Media::Audio },
+			{ .out = true, .text = u"Дякую! Послухаю дорогою додому"_q, .minutes = 9 },
+			{ .text = u"See you at 19:00, don't be late"_q, .minutes = 4 },
+		},
+	});
+	result.push_back({
+		.id = kGroup,
+		.channel = true,
+		.first = u"Weekend trip"_q,
+		.unread = 3,
+		.pinned = true,
+		.lines = {
+			{ .text = u"Who is driving on Saturday?"_q, .minutes = 50, .from = 1003 },
+			{ .text = u"I can take three people"_q, .minutes = 46, .from = 1004 },
+			{ .text = u"and the big tent"_q, .minutes = 45, .from = 1004 },
+			{ .out = true, .text = u"Count me in"_q, .minutes = 30 },
+			{ .text = u"Then we meet at the station at eight. Bring warm clothes, it will be cold at night near the lake."_q, .minutes = 12, .from = 1003 },
+		},
+	});
+	const auto simple = [&](
+			uint64 id,
+			QString first,
+			QString last,
+			QString text,
+			int minutes) -> Chat& {
+		result.push_back({ .id = id, .first = first, .last = last });
+		result.back().lines.push_back({ .text = text, .minutes = minutes });
+		return result.back();
+	};
+	auto &news = simple(2002, u"City news"_q, {}, u"The new bridge opens for pedestrians this weekend, cars will follow in spring"_q, 33);
+	news.channel = news.broadcast = news.muted = true;
+	news.lines.push_back(news.lines.front());
+	news.unread = 1;
+	simple(1003, u"Максим"_q, u"Приклад"_q, u"Надіслав тобі адресу"_q, 71).unread = 12;
+	simple(1004, u"Anna"_q, u"Sample"_q, u"Thanks, that helped a lot!"_q, 180).lines.front().out = true;
+	simple(1005, u"A person with a very long name that does not fit"_q, u"Surname"_q, u"A long message that has to be cut at the end of the row and never run into the time or the badge"_q, 300).muted = true;
+	simple(1006, u"Ірина"_q, u"Тест"_q, u"Добре"_q, 60 * 26).online = true;
+	simple(1007, u"Design team"_q, {}, u"Final files are in the folder"_q, 60 * 50);
+	simple(1008, u"Tom"_q, u"Example"_q, u"Call me when you can"_q, 60 * 75);
+	simple(1009, u"Library"_q, {}, u"Your book is ready"_q, 60 * 24 * 9);
+	simple(1010, u"Марія"_q, u"Зразок"_q, u"Фото з відпустки"_q, 60 * 24 * 14);
+	return result;
+}
+
+void FillData() {
+	auto &data = Session().data();
+	const auto chats = Chats();
+	auto users = QVector<MTPUser>();
+	auto channels = QVector<MTPChat>();
+	for (const auto &chat : chats) {
+		if (chat.channel) {
+			channels.push_back(Channel(chat));
+		} else {
+			users.push_back(User(
+				chat.id,
+				chat.first,
+				chat.last,
+				chat.online));
+		}
+	}
+	data.processUsers(MTP_vector<MTPUser>(users));
+	data.processChats(MTP_vector<MTPChat>(channels));
+
+	auto messages = QVector<MTPMessage>();
+	auto dialogs = QVector<MTPDialog>();
+	for (const auto &chat : chats) {
+		messages.push_back(Message(chat, int(chat.lines.size()) - 1));
+		dialogs.push_back(Dialog(chat));
+	}
+	data.applyDialogs(nullptr, messages, dialogs, std::nullopt);
+	data.chatsListDone(nullptr);
+
+	for (const auto &chat : chats) {
+		auto slice = QVector<MTPMessage>();
+		for (auto i = int(chat.lines.size()); i != 0; --i) {
+			slice.push_back(Message(chat, i - 1));
+		}
+		const auto history = data.history(chat.channel
+			? peerFromChannel(ChannelId(chat.id))
+			: peerFromUser(UserId(chat.id)));
+		history->addNewerSlice({});
+		history->addOlderSlice(slice);
+		history->addOlderSlice({});
+	}
+}
+
+[[nodiscard]] QVector<MTPDialogFilter> Filters() {
+	using Flag = MTPDdialogFilter::Flag;
+	const auto filter = [](int id, const QString &title, Flag flag) {
+		return MTP_dialogFilter(
+			MTP_flags(flag),
+			MTP_int(id),
+			MTP_textWithEntities(
+				MTP_string(title),
+				MTP_vector<MTPMessageEntity>()),
+			MTPstring(), // emoticon
+			MTPint(), // color
+			MTP_vector<MTPInputPeer>(),
+			MTP_vector<MTPInputPeer>(),
+			MTP_vector<MTPInputPeer>());
+	};
+	return {
+		MTP_dialogFilterDefault(),
+		filter(2, u"People"_q, Flag::f_contacts),
+		filter(3, u"Groups"_q, Flag::f_groups),
+		filter(4, u"News"_q, Flag::f_broadcasts),
+	};
+}
+
+void SignIn() {
+	// A closed local port: nothing leaves this computer.
+	auto proxy = MTP::ProxyData();
+	proxy.type = MTP::ProxyData::Type::Socks5;
+	proxy.host = u"127.0.0.1"_q;
+	proxy.port = 9;
+	Core::App().setCurrentProxy(proxy, MTP::ProxyData::Settings::Enabled);
+
+	base::options::lookup<QString>(MZGram::kOptionLanguage).set(
+		List("MZGRAM_SCENES_LANG", u"en"_q).front());
+
+	auto settings = std::make_unique<Main::SessionSettings>();
+	settings->setDialogsFiltersEnabled(true);
+	auto &account = Core::App().domain().active();
+	account.createSession(
+		User(kSelf, u"Demo"_q, u"User"_q, true),
+		std::move(settings));
+	Session().data().chatsFilters().setPreloaded(Filters(), false);
+	FillData();
+}
+
+// Pictures and measurements.
+
+void HideNoise(QWidget *root) {
+	// Without a server there is always "Connecting..." and the placeholder
+	// of the first loading above the ready chat list.
+	for (const auto child : root->findChildren<QWidget*>()) {
+		const auto type = TypeName(child);
+		if (type == u"Window::ConnectionState::Widget"_q
+			|| type.endsWith(u"::LoadingSkeleton"_q)) {
+			child->hide();
+		}
+	}
+}
+
+void DumpTree(QWidget *widget, const QPoint &origin, int depth, QString &to) {
+	const auto scale = style::Scale() / 100.;
+	const auto dp = [&](int value) {
+		return QString::number(qRound(value / scale));
+	};
+	const auto position = widget->mapToGlobal(QPoint()) - origin;
+	const auto text = widget->accessibleName().simplified().left(40);
+	to += QString(depth, QChar(' '))
+		+ TypeName(widget)
+		+ u" x=%1 y=%2 w=%3 h=%4"_q.arg(
+			dp(position.x()),
+			dp(position.y()),
+			dp(widget->width()),
+			dp(widget->height()))
+		+ (text.isEmpty() ? QString() : (u" \""_q + text + '"'))
+		+ '\n';
+	for (const auto child : widget->children()) {
+		if (child->isWidgetType()) {
+			const auto inner = static_cast<QWidget*>(child);
+			if (inner->isVisible() && !inner->size().isEmpty()) {
+				DumpTree(inner, origin, depth + 1, to);
+			}
+		}
+	}
+}
+
+
+// Faults that are wrong in any design: controls on top of each other or
+// sticking out of what holds them.
+void Audit(QWidget *root, const QString &name) {
+	auto lines = QStringList();
+	for (const auto widget : root->findChildren<QWidget*>()) {
+		const auto button = dynamic_cast<Ui::AbstractButton*>(widget);
+		const auto parent = widget->parentWidget();
+		if (!button || !button->isVisible() || !parent || button->size().isEmpty()) {
+			continue;
+		}
+		const auto rect = button->geometry();
+		if (!parent->rect().contains(rect)
+			&& parent->rect().intersects(rect)) {
+			lines.push_back(u"cut by its parent: %1 in %2"_q.arg(
+				WidgetDescription(button),
+				WidgetDescription(parent)));
+		}
+		for (const auto child : parent->children()) {
+			const auto other = dynamic_cast<Ui::AbstractButton*>(child);
+			if (!other || other <= button || !other->isVisible()) {
+				continue;
+			}
+			const auto common = rect.intersected(other->geometry());
+			const auto inside = rect.contains(other->geometry())
+				|| other->geometry().contains(rect);
+			// Neighbours share a few pixels of their click areas.
+			const auto much = style::ConvertScale(8);
+			if (std::min(common.width(), common.height()) > much
+				&& !inside) {
+				lines.push_back(u"overlap: %1 and %2"_q.arg(
+					WidgetDescription(button),
+					WidgetDescription(other)));
+			}
+		}
+	}
+	for (const auto &line : lines) {
+		LogRaw(u"UI_WARNING: %1: %2"_q.arg(name, line));
+	}
+}
+
+struct Scene {
+	QString name;
+	QSize size;
+	Fn<void()> open;
+	bool popup = false;
+};
+
+void OpenChat(uint64 id, bool channel) {
+	Controller()->showPeerHistory(
+		(channel
+			? peerFromChannel(ChannelId(id))
+			: peerFromUser(UserId(id))),
+		Window::SectionShow::Way::ClearStack,
+		ShowAtUnreadMsgId);
+}
+
+void ContextMenu(const QStringList &types, QPoint shift) {
+	auto widget = (QWidget*)nullptr;
+	for (const auto &type : types) {
+		if (!widget) {
+			widget = FindVisible(Root(), type);
+		}
+	}
+	if (!widget) {
+		Fail(u"no widget for a menu"_q, types.join(','));
+		return;
+	}
+	const auto visible = widget->visibleRegion().boundingRect();
+	const auto point = (shift.y() < 0)
+		? QPoint(shift.x(), visible.bottom() + shift.y())
+		: (visible.topLeft() + shift);
+	auto move = QMouseEvent(
+		QEvent::MouseMove,
+		point,
+		widget->mapToGlobal(point),
+		Qt::NoButton,
+		Qt::NoButton,
+		Qt::NoModifier);
+	QApplication::sendEvent(widget, &move);
+	auto event = QContextMenuEvent(
+		QContextMenuEvent::Mouse,
+		point,
+		widget->mapToGlobal(point));
+	QApplication::sendEvent(widget, &event);
+}
+
+[[nodiscard]] std::vector<Scene> Scenes() {
+	const auto wide = QSize(1100, 760);
+	const auto tall = QSize(1000, 1100);
+	const auto settings = [=](Settings::Type type) {
+		return [=] { Controller()->showSettings(type); };
+	};
+	auto result = std::vector<Scene>{
+		{ u"chats"_q, wide, [] {} },
+		{ u"chat"_q, wide, [] { OpenChat(kDirectChat, false); } },
+		{ u"group"_q, wide, [] { OpenChat(kGroup, true); } },
+		{ u"narrow"_q, QSize(400, 760), [] {} },
+		{ u"narrow_chat"_q, QSize(400, 760), [] {
+			OpenChat(kDirectChat, false);
+		} },
+		{ u"menu"_q, wide, [] {
+			Core::App().activePrimaryWindow()->widget()->showMainMenu();
+		} },
+		{ u"settings"_q, tall, [] { Controller()->showSettings(); } },
+		{ u"settings_chat"_q, tall, settings(Settings::ChatId()) },
+		{ u"settings_folders"_q, tall, settings(Settings::FoldersId()) },
+		{ u"settings_notifications"_q, tall, settings(
+			Settings::NotificationsId()) },
+		{ u"settings_mzgram"_q, tall, settings(Settings::MZGramId()) },
+		{ u"profile"_q, tall, [] {
+			Controller()->showPeerInfo(peerFromUser(UserId(kDirectChat)));
+		} },
+		{ u"box"_q, wide, [] {
+			OpenChat(kDirectChat, false);
+			Controller()->show(Ui::MakeConfirmBox({
+				.text = u"Delete this message for everyone? "
+					"This cannot be undone."_q,
+				.confirmText = u"Delete"_q,
+				.title = u"Delete message"_q,
+			}));
+		} },
+		{ u"menu_chat"_q, wide, [] {
+			ContextMenu({ u"Dialogs::InnerWidget"_q }, QPoint(120, 40));
+		}, true },
+		{ u"menu_message"_q, wide, [] {
+			OpenChat(kDirectChat, false);
+			ContextMenu({
+				u"HistoryInner"_q,
+				u"HistoryView::ListWidget"_q,
+			}, QPoint(80, -30));
+		}, true },
+	};
+	// Before the menus: a menu that does not open ends the run.
+	const auto menus = ranges::find(result, true, &Scene::popup);
+	auto pages = std::vector<Scene>();
+	const auto topics = Settings::MZGramTopicIds();
+	for (auto i = 0; i != int(topics.size()); ++i) {
+		pages.push_back({
+			.name = u"mzgram_%1"_q.arg(i + 1),
+			.size = tall,
+			.open = settings(topics[i]),
+		});
+	}
+	result.insert(menus, pages.begin(), pages.end());
+	return result;
+}
+
+void AppendScene(not_null<Runner*> runner, const QString &theme, Scene scene) {
+	const auto name = theme + '_' + scene.name;
+	const auto opened = std::make_shared<crl::time>();
+	runner->add({
+		.name = u"open "_q + name,
+		.run = [=] {
+			*opened = crl::now();
+			const auto scale = style::Scale() / 100.;
+			Controller()->hideLayer(anim::type::instant);
+			Controller()->clearSectionStack();
+			Root()->resize(
+				qRound(scene.size.width() * scale),
+				qRound(scene.size.height() * scale));
+			scene.open();
+		},
+		.until = [=] { return crl::now() - *opened > kSettle; },
+	});
+	runner->captureAndInspect(
+		name,
+		[=]() -> QWidget* {
+			HideNoise(Root());
+			return scene.popup ? QApplication::activePopupWidget() : Root();
+		},
+		{},
+		[=](QWidget *widget, const QImage &) {
+			auto tree = QString();
+			DumpTree(widget, widget->mapToGlobal(QPoint()), 0, tree);
+			auto file = QFile(ScreenshotsDir() + name + u".txt"_q);
+			if (file.open(QIODevice::WriteOnly)) {
+				file.write(tree.toUtf8());
+			}
+			Audit(widget, name);
+			if (scene.popup) {
+				widget->close();
+			}
+		});
+}
+
+bool Setup(not_null<Runner*> runner) {
+	const auto wanted = List("MZGRAM_SCENES", QString());
+	if (wanted.isEmpty()) {
+		return false;
+	}
+	runner->add({
+		.name = u"window"_q,
+		.until = [] { return Root() != nullptr; },
+		.timeout = kStartupStageTimeout,
+	});
+	runner->add({
+		.name = u"made-up account"_q,
+		.run = SignIn,
+		.until = [] { return Controller() != nullptr; },
+	});
+	const auto all = wanted.contains(u"all"_q);
+	auto known = QStringList();
+	for (const auto &theme : List("MZGRAM_SCENES_THEME", u"day,night"_q)) {
+		const auto switched = AppendPaletteSwitch(runner, {
+			.name = theme,
+			.mode = (theme == u"night"_q)
+				? PaletteMode::Night
+				: PaletteMode::Day,
+		});
+		for (const auto &scene : Scenes()) {
+			known.push_back(scene.name);
+			if (all || wanted.contains(scene.name)) {
+				AppendScene(runner, theme, scene);
+			}
+		}
+		[[maybe_unused]] const auto restored = AppendPaletteRestore(
+			runner,
+			switched);
+	}
+	for (const auto &name : wanted) {
+		if (name != u"all"_q && !known.contains(name)) {
+			runner->add({ .name = u"scene names"_q, .run = [=] {
+				Fail(u"unknown scene"_q, name);
+			} });
+		}
+	}
+	return true;
+}
+
+const auto Registered = [] {
+	RegisterScenarioProvider(Setup);
+	return true;
+}();
+
+} // namespace
+
+#endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS

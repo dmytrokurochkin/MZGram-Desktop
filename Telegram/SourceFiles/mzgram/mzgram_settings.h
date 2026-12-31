@@ -15,4 +15,7 @@ namespace Settings {
 // so none of them hides behind Advanced > Experimental.
 [[nodiscard]] Type MZGramId();
 
+// The pages behind its rows, in the order it lists them.
+[[nodiscard]] std::vector<Type> MZGramTopicIds();
+
 } // namespace Settings

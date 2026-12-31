@@ -1438,4 +1438,12 @@ Type MZGramId() {
 	return MZGramSection::Id();
 }
 
+std::vector<Type> MZGramTopicIds() {
+	auto result = std::vector<Type>();
+	for (auto i = 0; i != int(Topics().size()); ++i) {
+		result.push_back(TopicId(i));
+	}
+	return result;
+}
+
 } // namespace Settings
