@@ -141,13 +141,10 @@ Ui::SettingsButton *AddNamedOptionToggle(
 // Material on, replaces it with a clean card gap (full text lives behind "(i)").
 void AddInfoDivider(
 		SectionBuilder &builder,
-		rpl::producer<QString> infoText,
-		bool gapAfter = true) {
+		rpl::producer<QString> infoText) {
 	if (!MZGram::Material::Enabled()) {
 		builder.addSkip();
 		builder.addDividerText(std::move(infoText));
-	} else if (gapAfter) {
-		builder.addSkip(st::mzMaterialSectionGap);
 	}
 }
 
@@ -632,7 +629,7 @@ void BuildArchive(SectionBuilder &builder) {
 		"save_reactions",
 		kOptionSaveReactions,
 		{ u"reactions"_q });
-	AddInfoDivider(builder, Text("saved_media_note"), false);
+	AddInfoDivider(builder, Text("saved_media_note"));
 
 	// Download in advance: the largest file for each kind of chat; when a
 	// message is deleted a file up to 100 MB larger is downloaded then
@@ -674,7 +671,7 @@ void BuildArchive(SectionBuilder &builder) {
 			"archive_limit_channels",
 			u"mzgram/archive-limit-channels"_q);
 	}
-	AddInfoDivider(builder, Text("archive_limits_info"), false);
+	AddInfoDivider(builder, Text("archive_limits_info"));
 
 	// What happened to the downloads, to choose the limits on real data
 	if (!material) {
@@ -699,7 +696,7 @@ void BuildArchive(SectionBuilder &builder) {
 		},
 		.keywords = { u"reset"_q, u"counters"_q },
 	});
-	AddInfoDivider(builder, Text("archive_counters_info"), false);
+	AddInfoDivider(builder, Text("archive_counters_info"));
 
 	// Whose messages are kept; turning one off keeps what was saved
 	if (!material) {
@@ -730,7 +727,7 @@ void BuildArchive(SectionBuilder &builder) {
 		"keep_from_channels",
 		kOptionSaveInChannels,
 		{ u"channels"_q });
-	AddInfoDivider(builder, Text("keep_from_info"), false);
+	AddInfoDivider(builder, Text("keep_from_info"));
 
 	if (material) {
 		AddGroupTitle(builder, Text("mzgram_group_appearance"));
@@ -773,7 +770,7 @@ void BuildArchive(SectionBuilder &builder) {
 		builder,
 		Text("semi_transparent_deleted"),
 		Text("sub_dim_deleted"));
-	AddInfoDivider(builder, Text("archive_look_info"), false);
+	AddInfoDivider(builder, Text("archive_look_info"));
 
 	if (material) {
 		AddGroupTitle(builder, Text("mzgram_group_data"));
@@ -1401,7 +1398,7 @@ void BuildInterface(SectionBuilder &builder) {
 		Text("peer_id"),
 		Text("sub_peer_id"),
 		Text("peer_id_info"));
-	AddInfoDivider(builder, Text("peer_id_info"), false);
+	AddInfoDivider(builder, Text("peer_id_info"));
 
 	// Rows of Telegram's own Settings page, each hidden by its own switch
 	if (!material) {
@@ -1502,7 +1499,7 @@ void BuildAi(SectionBuilder &builder) {
 		},
 		.keywords = { u"ai"_q, u"sign out"_q, u"log out"_q },
 	});
-	AddInfoDivider(builder, Text("ai_info"), false);
+	AddInfoDivider(builder, Text("ai_info"));
 
 	// A button for each site in the main menu, to open it with no message
 	if (!material) {
@@ -1790,6 +1787,9 @@ private:
 				.showOther = std::move(showOther),
 			});
 			Topics()[Index].build(builder);
+			if (MZGram::Material::Enabled()) {
+				builder.addSkip(st::mzMaterialSectionGap);
+			}
 		};
 		this->build(content, buildMethod);
 		Ui::ResizeFitChild(this, content);

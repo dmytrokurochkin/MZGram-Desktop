@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/core_settings.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_dictation_header.h"
 #include "speech/speech_catalog.h"
 #include "speech/speech_settings.h"
@@ -566,7 +567,7 @@ void AddVoiceMethod(
 				value,
 				text,
 				st::settingsSendType),
-			st::settingsSendTypePadding);
+			MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 	};
 	add(kOnDevice, tr::lng_dictation_voice_on_device(tr::now));
 	const auto cloud = add(kCloud, tr::lng_dictation_voice_cloud(tr::now));

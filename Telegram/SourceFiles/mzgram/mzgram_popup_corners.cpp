@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/options.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "ui/painter.h"
 #include "ui/platform/ui_platform_utility.h"
 #include "ui/rp_widget.h"
@@ -130,7 +131,7 @@ void AddPopupRadiusSetting(not_null<Ui::VerticalLayout*> container) {
 		Tr("popup_corners"));
 	const auto slider = container->add(
 		object_ptr<Ui::SettingsSlider>(container, st::settingsSlider),
-		st::settingsBigScalePadding);
+		MZGram::Material::ContentPadding(st::settingsBigScalePadding));
 	auto active = 0;
 	for (auto i = 0; i != int(kPopupRadii.size()); ++i) {
 		slider->addSection(QString::number(kPopupRadii[i]));

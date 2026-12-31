@@ -1175,7 +1175,7 @@ void BuildViewSection(SectionBuilder &builder) {
 					value,
 					text,
 					st::settingsSendType),
-				st::settingsSendTypePadding);
+				MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 		};
 		addSend(false, tr::lng_filters_vertical(tr::now));
 		addSend(true, tr::lng_filters_horizontal(tr::now));
@@ -1213,7 +1213,7 @@ void BuildViewSection(SectionBuilder &builder) {
 					value,
 					text,
 					st::settingsSendType),
-				st::settingsSendTypePadding);
+				MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 		};
 		addMode(Mode::Default, tr::lng_filters_tabs_default(tr::now));
 		addMode(Mode::TextOnly, tr::lng_filters_tabs_text(tr::now));

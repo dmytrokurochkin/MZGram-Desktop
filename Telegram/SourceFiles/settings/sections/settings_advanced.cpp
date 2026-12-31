@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "mtproto/mtp_instance.h"
 #include "platform/platform_specific.h"
 #include "settings/sections/settings_chat.h"
@@ -466,7 +467,7 @@ void BuildWindowCloseBehaviorSection(SectionBuilder &builder) {
 						value,
 						label,
 						st::settingsSendType),
-					st::settingsSendTypePadding);
+					MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 			};
 
 			addRadio(

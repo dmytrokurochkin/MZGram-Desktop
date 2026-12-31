@@ -106,6 +106,9 @@ not_null<Ui::FlatLabel*> AddSubsectionTitle(
 		padding);
 	if (MZGram::Material::Enabled()) {
 		result->setProperty("mzMaterialHeader", true);
+
+		// Settings pages give it a height where a card needs an inner edge.
+		AddSkip(container, 0);
 	}
 	return result;
 }

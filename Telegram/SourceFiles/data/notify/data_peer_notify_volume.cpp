@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_thread.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/settings_common.h"
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/labels.h"
@@ -98,7 +99,7 @@ void AddRingtonesVolumeSlider(
 
 	volumeWrap->entity()->add(
 		std::move(sliderWithLabel.widget),
-		st::settingsBigScalePadding);
+		MZGram::Material::ContentPadding(st::settingsBigScalePadding));
 
 	const auto updateLabel = [=](int volume) {
 		label->setText(QString::number(volume) + '%');

@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 using "ui/basic.style";
 using "chat_helpers/chat_helpers.style";
 using "window/window.style";
+using "info/info.style";
+using "ui/controls/userpic_button.style";
 
 // Material 3 tokens for MZGram Desktop (Variant A - Dense Desktop).
 // All dimensions scale with Telegram Desktop's interface scale (100/150/200%).
@@ -30,6 +32,8 @@ mzMaterialInnerCornerRadius: 4px;
 mzMaterialRowGap: 2px;
 mzMaterialRowRadius: 12px;
 mzMaterialSectionGap: 16px;
+mzMaterialContentPadding: 8px;
+mzMaterialTextToCard: 4px;
 mzMaterialRowIconLeft: 30px;
 mzMaterialRowLeftNoIcon: 30px;
 mzMaterialRowLeftWithIcon: 68px;
@@ -92,7 +96,6 @@ mzMaterialSwitchHeight: 26px;
 mzMaterialSwitchOutline: 2px;
 mzMaterialSwitchThumbOff: 14px;
 mzMaterialSwitchThumbOn: 20px;
-mzMaterialSwitchCheckStroke: 2px;
 mzMaterialSwitchRightPadding: 16px;
 
 // M3 slider (matching Android SLIDER_STYLE_M3 proportions).
@@ -137,6 +140,11 @@ mzMaterialComposeField: InputField(historyComposeField) {
 	border: 0px;
 	borderActive: 0px;
 	borderRadius: 0px;
+}
+mzMaterialChatHeaderUserpic: UserpicButton(defaultUserpicButton) {
+	size: size(50px, topBarHeight);
+	photoSize: 38px;
+	photoPosition: point(0px, -1px);
 }
 mzMaterialComposeRadius: 20px;
 mzMaterialComposeMargin: margins(6px, 6px, 6px, 6px);

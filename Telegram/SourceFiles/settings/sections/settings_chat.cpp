@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -389,7 +390,8 @@ void ColorsPalette::updateInnerGeometry() {
 	}
 	const auto inner = _outer->entity();
 	const auto size = st::settingsAccentColorSize;
-	const auto padding = st::settingsButtonNoIcon.padding;
+	const auto padding = MZGram::Material::ContentPadding(
+			st::settingsButtonNoIcon.padding);
 	const auto width = inner->width() - padding.left() - padding.right();
 	if (width < size * count) {
 		return;
@@ -1012,7 +1014,7 @@ void BuildSupportSection(SectionBuilder &builder) {
 					value,
 					label,
 					st::settingsSendType),
-				st::settingsSendTypePadding);
+				MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 		};
 		addRadio(SwitchType::None, "Just send the reply");
 		addRadio(SwitchType::Next, "Send and switch to next");
@@ -1103,7 +1105,7 @@ void BuildSupportSection(SectionBuilder &builder) {
 					option.days,
 					option.label,
 					st::settingsSendType),
-				st::settingsSendTypePadding);
+				MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 		}
 		group->setChangedCallback([=](int days) {
 			controller->session().settings().setSupportChatsTimeSlice(
@@ -1249,7 +1251,7 @@ void SetupMessages(
 				value,
 				text,
 				st::settingsSendType),
-			st::settingsSendKeyPadding);
+			MZGram::Material::ContentPadding(st::settingsSendKeyPadding));
 	};
 	const auto sendEnter = addSend(
 		SendByType::Enter,
@@ -1293,7 +1295,7 @@ void SetupMessages(
 				value,
 				text,
 				st::settingsSendType),
-			st::settingsSendTypePadding);
+			MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 	};
 	addQuick(Quick::Reply, tr::lng_settings_chat_quick_action_reply(tr::now));
 	const auto react = addQuick(
@@ -1412,7 +1414,7 @@ void SetupMessages(
 			tr::lng_settings_chat_corner_reply(tr::now),
 			Core::App().settings().cornerReply(),
 			st::settingsCheckbox),
-		st::settingsCheckboxPadding);
+		MZGram::Material::ContentPadding(st::settingsCheckboxPadding));
 	cornerReply->checkedChanges(
 	) | rpl::on_next([=](bool checked) {
 		Core::App().settings().setCornerReply(checked);
@@ -1431,7 +1433,7 @@ void SetupMessages(
 			tr::lng_settings_chat_corner_reaction(tr::now),
 			Core::App().settings().cornerReaction(),
 			st::settingsCheckbox),
-		st::settingsCheckboxPadding);
+		MZGram::Material::ContentPadding(st::settingsCheckboxPadding));
 	cornerReaction->checkedChanges(
 	) | rpl::on_next([=](bool checked) {
 		Core::App().settings().setCornerReaction(checked);
@@ -1450,7 +1452,7 @@ void SetupMessages(
 			tr::lng_settings_pull_to_next_channel(tr::now),
 			Core::App().settings().pullToNextChannel(),
 			st::settingsCheckbox),
-		st::settingsCheckboxPadding);
+		MZGram::Material::ContentPadding(st::settingsCheckboxPadding));
 	pullToNext->checkedChanges(
 	) | rpl::on_next([=](bool checked) {
 		Core::App().settings().setPullToNextChannel(checked);
@@ -1478,7 +1480,7 @@ void SetupChatBackground(
 		HighlightRegistry *highlights) {
 	const auto row = container->add(
 		object_ptr<BackgroundRow>(container, controller),
-		st::settingsBackgroundPadding);
+		MZGram::Material::ContentPadding(st::settingsBackgroundPadding));
 
 	if (highlights) {
 		highlights->push_back({
@@ -1518,7 +1520,7 @@ void SetupChatBackground(
 				tr::lng_settings_bg_tile(tr::now),
 				background->tile(),
 				st::settingsCheckbox),
-			st::settingsSendTypePadding));
+			MZGram::Material::ContentPadding(st::settingsSendTypePadding)));
 	const auto adaptive = inner->add(
 		object_ptr<Ui::SlideWrap<Ui::Checkbox>>(
 			inner,
@@ -1527,7 +1529,7 @@ void SetupChatBackground(
 				tr::lng_settings_adaptive_wide(tr::now),
 				Core::App().settings().adaptiveForWide(),
 				st::settingsCheckbox),
-			st::settingsSendTypePadding));
+			MZGram::Material::ContentPadding(st::settingsSendTypePadding)));
 
 	tile->entity()->checkedChanges(
 	) | rpl::on_next([=](bool checked) {
@@ -1733,7 +1735,7 @@ void SetupChatListQuickAction(
 		button->sizeValue(
 		) | rpl::on_next([=, left = st.iconLeft](QSize size) {
 			icon->moveToLeft(
-				left,
+				MZGram::Material::SettingsRowIconLeft(button, left),
 				(size.height() - icon->height()) / 2,
 				size.width());
 		}, icon->lifetime());
@@ -1824,7 +1826,7 @@ void SetupDefaultThemes(
 				tr::lng_settings_theme_system_accent_color(tr::now),
 				Core::App().settings().systemAccentColorEnabled(),
 				st::settingsCheckbox)),
-		st::settingsCheckboxPadding);
+		MZGram::Material::ContentPadding(st::settingsCheckboxPadding));
 	systemAccentWrap->setDuration(0);
 
 	const auto chosen = [] {
@@ -1995,7 +1997,8 @@ void SetupDefaultThemes(
 	) | rpl::on_next([buttons = std::move(buttons)](int width) {
 		Expects(!buttons.empty());
 
-		const auto padding = st::settingsButtonNoIcon.padding;
+		const auto padding = MZGram::Material::ContentPadding(
+			st::settingsButtonNoIcon.padding);
 		width -= padding.left() + padding.right();
 		const auto desired = st::settingsThemePreviewSize.width();
 		const auto count = int(buttons.size());
@@ -2089,7 +2092,8 @@ void SetupCloudThemes(
 		showAll->widthValue()
 	) | rpl::on_next([=](int top, int outerWidth, int width) {
 		showAll->moveToRight(
-			st::defaultSubsectionTitlePadding.left(),
+			MZGram::Material::ContentPadding(
+				st::defaultSubsectionTitlePadding).left(),
 			top,
 			outerWidth);
 	}, showAll->lifetime());
@@ -2101,11 +2105,11 @@ void SetupCloudThemes(
 		controller);
 	inner->add(
 		list->takeWidget(),
-		style::margins(
+		MZGram::Material::ContentPadding(style::margins(
 			st::settingsButtonNoIcon.padding.left(),
 			0,
 			st::settingsButtonNoIcon.padding.right(),
-			0));
+			0)));
 
 	list->allShown(
 	) | rpl::on_next([=](bool shown) {

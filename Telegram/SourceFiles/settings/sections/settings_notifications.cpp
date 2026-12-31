@@ -881,6 +881,7 @@ NotifyViewCheckboxes SetupNotifyViewOptions(
 		container,
 		object_ptr<Ui::RpWidget>(container)));
 	const auto widget = wrap->entity();
+	widget->setProperty("mzMaterialCardRow", true);
 
 	const auto makeCheckbox = [&](const QString &text, bool checked) {
 		return Ui::MakeChatServiceCheckbox(
@@ -936,6 +937,7 @@ NotifyViewCheckboxes SetupNotifyViewOptions(
 			p,
 			st::notifyPreviewMargins.left(),
 			st::notifyPreviewMargins.top());
+		MZGram::Material::MaskCardRow(p, widget);
 	}, widget->lifetime());
 
 	name->checkedChanges(
@@ -1532,7 +1534,7 @@ void BuildSystemIntegrationAndAdvancedSection(SectionBuilder &builder) {
 					kDefaultDisplayIndex,
 					tr::lng_settings_notifications_display_default(tr::now),
 					st::settingsSendType),
-				st::settingsSendTypePadding);
+				MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 
 			for (auto i = 0; i < screens.size(); ++i) {
 				const auto &screen = screens[i];
@@ -1551,7 +1553,7 @@ void BuildSystemIntegrationAndAdvancedSection(SectionBuilder &builder) {
 						i,
 						label,
 						st::settingsSendType),
-					st::settingsSendTypePadding);
+					MZGram::Material::ContentPadding(st::settingsSendTypePadding));
 			}
 			group->setChangedCallback([=](int selectedIndex) {
 				if (selectedIndex == kDefaultDisplayIndex) {
@@ -1590,7 +1592,7 @@ void BuildSystemIntegrationAndAdvancedSection(SectionBuilder &builder) {
 
 		const auto countSlider = advancedWrap->add(
 			object_ptr<Ui::SettingsSlider>(advancedWrap, st::settingsSlider),
-			st::settingsBigScalePadding);
+			MZGram::Material::ContentPadding(st::settingsBigScalePadding));
 		for (int i = 0; i != kMaxNotificationsCount; ++i) {
 			countSlider->addSection(QString::number(i + 1));
 		}

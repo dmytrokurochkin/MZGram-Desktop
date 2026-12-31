@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/edit_privacy_box.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_privacy_security.h"
 #include "settings/settings_common.h"
 #include "settings/settings_common_session.h"
@@ -570,7 +571,7 @@ Ui::Checkbox *SectionBuilder::addCheckbox(CheckboxArgs &&args) {
 		.factory = factory,
 		.id = std::move(args.id),
 		.title = rpl::duplicate(args.title),
-		.margin = st::settingsCheckboxPadding,
+		.margin = MZGram::Material::ContentPadding(st::settingsCheckboxPadding),
 		.highlight = std::move(args.highlight),
 		.shown = std::move(args.shown),
 		.keywords = std::move(args.keywords),

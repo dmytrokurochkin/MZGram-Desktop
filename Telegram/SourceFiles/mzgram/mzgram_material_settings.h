@@ -14,8 +14,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QRect>
 #include <QtCore/QString>
+#include <QtGui/QColor>
+
+#include <optional>
 
 class QPainter;
+class QPainterPath;
+class QRectF;
 class QWidget;
 
 namespace style {
@@ -141,6 +146,25 @@ void MarkCardRow(not_null<Ui::RpWidget*> widget);
 	not_null<const QWidget*> row,
 	bool over = false);
 
+// For a custom row that fills itself edge to edge: covers with the page tone
+// what sticks out of the card. Call at the end of its paintEvent.
+void MaskCardRow(QPainter &p, not_null<const QWidget*> row);
+
+// The outline of one row of a card.
+[[nodiscard]] QPainterPath CardRowPath(
+	const QRectF &cardRect,
+	float64 rTop,
+	float64 rBot);
+
+// Side padding of a checkbox or a slider added right to a Settings page, so
+// that it starts on the same line as the text of the rows. Stock padding when
+// Material is disabled.
+[[nodiscard]] style::margins ContentPadding(const style::margins &stock);
+
+// The tone of the decorated page shown inside host (Info::WrapWidget), to
+// paint the title bar and the bottom edge of the layer as one with it.
+[[nodiscard]] std::optional<QColor> PageTone(const QWidget *host);
+
 // Paints a Material 3 switch centered inside rect (RTL-aware via outerWidth).
 void PaintMaterialSwitch(
 	QPainter &p,
@@ -149,12 +173,18 @@ void PaintMaterialSwitch(
 	float64 progress,
 	bool disabled);
 
+enum class PageKind {
+	Settings, // Distances between cards are brought to one rhythm.
+	Profile, // Only the look of rows, the page keeps its own layout.
+};
+
 // Decorates a Settings page with M3 tonal backdrop, grouped rounded cards,
 // rounded row edges, M3 switches and keyboard focus rings.
 // No-op when Material Design is disabled.
 void DecorateSettingsPage(
 	not_null<Ui::RpWidget*> page,
-	not_null<Ui::RpWidget*> inner);
+	not_null<Ui::RpWidget*> inner,
+	PageKind kind);
 
 // Decorates the Info::TopBar search field with an M3 tonal pill container.
 // No-op when Material Design is disabled.

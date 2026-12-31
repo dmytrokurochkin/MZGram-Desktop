@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/weak_qptr.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_page.h"
 #include "ui/effects/animations.h"
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
@@ -218,50 +219,15 @@ struct GroupEdges {
 	if (!hasBelow && (parent->height() - rowBottom) <= kMaxGap) {
 		scanParent(ResolveLayoutItem(parent), false, true);
 	}
-	return { .top = !hasAbove, .bottom = !hasBelow };
-}
-
-[[nodiscard]] QPainterPath BuildCardRowPath(
-		const QRectF &cardRect,
-		float64 rTop,
-		float64 rBot) {
-	auto path = QPainterPath();
-	if (rTop <= 0. && rBot <= 0.) {
-		path.addRect(cardRect);
-		return path;
-	}
-	path.moveTo(cardRect.left() + rTop, cardRect.top());
-	path.lineTo(cardRect.right() - rTop, cardRect.top());
-	if (rTop > 0.) {
-		path.quadTo(
-			cardRect.topRight(),
-			QPointF(cardRect.right(), cardRect.top() + rTop));
-	}
-	path.lineTo(cardRect.right(), cardRect.bottom() - rBot);
-	if (rBot > 0.) {
-		path.quadTo(
-			cardRect.bottomRight(),
-			QPointF(cardRect.right() - rBot, cardRect.bottom()));
-	}
-	path.lineTo(cardRect.left() + rBot, cardRect.bottom());
-	if (rBot > 0.) {
-		path.quadTo(
-			cardRect.bottomLeft(),
-			QPointF(cardRect.left(), cardRect.bottom() - rBot));
-	}
-	path.lineTo(cardRect.left(), cardRect.top() + rTop);
-	if (rTop > 0.) {
-		path.quadTo(
-			cardRect.topLeft(),
-			QPointF(cardRect.left() + rTop, cardRect.top()));
-	}
-	path.closeSubpath();
-	return path;
+	return {
+		.top = !hasAbove && !row->property(kJoinAboveProp).toBool(),
+		.bottom = !hasBelow && !row->property(kJoinBelowProp).toBool(),
+	};
 }
 
 [[nodiscard]] bool HasCardAncestor(const QWidget *w) {
 	for (auto p = w; p != nullptr; p = p->parentWidget()) {
-		if (IsDirectCardRow(p)) {
+		if (IsDirectCardRow(p) || p->property(kOnCardProp).toBool()) {
 			return true;
 		}
 	}
@@ -394,7 +360,7 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 
 		const auto rTop = std::min(edges.top ? outerR : innerR, cardH / 2.);
 		const auto rBot = std::min(edges.bottom ? outerR : innerR, cardH / 2.);
-		const auto inner = BuildCardRowPath(cardRect, rTop, rBot);
+		const auto inner = CardRowPath(cardRect, rTop, rBot);
 
 		p.setPen(Qt::NoPen);
 		p.setBrush(pageBg);
@@ -473,6 +439,33 @@ void AttachToButton(not_null<Ui::SettingsButton*> button) {
 	Ui::CreateChild<RowOverlay>(button.get());
 }
 
+// The card surface of a row that is not a SettingsButton, by its neighbors.
+// Labels give their layouts side margins, the card must not move with them.
+[[nodiscard]] QPainterPath CustomRowPath(not_null<const QWidget*> row) {
+	const auto widget = dynamic_cast<const Ui::RpWidget*>(row.get());
+	const auto full = widget
+		? row->rect().marginsRemoved(widget->getMargins())
+		: row->rect();
+	const auto marginX = st::mzMaterialCardMargin.left();
+	const auto halfGap = float64(st::mzMaterialRowGap) / 2.;
+	const auto edges = ComputeGroupEdges(row);
+	const auto rect = QRectF(full).marginsRemoved({
+		float64(marginX),
+		edges.top ? 0. : halfGap,
+		float64(marginX),
+		edges.bottom ? 0. : halfGap,
+	});
+	if (rect.width() <= 4. || rect.height() <= 0.) {
+		return QPainterPath();
+	}
+	const auto outerR = float64(st::mzMaterialCardRadius);
+	const auto innerR = float64(st::mzMaterialInnerCornerRadius);
+	return CardRowPath(
+		rect,
+		std::min(edges.top ? outerR : innerR, rect.height() / 2.),
+		std::min(edges.bottom ? outerR : innerR, rect.height() / 2.));
+}
+
 // Paints a Material 3 card surface behind a custom non-SettingsButton card
 // row (e.g. the interface scale slider row), matching 14px side margins,
 // 2px neighbor gaps and 18px/4px outer/inner corner radii.
@@ -515,32 +508,15 @@ bool CardRowBackdrop::eventFilter(QObject *o, QEvent *e) {
 }
 
 void CardRowBackdrop::paintEvent(QPaintEvent *e) {
-	const auto w = width();
-	const auto h = height();
-	const auto marginX = st::mzMaterialCardMargin.left();
-	const auto halfGap = float64(st::mzMaterialRowGap) / 2.;
-	const auto edges = ComputeGroupEdges(_row);
-	const auto topInset = edges.top ? 0. : halfGap;
-	const auto botInset = edges.bottom ? 0. : halfGap;
-	const auto cardH = std::max(0., float64(h) - topInset - botInset);
-	if (w <= marginX * 2 + 4 || cardH <= 0.) {
+	const auto path = CustomRowPath(_row);
+	if (path.isEmpty()) {
 		return;
 	}
-	const auto outerR = float64(st::mzMaterialCardRadius);
-	const auto innerR = float64(st::mzMaterialInnerCornerRadius);
-	const auto rTop = std::min(edges.top ? outerR : innerR, cardH / 2.);
-	const auto rBot = std::min(edges.bottom ? outerR : innerR, cardH / 2.);
-	const auto cardRect = QRectF(
-		float64(marginX),
-		topInset,
-		float64(w - marginX * 2),
-		cardH);
-
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
 	p.setPen(Qt::NoPen);
 	p.setBrush(Color(Colors().surface));
-	p.drawPath(BuildCardRowPath(cardRect, rTop, rBot));
+	p.drawPath(path);
 }
 
 // Transparent overlay on top of Ui::ContinuousSlider inside Settings:
@@ -720,8 +696,11 @@ void DividerMaskOverlay::paintEvent(QPaintEvent *e) {
 }
 
 [[nodiscard]] bool IsPlainProfileDivider(not_null<QWidget*> widget) {
+	// Not our own masks: each would get one more mask inside, endlessly.
 	const auto name = QByteArray(typeid(*widget).name());
-	if (!name.contains("::Divider")) {
+	if (dynamic_cast<DividerMaskOverlay*>(widget.get())
+		|| (!name.contains("::Divider")
+			&& !dynamic_cast<Ui::BoxContentDivider*>(widget.get()))) {
 		return false;
 	}
 	for (const auto child : widget->children()) {
@@ -736,19 +715,42 @@ void DividerMaskOverlay::paintEvent(QPaintEvent *e) {
 // SettingsButtons, plus paints the tonal surfaceLow backdrop on the container.
 class SettingsTreeWatcher final : public QObject {
 public:
-	explicit SettingsTreeWatcher(not_null<QWidget*> root);
+	SettingsTreeWatcher(not_null<QWidget*> root, PageKind kind);
 
 protected:
 	bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
 	void scan(not_null<QWidget*> widget);
+	void scheduleLayout();
+
+	std::unique_ptr<PageLayout> _layout;
+	bool _layoutScheduled = false;
 
 };
 
-SettingsTreeWatcher::SettingsTreeWatcher(not_null<QWidget*> root)
-: QObject(root.get()) {
+SettingsTreeWatcher::SettingsTreeWatcher(
+	not_null<QWidget*> root,
+	PageKind kind)
+: QObject(root.get())
+, _layout((kind == PageKind::Settings)
+	? std::make_unique<PageLayout>(root.get())
+	: nullptr) {
 	scan(root);
+	if (_layout) {
+		_layout->apply();
+	}
+}
+
+void SettingsTreeWatcher::scheduleLayout() {
+	if (!_layout || _layoutScheduled) {
+		return;
+	}
+	_layoutScheduled = true;
+	InvokeQueued(this, [=] {
+		_layout->apply();
+		_layoutScheduled = false;
+	});
 }
 
 void SettingsTreeWatcher::scan(not_null<QWidget*> widget) {
@@ -779,6 +781,13 @@ void SettingsTreeWatcher::scan(not_null<QWidget*> widget) {
 
 bool SettingsTreeWatcher::eventFilter(QObject *o, QEvent *e) {
 	const auto type = e->type();
+	if (type == QEvent::ChildAdded
+		|| type == QEvent::ChildRemoved
+		|| type == QEvent::Resize
+		|| type == QEvent::ShowToParent
+		|| type == QEvent::HideToParent) {
+		scheduleLayout();
+	}
 	if (type == QEvent::ChildAdded) {
 		const auto ce = static_cast<QChildEvent*>(e);
 		if (const auto childWidget = qobject_cast<QWidget*>(ce->child())) {
@@ -899,6 +908,44 @@ void SearchPillBackdrop::paintEvent(QPaintEvent *e) {
 
 } // namespace
 
+QPainterPath CardRowPath(
+		const QRectF &cardRect,
+		float64 rTop,
+		float64 rBot) {
+	auto path = QPainterPath();
+	if (rTop <= 0. && rBot <= 0.) {
+		path.addRect(cardRect);
+		return path;
+	}
+	path.moveTo(cardRect.left() + rTop, cardRect.top());
+	path.lineTo(cardRect.right() - rTop, cardRect.top());
+	if (rTop > 0.) {
+		path.quadTo(
+			cardRect.topRight(),
+			QPointF(cardRect.right(), cardRect.top() + rTop));
+	}
+	path.lineTo(cardRect.right(), cardRect.bottom() - rBot);
+	if (rBot > 0.) {
+		path.quadTo(
+			cardRect.bottomRight(),
+			QPointF(cardRect.right() - rBot, cardRect.bottom()));
+	}
+	path.lineTo(cardRect.left() + rBot, cardRect.bottom());
+	if (rBot > 0.) {
+		path.quadTo(
+			cardRect.bottomLeft(),
+			QPointF(cardRect.left(), cardRect.bottom() - rBot));
+	}
+	path.lineTo(cardRect.left(), cardRect.top() + rTop);
+	if (rTop > 0.) {
+		path.quadTo(
+			cardRect.topLeft(),
+			QPointF(cardRect.left() + rTop, cardRect.top()));
+	}
+	path.closeSubpath();
+	return path;
+}
+
 void PaintMaterialSwitch(
 		QPainter &p,
 		const QRect &rect,
@@ -970,26 +1017,6 @@ void PaintMaterialSwitch(
 	p.setPen(Qt::NoPen);
 	p.setBrush(thumbCol);
 	p.drawEllipse(rtlThumb);
-
-	// Crisp checkmark inside the active thumb when toggled on.
-	if (t > 0.55) {
-		const auto checkAlpha = (t - 0.55) / 0.45;
-		auto checkCol = onTrack;
-		checkCol.setAlphaF(checkCol.alphaF() * checkAlpha);
-		const auto tcx = rtlThumb.center().x();
-		const auto tcy = rtlThumb.center().y();
-		const auto s = thumbDia * 0.24;
-		auto pen = QPen(checkCol, float64(st::mzMaterialSwitchCheckStroke));
-		pen.setCapStyle(Qt::RoundCap);
-		pen.setJoinStyle(Qt::RoundJoin);
-		p.setPen(pen);
-		p.setBrush(Qt::NoBrush);
-		auto checkPath = QPainterPath();
-		checkPath.moveTo(tcx - s * 1.05, tcy + s * 0.05);
-		checkPath.lineTo(tcx - s * 0.25, tcy + s * 0.85);
-		checkPath.lineTo(tcx + s * 1.15, tcy - s * 0.75);
-		p.drawPath(checkPath);
-	}
 
 	if (disabled) {
 		p.setOpacity(prevOpacity);
@@ -1460,7 +1487,21 @@ void DecorateTopicRow(
 		}
 
 		if (infoBtn) {
-			const auto shownTitleW = std::min(button->fullTextWidth(), maxTitleW);
+			// Right after the text of the first line, a long title included.
+			const auto shownTitleW = [&] {
+				if (wrappedTitle) {
+					const auto lines = Ui::Text::String(
+						button->st().style,
+						button->accessibilityName(),
+						kDefaultTextOptions,
+						1
+					).countLineWidths(maxTitleW);
+					if (!lines.empty()) {
+						return std::min(lines.front(), maxTitleW);
+					}
+				}
+				return std::min(button->fullTextWidth(), maxTitleW);
+			}();
 			const auto iconLeft = textLeft + shownTitleW + infoGap;
 			const auto hitPadX = (infoHit - infoIcon) / 2;
 			const auto minX = textLeft;
@@ -1503,8 +1544,11 @@ void DecorateSubsectionTitle(
 	if (!Enabled() || !container || !bool(fullInfoText) || container->count() <= 0) {
 		return;
 	}
-	const auto titleLabel = dynamic_cast<Ui::FlatLabel*>(
-		container->widgetAt(container->count() - 1).get());
+	// The title is followed by an empty spacer, see Ui::AddSubsectionTitle.
+	const auto titleLabel = (container->count() < 2)
+		? nullptr
+		: dynamic_cast<Ui::FlatLabel*>(
+			container->widgetAt(container->count() - 2).get());
 	if (!titleLabel) {
 		return;
 	}
@@ -1587,28 +1631,11 @@ bool PaintCardRowBackground(
 	if (!Enabled()) {
 		return false;
 	}
-	const auto w = row->width();
-	const auto h = row->height();
-	const auto marginX = st::mzMaterialCardMargin.left();
-	const auto halfGap = float64(st::mzMaterialRowGap) / 2.;
-	const auto edges = ComputeGroupEdges(row);
-	const auto topInset = edges.top ? 0. : halfGap;
-	const auto botInset = edges.bottom ? 0. : halfGap;
-	const auto cardH = std::max(0., float64(h) - topInset - botInset);
-	if (w <= marginX * 2 + 4 || cardH <= 0.) {
+	const auto path = CustomRowPath(row);
+	if (path.isEmpty()) {
 		return true;
 	}
-	const auto outerR = float64(st::mzMaterialCardRadius);
-	const auto innerR = float64(st::mzMaterialInnerCornerRadius);
-	const auto rTop = std::min(edges.top ? outerR : innerR, cardH / 2.);
-	const auto rBot = std::min(edges.bottom ? outerR : innerR, cardH / 2.);
-	const auto cardRect = QRectF(
-		float64(marginX),
-		topInset,
-		float64(w - marginX * 2),
-		cardH);
 	const auto &colors = Colors();
-	const auto path = BuildCardRowPath(cardRect, rTop, rBot);
 	auto hq = PainterHighQualityEnabler(p);
 	p.setPen(Qt::NoPen);
 	p.setBrush(Color(colors.surface));
@@ -1620,15 +1647,53 @@ bool PaintCardRowBackground(
 	return true;
 }
 
+void MaskCardRow(QPainter &p, not_null<const QWidget*> row) {
+	if (!Enabled()) {
+		return;
+	}
+	auto outer = QPainterPath();
+	outer.addRect(QRectF(row->rect()));
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(Color(Colors().surfaceLow));
+	p.drawPath(outer.subtracted(CustomRowPath(row)));
+}
+
+style::margins ContentPadding(const style::margins &stock) {
+	if (!Enabled()) {
+		return stock;
+	}
+	const auto side = st::mzMaterialRowRightPadding;
+	return style::margins(
+		side,
+		stock.top(),
+		std::max(stock.right(), side),
+		stock.bottom());
+}
+
+std::optional<QColor> PageTone(const QWidget *host) {
+	if (!Enabled() || !host) {
+		return std::nullopt;
+	}
+	for (const auto child : host->children()) {
+		const auto w = qobject_cast<const QWidget*>(child);
+		if (w && w->property("mzMaterialSurfaceLow").toBool()) {
+			return Color(Colors().surfaceLow);
+		}
+	}
+	return std::nullopt;
+}
+
 void DecorateSettingsPage(
 		not_null<Ui::RpWidget*> page,
-		not_null<Ui::RpWidget*> inner) {
+		not_null<Ui::RpWidget*> inner,
+		PageKind kind) {
 	if (!Enabled()) {
 		return;
 	}
 	page->setProperty("mzMaterialSurfaceLow", true);
 	inner->setProperty("mzMaterialSurfaceLow", true);
-	Ui::CreateChild<SettingsTreeWatcher>(inner.get());
+	Ui::CreateChild<SettingsTreeWatcher>(inner.get(), kind);
 }
 
 void DecorateTopBarSearch(

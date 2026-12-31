@@ -230,7 +230,10 @@ Widget::Widget(
 	setupTabsStripFloat();
 
 	// MZGram: Material 3 grouped cards and tonal backdrop on profile screens.
-	MZGram::Material::DecorateSettingsPage(this, _inner);
+	MZGram::Material::DecorateSettingsPage(
+		this,
+		_inner,
+		MZGram::Material::PageKind::Profile);
 }
 
 void Widget::setupTabsStripFloat() {

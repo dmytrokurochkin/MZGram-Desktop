@@ -1886,6 +1886,8 @@ PRIVATE
     mzgram/mzgram_material_common.h
     mzgram/mzgram_material_dialogs.cpp
     mzgram/mzgram_material_dialogs.h
+    mzgram/mzgram_material_page.cpp
+    mzgram/mzgram_material_page.h
     mzgram/mzgram_material_rules.cpp
     mzgram/mzgram_material_rules.h
     mzgram/mzgram_material_settings.cpp

@@ -165,7 +165,10 @@ Widget::Widget(
 	}
 
 	// MZGram: Material 3 grouped cards, switches and tonal backdrop.
-	MZGram::Material::DecorateSettingsPage(this, _inner);
+	MZGram::Material::DecorateSettingsPage(
+		this,
+		_inner,
+		MZGram::Material::PageKind::Settings);
 }
 
 Widget::~Widget() = default;
