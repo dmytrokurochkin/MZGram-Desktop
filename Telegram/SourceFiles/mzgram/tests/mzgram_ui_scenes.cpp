@@ -18,6 +18,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // position and size of every visible widget. To add a screen, add an entry
 // to Scenes().
 
+#include "api/api_authorizations.h"
+#include "apiwrap.h"
 #include "base/options.h"
 #include "base/unixtime.h"
 #include "core/application.h"
@@ -42,11 +44,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_settings.h"
+#include "settings/sections/settings_active_sessions.h"
 #include "settings/sections/settings_advanced.h"
+#include "settings/sections/settings_blocked_peers.h"
+#include "settings/sections/settings_business.h"
 #include "settings/sections/settings_chat.h"
+#include "settings/sections/settings_dictation.h"
 #include "settings/sections/settings_folders.h"
+#include "settings/sections/settings_global_ttl.h"
+#include "settings/sections/settings_information.h"
+#include "settings/sections/settings_local_passcode.h"
+#include "settings/sections/settings_local_storage.h"
 #include "settings/sections/settings_notifications.h"
 #include "settings/sections/settings_privacy_security.h"
+#include "settings/sections/settings_shortcuts.h"
+#include "settings/sections/settings_stickers.h"
 #include "storage/storage_account.h"
 #include "test/test_capture.h"
 #include "test/test_log.h"
@@ -58,6 +70,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/generic_box.h"
 #include "ui/style/style_core_scale.h"
 #include "ui/widgets/scroll_area.h"
+#include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
@@ -74,6 +87,7 @@ using namespace Test;
 constexpr auto kSelf = uint64(1000);
 constexpr auto kDirectChat = uint64(1001);
 constexpr auto kGroup = uint64(2001);
+constexpr auto kChannel = uint64(2002);
 constexpr auto kSettle = crl::time(700);
 
 [[nodiscard]] QStringList List(const char *name, const QString &fallback) {
@@ -444,7 +458,7 @@ struct Chat {
 		result.back().lines.push_back({ .text = text, .minutes = minutes });
 		return result.back();
 	};
-	auto &news = simple(2002, u"City news"_q, {}, u"The new bridge opens for pedestrians this weekend, cars will follow in spring"_q, 33);
+	auto &news = simple(kChannel, u"City news"_q, {}, u"The new bridge opens for pedestrians this weekend, cars will follow in spring"_q, 33);
 	news.channel = news.broadcast = news.muted = true;
 	news.lines.push_back(news.lines.front());
 	news.unread = 1;
@@ -522,6 +536,51 @@ void FillData() {
 		filter(3, u"Groups"_q, Flag::f_groups),
 		filter(4, u"News"_q, Flag::f_broadcasts),
 	};
+}
+
+// A theme made by a user: few colors, all the rest are the defaults of the
+// palette, with an accent of a middle tone.
+void ApplyCustomTheme() {
+	const auto path = ScreenshotsDir() + u"../custom.tdesktop-palette"_q;
+	auto file = QFile(path);
+	if (file.open(QIODevice::WriteOnly)) {
+		file.write(R"(windowBg: #2b2118;
+windowFg: #f3e6d3;
+windowBgOver: #3a2d21;
+windowBgRipple: #4a3a2b;
+windowFgOver: #f3e6d3;
+windowSubTextFg: #b59f86;
+windowSubTextFgOver: #c4ae95;
+windowBoldFg: #fff4e2;
+windowBoldFgOver: #fff4e2;
+windowBgActive: #d98324;
+windowFgActive: #ffffff;
+windowActiveTextFg: #f0a04b;
+windowShadowFg: #000000;
+boxTitleFg: #fff4e2;
+boxTextFg: #f3e6d3;
+placeholderFg: #8f7a63;
+sideBarBg: #211810;
+sideBarBgActive: #3a2d21;
+sideBarBadgeBg: #d98324;
+checkboxFg: #8f7a63;
+menuIconFg: #b59f86;
+menuIconFgOver: #d8c2a8;
+dialogsBg: #2b2118;
+dialogsBgActive: #8a5215;
+historyComposeAreaBg: #2b2118;
+msgInBg: #3a2d21;
+msgOutBg: #6b4414;
+historyTextInFg: #f3e6d3;
+historyTextOutFg: #fff4e2;
+)");
+		file.close();
+	}
+	if (!Window::Theme::Apply(path)) {
+		Fail(u"custom theme"_q, u"was not applied"_q);
+		return;
+	}
+	Window::Theme::KeepApplied();
 }
 
 void SignIn() {
@@ -624,6 +683,49 @@ void Audit(QWidget *root, const QString &name) {
 	for (const auto &line : lines) {
 		LogRaw(u"UI_WARNING: %1: %2"_q.arg(name, line));
 	}
+}
+
+// The list of devices comes only from a server, a scene fills it itself.
+template <typename Tag, typename Tag::Type Field>
+struct Reach {
+	friend typename Tag::Type Get(Tag) {
+		return Field;
+	}
+};
+struct SessionsList {
+	using Type = Api::Authorizations::List Api::Authorizations::*;
+	friend Type Get(SessionsList);
+};
+struct SessionsTime {
+	using Type = crl::time Api::Authorizations::*;
+	friend Type Get(SessionsTime);
+};
+template struct Reach<SessionsList, &Api::Authorizations::_list>;
+template struct Reach<SessionsTime, &Api::Authorizations::_lastReceived>;
+
+void FillSessions() {
+	auto &api = Session().api().authorizations();
+	const auto now = base::unixtime::now();
+	const auto entry = [&](uint64 hash, QString name, QString info) {
+		auto result = Api::Authorizations::Entry();
+		result.hash = hash;
+		result.apiId = 2040;
+		result.name = name;
+		result.info = info;
+		result.active = hash ? u"12:40"_q : u"online"_q;
+		result.activeTime = now - TimeId(hash) * 3600;
+		result.ip = u"192.0.2.1"_q;
+		result.location = u"Kyiv, Ukraine"_q;
+		result.system = u"Windows 11"_q;
+		result.platform = u"Desktop"_q;
+		return result;
+	};
+	api.*Get(SessionsList()) = {
+		entry(0, u"Home PC"_q, u"MZGram Desktop, Windows 11"_q),
+		entry(1, u"Pixel 8"_q, u"MZGram Android, Android 16"_q),
+		entry(2, u"Work laptop"_q, u"MZGram Desktop, Ubuntu 26.04"_q),
+	};
+	api.*Get(SessionsTime()) = crl::now();
 }
 
 struct Scene {
@@ -760,9 +862,40 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		{ u"long_advanced"_q, whole, settings(Settings::AdvancedId()) },
 		{ u"long_privacy"_q, whole, settings(
 			Settings::PrivacySecurityId()) },
+		{ u"settings_information"_q, tall, settings(
+			Settings::InformationId()) },
+		// No page of calls: it turns on the camera and the microphone.
+		{ u"settings_sessions"_q, tall, [] {
+			FillSessions();
+			Controller()->showSettings(Settings::SessionsId());
+		} },
+		{ u"settings_stickers"_q, tall, settings(Settings::StickersId()) },
+		{ u"settings_shortcuts"_q, tall, settings(Settings::ShortcutsId()) },
+		{ u"settings_blocked"_q, tall, [] {
+			Controller()->showSettings(Settings::BlockedPeersId());
+		}, {}, [] {
+			// The list is not loaded without a server.
+			Session().data().user(UserId(kDirectChat))->setIsBlocked(true);
+		}, [] {
+			Session().data().user(UserId(kDirectChat))->setIsBlocked(false);
+		} },
+		{ u"settings_ttl"_q, tall, settings(Settings::GlobalTTLId()) },
+		{ u"settings_passcode"_q, tall, settings(
+			Settings::LocalPasscodeCreateId()) },
+		{ u"settings_business"_q, tall, settings(Settings::BusinessId()) },
 		{ u"settings_mzgram"_q, tall, settings(Settings::MZGramId()) },
 		{ u"profile"_q, tall, [] {
 			Controller()->showPeerInfo(peerFromUser(UserId(kDirectChat)));
+		} },
+		{ u"profile_group"_q, tall, [] {
+			Controller()->showPeerInfo(peerFromChannel(ChannelId(kGroup)));
+		} },
+		{ u"profile_channel"_q, tall, [] {
+			Controller()->showPeerInfo(peerFromChannel(ChannelId(kChannel)));
+		} },
+		{ u"box_dictation"_q, tall, [] {
+			Controller()->show(
+				Box(Settings::DictationBox, Controller()->uiShow()));
 		} },
 		{ u"box"_q, wide, [] {
 			OpenChat(kDirectChat, false);
@@ -936,6 +1069,9 @@ bool Setup(not_null<Runner*> runner) {
 				? PaletteMode::Night
 				: PaletteMode::Day,
 		});
+		if (theme == u"custom"_q) {
+			runner->add({ .name = u"custom theme"_q, .run = ApplyCustomTheme });
+		}
 		for (const auto &scene : Scenes()) {
 			known.push_back(scene.name);
 			if (all || wanted.contains(scene.name)) {

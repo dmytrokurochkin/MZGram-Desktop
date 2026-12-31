@@ -4,6 +4,7 @@
 #   shots.ps1                              every screen, light and dark, 100%
 #   shots.ps1 -Scene settings,chat         only these screens
 #   shots.ps1 -Theme night -Scale 100,150,200 -Lang de
+#   shots.ps1 -Theme custom                a theme made by a user
 #   shots.ps1 -NoBuild                     do not build first
 #   shots.ps1 -NoMaterial                  take shots with Material 3 disabled
 #   shots.ps1 -List                        names of the screens
@@ -32,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 $Scene = @($Scene -split ',' | Where-Object { $_ })
 $Theme = @($Theme -split ',' | Where-Object { $_ })
 $Scale = @($Scale -split ',' | Where-Object { $_ })
-if ($Theme | Where-Object { $_ -notin 'day', 'night' }) { Write-Host 'FAIL: -Theme is day or night'; exit 1 }
+if ($Theme | Where-Object { $_ -notin 'day', 'night', 'custom' }) { Write-Host 'FAIL: -Theme is day, night or custom'; exit 1 }
 if ($Scale | Where-Object { $_ -notmatch '^[1-3]\d\d$' }) { Write-Host 'FAIL: -Scale is from 100 to 300'; exit 1 }
 $source = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $exe = Join-Path $source 'out\dev\Debug\MZGram.exe'
