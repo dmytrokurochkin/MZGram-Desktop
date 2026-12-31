@@ -166,6 +166,13 @@ base::options::toggle OptionPlayerOnline({
 	.description = "The names of songs are sent to lyrics and cover services",
 });
 
+// Off until user consents: YouTube Music search and streaming without login.
+base::options::toggle OptionPlayerYouTube({
+	.id = kOptionPlayerYouTube,
+	.name = "YouTube Music",
+	.description = "Search and stream music from YouTube Music without signing in",
+});
+
 // As on MZGram Android (showSetReminder).
 base::options::toggle OptionSetReminder({
 	.id = kOptionSetReminder,
@@ -238,6 +245,7 @@ const char kOptionSaveMessage[] = "mzgram-save-message";
 const char kOptionSetReminder[] = "mzgram-set-reminder";
 const char kOptionOpenIn[] = "mzgram-open-in";
 const char kOptionPlayerOnline[] = "mzgram-player-online";
+const char kOptionPlayerYouTube[] = "mzgram-player-youtube";
 const char kOptionCopyPhoto[] = "mzgram-copy-photo";
 const char kOptionDeleteDownloadedFile[] = "mzgram-delete-downloaded-file";
 const char kOptionForwardNoQuote[] = "mzgram-forward-no-quote";
@@ -386,6 +394,14 @@ bool SaveMessageAction() {
 
 bool PlayerOnline() {
 	return OptionPlayerOnline.value();
+}
+
+bool PlayerYouTube() {
+	return OptionPlayerYouTube.value();
+}
+
+void SetPlayerYouTube(bool enabled) {
+	OptionPlayerYouTube.set(enabled);
 }
 
 bool SetReminderAction() {

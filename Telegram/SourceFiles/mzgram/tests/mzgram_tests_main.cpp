@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_scheme.h"
 #include "mzgram/mzgram_player_search_rules.h"
 #include "mzgram/mzgram_player_upscale.h"
+#include "mzgram/mzgram_player_youtube_rules.h"
 #include "mzgram/mzgram_presence_rules.h"
 #include "mzgram/mzgram_protected_content.h"
 #include "mzgram/mzgram_self_update_rules.h"
@@ -131,6 +132,7 @@ void TestEveryPhraseInBothLanguages() {
 		u"hide_row_business"_q,
 		u"player_source_telegram"_q,
 		u"player_source_youtube"_q,
+		u"player_youtube"_q,
 	};
 	const auto cyrillic = QRegularExpression(u"[\\x{0400}-\\x{04FF}]"_q);
 	const auto placeholders = [](const QString &text) {
@@ -898,7 +900,7 @@ void TestSettingsAreTopicPages() {
 	}
 	std::printf("settings topic pages: %d switches and buttons\n", toggles);
 	Check(
-		problems.isEmpty() && toggles == 58,
+		problems.isEmpty() && toggles == 60,
 		"settings are a list of topic pages, every switch on one",
 		problems.join(u", "_q).toStdString().c_str());
 }
@@ -1860,6 +1862,7 @@ void TestEveryPhraseInEveryLanguage() {
 		u"hide_row_business"_q,
 		u"player_source_telegram"_q,
 		u"player_source_youtube"_q,
+		u"player_youtube"_q,
 	};
 	auto problems = QStringList();
 	auto english = std::map<QString, QString>();
@@ -5202,6 +5205,103 @@ void TestPlayerUnifiedSearch() {
 		"player search: filters by source and kind", "wrong filter result");
 }
 
+void TestPlayerYouTubeParsingAndCache() {
+	using namespace MZGram::Player;
+	// Duration parsing & thumbnail upgrades (ported from YouTubeMusicClientTest).
+	Check(ParseYouTubeDurationMs(u"3:35"_q) == 215000
+		&& ParseYouTubeDurationMs(u"1:01:05"_q) == 3665000
+		&& ParseYouTubeDurationMs(u"invalid"_q) == 0,
+		"player youtube: parses duration formats", "bad duration");
+	Check(UpgradeYouTubeThumbnailUrl(u"https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"_q, true)
+			== u"https://lh3.googleusercontent.com/abc=w1080-h1080-l90-rj"_q
+		&& UpgradeYouTubeThumbnailUrl(u"https://i.ytimg.com/vi/abc/mqdefault.jpg"_q, true)
+			== u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_q
+		&& ListYouTubeThumbnailUrl(u"https://lh3.googleusercontent.com/abc=w1080-h1080-l90-rj"_q)
+			== u"https://lh3.googleusercontent.com/abc=w360-h360-l90-rj"_q,
+		"player youtube: upgrades and downscales thumbnail urls", "bad thumb url");
+
+	// Saved search response (top result musicCardShelfRenderer).
+	const QByteArray searchJson = R"JSON({
+		"contents": {
+			"tabbedSearchResultsRenderer": {
+				"tabs": [{
+					"tabRenderer": {
+						"content": {
+							"sectionListRenderer": {
+								"contents": [{
+									"musicCardShelfRenderer": {
+										"title": { "runs": [{ "text": "Get Lucky", "navigationEndpoint": { "watchEndpoint": { "videoId": "4D7u5KF7SP8" } } }] },
+										"subtitle": { "runs": [{ "text": "Song" }, { "text": " • " }, { "text": "Daft Punk", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg" } } }, { "text": " • " }, { "text": "4:08" }] },
+										"thumbnail": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [{ "url": "https://lh3.googleusercontent.com/thumb=w120-h120", "width": 120 }] } } }
+									}
+								}]
+							}
+						}
+					}
+				}]
+			}
+		}
+	})JSON";
+	const auto sItems = ParseYouTubeSearchResponse(searchJson);
+	Check(sItems.size() == 1
+		&& sItems[0].title == u"Get Lucky"_q
+		&& sItems[0].artist == u"Daft Punk"_q
+		&& sItems[0].track.videoId == u"4D7u5KF7SP8"_q
+		&& sItems[0].durationMs == 248000,
+		"player youtube: parses top result card shelf search response", "search parse failed");
+
+	// Saved player response: picks mp4 when preferMp4=true and webm when false,
+	// rejects DRM & LOGIN_REQUIRED cleanly.
+	const QByteArray playerOk = R"JSON({
+		"playabilityStatus": { "status": "OK" },
+		"streamingData": {
+			"adaptiveFormats": [
+				{ "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000, "contentLength": "3000000", "approxDurationMs": "248000", "url": "https://example.com/a.m4a" },
+				{ "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 140000, "contentLength": "2800000", "approxDurationMs": "248000", "url": "https://example.com/a.webm" },
+				{ "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 256000, "contentLength": "5000000", "drmFamilies": ["WIDEVINE"], "url": "https://example.com/drm.m4a" }
+			]
+		}
+	})JSON";
+	const auto mp4 = ParseYouTubePlayerResponse(playerOk, true, u"UA"_q);
+	const auto webm = ParseYouTubePlayerResponse(playerOk, false, u"UA"_q);
+	Check(mp4.ok && mp4.stream.isMp4() && mp4.stream.extension() == u".m4a"_q && mp4.stream.bitrate == 130000
+		&& webm.ok && !webm.stream.isMp4() && webm.stream.extension() == u".webm"_q,
+		"player youtube: selects m4a/webm and skips DRM streams", "stream selection failed");
+
+	const QByteArray playerBlocked = R"JSON({
+		"playabilityStatus": { "status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you're not a bot" }
+	})JSON";
+	const auto blocked = ParseYouTubePlayerResponse(playerBlocked, false, u"UA"_q);
+	Check(!blocked.ok && blocked.unavailable && blocked.playabilityStatus == u"LOGIN_REQUIRED"_q,
+		"player youtube: marks bot-check/login-required tracks unavailable", "expected unavailable");
+
+	// Radio mix response.
+	const QByteArray radioJson = R"JSON({
+		"contents": {
+			"playlistPanelRenderer": {
+				"contents": [
+					{ "playlistPanelVideoRenderer": { "videoId": "abc12345678", "title": { "runs": [{ "text": "Radio Hit" }] }, "shortBylineText": { "runs": [{ "text": "Synth Artist" }] }, "lengthText": { "runs": [{ "text": "3:20" }] } } }
+				]
+			}
+		}
+	})JSON";
+	const auto radio = ParseYouTubeRadioResponse(radioJson);
+	Check(radio.size() == 1 && radio[0].track.videoId == u"abc12345678"_q && radio[0].durationMs == 200000,
+		"player youtube: parses radio mix response", "radio parse failed");
+
+	// 150 MB LRU disk cache eviction.
+	const auto mb = qint64(1024 * 1024);
+	std::vector<CacheFileEntry> files = {
+		{ u"oldest.webm"_q, 60 * mb, 100 },
+		{ u"mid.webm"_q, 60 * mb, 200 },
+		{ u"newest.webm"_q, 60 * mb, 300 },
+	};
+	const auto evict = SelectCacheFilesToEvict(files, 150 * mb, 120 * mb);
+	Check(evict.size() == 1 && evict[0] == u"oldest.webm"_q,
+		"player youtube: 150 MB LRU cache evicts oldest files down to target",
+		"wrong cache eviction");
+}
+
 int main() {
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
@@ -5241,6 +5341,7 @@ int main() {
 		TestPlayerLibrarySortingAndGrouping,
 		TestPlayerHybridPlaylists,
 		TestPlayerUnifiedSearch,
+		TestPlayerYouTubeParsingAndCache,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

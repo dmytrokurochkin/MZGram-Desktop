@@ -1106,6 +1106,21 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		},
 	});
 	pages.push_back({
+		.name = u"music_online_consent"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Online);
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
 		.name = u"player"_q,
 		.size = wide,
 		.open = [] {

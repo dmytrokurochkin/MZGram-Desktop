@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_ffmpeg.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_rules.h"
+#include "mzgram/mzgram_player_youtube.h"
 #include "ui/image/image_prepare.h"
 #include "ui/text/format_song_document_name.h"
 
@@ -120,6 +121,7 @@ void Engine::Shutdown() {
 		SingleEngine->saveStateNow();
 		SingleEngine.reset();
 	}
+	YouTubeClient::Shutdown();
 	Library::Shutdown();
 }
 
@@ -134,6 +136,7 @@ void Engine::ensureSubscribed() {
 		return;
 	}
 	_subscribed = true;
+	YouTubeClient::Instance().attachToEngine();
 	Core::App().settings().playerOrderModeChanges(
 	) | rpl::on_next([=](::Media::OrderMode mode) {
 		if (mode == ::Media::OrderMode::Shuffle && _customQueueActive) {

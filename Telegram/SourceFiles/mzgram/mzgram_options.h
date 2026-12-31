@@ -111,6 +111,12 @@ extern const char kOptionOpenIn[];
 extern const char kOptionPlayerOnline[];
 [[nodiscard]] bool PlayerOnline();
 
+// Off until the user consents in the card or Settings: direct YouTube Music
+// queries and audio streaming without a Google account.
+extern const char kOptionPlayerYouTube[];
+[[nodiscard]] bool PlayerYouTube();
+void SetPlayerYouTube(bool enabled);
+
 // As on MZGram Android (showCopyPhoto, showDeleteDownloadedFile,
 // showNoQuoteForward): Copy Photo for photos and pictures sent as files,
 // Delete Downloaded File for a document on this computer, Forward without

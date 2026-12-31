@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_message_store.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_peer_id.h"
+#include "mzgram/mzgram_player_youtube.h"
 #include "mzgram/mzgram_protected_content.h"
 #include "mzgram/mzgram_settings_rows.h"
 #include "mzgram/mzgram_unblock.h"
@@ -1212,6 +1213,36 @@ void BuildMediaCalls(SectionBuilder &builder) {
 		Text("sub_player_online"),
 		Text("player_online_info"));
 	AddInfoDivider(builder, Text("player_online_info"));
+
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/player-youtube"_q,
+			"player_youtube",
+			kOptionPlayerYouTube,
+			{ u"music"_q, u"youtube"_q, u"online"_q, u"player"_q }),
+		builder,
+		Text("player_youtube"),
+		Text("sub_player_youtube"),
+		Text("player_youtube_info"));
+	AddInfoDivider(builder, Text("player_youtube_info"));
+
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/player-youtube-clear-cache"_q,
+			.title = Text("player_yt_clear_cache"),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [] {
+				MZGram::Player::YouTubeClient::Instance().clearCache();
+				Ui::Toast::Show(MZGram::TrNow("player_yt_cache_cleared"));
+			},
+			.keywords = { u"music"_q, u"youtube"_q, u"cache"_q, u"clear"_q },
+		}),
+		builder,
+		Text("player_yt_clear_cache"),
+		Text("sub_player_yt_clear_cache"),
+		Text("player_yt_clear_cache_info"));
+	AddInfoDivider(builder, Text("player_yt_clear_cache_info"));
 
 	if (!material) {
 		builder.addSkip();

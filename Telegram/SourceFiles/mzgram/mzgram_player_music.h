@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_library_rules.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_search_rules.h"
+#include "mzgram/mzgram_player_youtube_rules.h"
 #include "ui/rp_widget.h"
 
 class HistoryItem;
@@ -85,6 +86,7 @@ private:
 	class RailButton;
 
 	enum class OnlineSub {
+		YouTube,
 		Overview,
 		Saved,
 		Downloads,
@@ -97,6 +99,7 @@ private:
 		Artist,
 		Folder,
 		TelegramPeer,
+		YouTubeBrowse,
 	};
 
 	void setupRail();
@@ -108,6 +111,9 @@ private:
 	void openOnlineSub(OnlineSub sub);
 	void openPeer(not_null<PeerData*> peer);
 	void openDetail(DetailKind kind, const QString &key, const QString &title);
+	void openYouTubeBrowse(const QString &browseId, const QString &title);
+	void startYouTubeRadio(const QueueTrack &seed);
+	void loadYouTubeHome(bool forceRefresh = false);
 	void closeDetail();
 	void queryChanged();
 	void applyQuery();
@@ -155,11 +161,17 @@ private:
 	const not_null<Ui::ScrollArea*> _scroll;
 	Ui::VerticalLayout *_content = nullptr;
 
-	// Online sub-tabs bar (Overview / Saved / Downloads).
+	// Online sub-tabs bar (YouTube / Overview / Saved / Downloads).
 	Ui::SlideWrap<Ui::RpWidget> *_onlineBarWrap = nullptr;
+	ActionPill *_onlineYouTubeBtn = nullptr;
 	ActionPill *_onlineOverviewBtn = nullptr;
 	ActionPill *_onlineSavedBtn = nullptr;
 	ActionPill *_onlineDownloadsBtn = nullptr;
+
+	// YouTube consent card (shown when !PlayerYouTube()).
+	Ui::SlideWrap<Ui::RpWidget> *_ytConsentWrap = nullptr;
+	ActionPill *_ytAllowBtn = nullptr;
+	ActionPill *_ytTelegramOnlyBtn = nullptr;
 
 	// Unified search filter row (shown only while searching).
 	Ui::SlideWrap<Ui::RpWidget> *_searchFilterWrap = nullptr;
@@ -205,6 +217,15 @@ private:
 
 	std::vector<QueueTrack> _displayedLocalTracks;
 	std::vector<SearchItem> _displayedSearchGroups;
+	std::vector<SearchItem> _ytHomeItems;
+	bool _ytHomeLoading = false;
+	bool _ytHomeLoaded = false;
+	bool _ytConsentDismissed = false;
+	QString _ytHomeError;
+
+	std::vector<YouTubeBrowsePage> _browseStack;
+	bool _browseLoading = false;
+	QString _browseError;
 
 	std::vector<FullMsgId> _known;
 	base::flat_set<FullMsgId> _knownSet;

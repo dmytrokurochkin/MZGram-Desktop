@@ -54,6 +54,8 @@ PRIVATE
     mzgram/mzgram_player_search_rules.h
     mzgram/mzgram_player_upscale.cpp
     mzgram/mzgram_player_upscale.h
+    mzgram/mzgram_player_youtube_rules.cpp
+    mzgram/mzgram_player_youtube_rules.h
     mzgram/mzgram_presence_rules.cpp
     mzgram/mzgram_peer_id.cpp
     mzgram/mzgram_peer_id.h

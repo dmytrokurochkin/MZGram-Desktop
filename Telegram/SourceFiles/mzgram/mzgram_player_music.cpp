@@ -25,10 +25,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_instance.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_widgets.h"
+#include "mzgram/mzgram_player_youtube.h"
 #include "storage/storage_shared_media.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/empty_userpic.h"
@@ -861,6 +863,7 @@ Music::Music(
 , _queryTimer([=] { applyQuery(); }) {
 	setAcceptDrops(true);
 	Library::Instance().ensureLoaded();
+	YouTubeClient::Instance().attachToEngine();
 	setupRail();
 	setupSearch();
 	setupContent();
@@ -971,7 +974,7 @@ void Music::setupContent() {
 	const auto rowLeft = left - st::mzPlayerRowPadding;
 	const auto rowRight = right - st::mzPlayerRowPadding;
 
-	// Online sub-navigation pills (Telegram Chats / Saved / Downloads).
+	// Online sub-navigation pills (YouTube / Telegram Chats / Saved / Downloads).
 	_onlineBarWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			content,
@@ -979,6 +982,11 @@ void Music::setupContent() {
 		{ left, 0, right, heading });
 	const auto onlineBar = _onlineBarWrap->entity();
 	onlineBar->resize(100, st::mzMusicSearchHeight);
+	_onlineYouTubeBtn = Ui::CreateChild<ActionPill>(
+		onlineBar,
+		TrNow("player_source_youtube"),
+		&st::menuIconLinks,
+		ActionPill::Tone::Tonal);
 	_onlineOverviewBtn = Ui::CreateChild<ActionPill>(
 		onlineBar,
 		TrNow("player_overview"),
@@ -994,6 +1002,9 @@ void Music::setupContent() {
 		TrNow("player_downloads"),
 		&st::mzMusicDownloadsIcon,
 		ActionPill::Tone::Tonal);
+	_onlineYouTubeBtn->setClickedCallback([=] {
+		openOnlineSub(OnlineSub::YouTube);
+	});
 	_onlineOverviewBtn->setClickedCallback([=] {
 		openOnlineSub(OnlineSub::Overview);
 	});
@@ -1006,12 +1017,81 @@ void Music::setupContent() {
 	onlineBar->widthValue() | rpl::on_next([=](int w) {
 		auto x = 0;
 		const auto gap = st::mzPlayerRowSkip;
-		for (auto *btn : { _onlineOverviewBtn, _onlineSavedBtn, _onlineDownloadsBtn }) {
+		for (auto *btn : { _onlineYouTubeBtn, _onlineOverviewBtn, _onlineSavedBtn, _onlineDownloadsBtn }) {
 			btn->moveToLeft(x, 0, w);
 			x += btn->width() + gap;
 		}
 	}, onlineBar->lifetime());
 	_onlineBarWrap->hide(anim::type::instant);
+
+	// Honest YouTube Music consent card (shown on Online tab until consented).
+	_ytConsentWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+			content,
+			object_ptr<Ui::RpWidget>(content)),
+		{ left, 0, right, heading });
+	const auto consentCard = _ytConsentWrap->entity();
+	const auto consentTitle = Ui::CreateChild<Ui::FlatLabel>(
+		consentCard,
+		TrNow("player_yt_consent_title"),
+		st::mzMusicHeading);
+	const auto consentBody = Ui::CreateChild<Ui::FlatLabel>(
+		consentCard,
+		TrNow("player_yt_consent_body"),
+		st::mzMusicEmpty);
+	_ytAllowBtn = Ui::CreateChild<ActionPill>(
+		consentCard,
+		TrNow("player_yt_allow"),
+		nullptr,
+		ActionPill::Tone::Primary);
+	_ytTelegramOnlyBtn = Ui::CreateChild<ActionPill>(
+		consentCard,
+		TrNow("player_yt_telegram_only"),
+		nullptr,
+		ActionPill::Tone::Tonal);
+	_ytAllowBtn->setClickedCallback([=] {
+		SetPlayerYouTube(true);
+		_ytConsentDismissed = false;
+		_onlineSub = OnlineSub::YouTube;
+		loadYouTubeHome(false);
+		refreshView();
+	});
+	_ytTelegramOnlyBtn->setClickedCallback([=] {
+		_ytConsentDismissed = true;
+		_onlineSub = OnlineSub::Overview;
+		refreshView();
+	});
+	consentCard->paintRequest() | rpl::on_next([=] {
+		auto p = QPainter(consentCard);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(Material::Enabled()
+			? QBrush(Material::Color(Material::Colors().surfaceContainer))
+			: st::windowBgOver->b);
+		p.drawRoundedRect(
+			consentCard->rect(),
+			st::mzMaterialRadiusLg,
+			st::mzMaterialRadiusLg);
+	}, consentCard->lifetime());
+	consentCard->widthValue() | rpl::on_next([=](int w) {
+		const auto pad = st::mzPlayerSegmentPadding;
+		const auto innerW = std::max(w - 2 * pad, 60);
+		consentTitle->resizeToWidth(innerW);
+		consentTitle->moveToLeft(pad, pad, w);
+		consentBody->resizeToWidth(innerW);
+		consentBody->moveToLeft(
+			pad,
+			consentTitle->y() + consentTitle->height() + st::mzPlayerRowSkip / 2,
+			w);
+		const auto btnY = consentBody->y() + consentBody->height() + st::mzPlayerRowSkip;
+		_ytAllowBtn->moveToLeft(pad, btnY, w);
+		_ytTelegramOnlyBtn->moveToLeft(
+			pad + _ytAllowBtn->width() + st::mzPlayerRowSkip,
+			btnY,
+			w);
+		consentCard->resize(w, btnY + _ytAllowBtn->height() + pad);
+	}, consentCard->lifetime());
+	_ytConsentWrap->hide(anim::type::instant);
 
 	// Unified search filter row (shown only when a search query is active).
 	_searchFilterWrap = content->add(
@@ -1192,10 +1272,13 @@ void Music::setupContent() {
 			object_ptr<GroupList>(
 				content,
 				[=](const GroupList::Entry &entry) {
-					if (!_query.isEmpty()) {
+					if (!_query.isEmpty() || _section == Section::Online) {
 						for (const auto &item : _displayedSearchGroups) {
 							if (item.id == entry.key) {
-								if (item.source == TrackSource::Local) {
+								if (item.source == TrackSource::YouTube
+									&& !item.browseId.isEmpty()) {
+									openYouTubeBrowse(item.browseId, item.title);
+								} else if (item.source == TrackSource::Local) {
 									if (item.kind == SearchKind::Albums) {
 										openDetail(DetailKind::Album, item.browseId, item.title);
 									} else if (item.kind == SearchKind::Artists) {
@@ -1373,10 +1456,15 @@ void Music::openSection(Section section) {
 	_detailKind = DetailKind::None;
 	_detailKey.clear();
 	_detailTitle.clear();
+	_browseStack.clear();
 	_peer = nullptr;
 	_scroll->scrollToY(0);
-	if (_section == Section::Online && _results.empty() && !_requestId) {
-		restartTelegram();
+	if (_section == Section::Online) {
+		if (PlayerYouTube() && _onlineSub == OnlineSub::YouTube) {
+			loadYouTubeHome(false);
+		} else if (_results.empty() && !_requestId) {
+			restartTelegram();
+		}
 	}
 	refreshView();
 }
@@ -1387,10 +1475,111 @@ void Music::openOnlineSub(OnlineSub sub) {
 	_detailKind = DetailKind::None;
 	_detailKey.clear();
 	_detailTitle.clear();
+	_browseStack.clear();
 	_peer = nullptr;
 	_scroll->scrollToY(0);
-	restartTelegram();
+	if (sub == OnlineSub::YouTube) {
+		if (PlayerYouTube()) {
+			loadYouTubeHome(false);
+		}
+	} else {
+		restartTelegram();
+	}
 	refreshView();
+}
+
+void Music::openYouTubeBrowse(const QString &browseId, const QString &title) {
+	if (!PlayerYouTube() || browseId.isEmpty()) {
+		return;
+	}
+	_section = Section::Online;
+	_detailKind = DetailKind::YouTubeBrowse;
+	_detailKey = browseId;
+	_detailTitle = title;
+	_browseLoading = true;
+	_browseError.clear();
+	_scroll->scrollToY(0);
+	refreshView();
+
+	const auto guard = base::make_weak(this);
+	YouTubeClient::Instance().fetchBrowse(
+		browseId,
+		[=](YouTubeBrowsePage page) {
+			if (!guard || _detailKey != browseId) return;
+			_browseLoading = false;
+			_detailTitle = page.title.isEmpty() ? title : page.title;
+			_browseStack.push_back(std::move(page));
+			refreshView();
+		},
+		[=](QString err) {
+			if (!guard || _detailKey != browseId) return;
+			_browseLoading = false;
+			_browseError = err;
+			refreshView();
+		});
+}
+
+void Music::startYouTubeRadio(const QueueTrack &seed) {
+	if (!PlayerYouTube() || seed.videoId.isEmpty()) {
+		return;
+	}
+	Engine::Instance().playTrack(seed, TrNow("player_start_radio"));
+	YouTubeClient::Instance().fetchRadio(
+		seed.videoId,
+		[seedId = seed.id](std::vector<SearchItem> items) {
+			auto &eng = Engine::Instance();
+			auto added = 0;
+			for (const auto &it : items) {
+				if (it.kind != SearchKind::Tracks || !it.track.valid()) {
+					continue;
+				}
+				if (it.track.id == seedId
+					|| eng.queue().indexOfId(it.track.id) >= 0) {
+					continue;
+				}
+				eng.addToQueue(it.track);
+				if (++added >= 10) {
+					break;
+				}
+			}
+		},
+		[](QString) {});
+}
+
+void Music::loadYouTubeHome(bool forceRefresh) {
+	if (!PlayerYouTube()) {
+		return;
+	}
+	if (_ytHomeLoading && !forceRefresh) {
+		return;
+	}
+	if (!_ytHomeLoaded && !forceRefresh) {
+		auto cached = YouTubeClient::Instance().loadCachedHome();
+		if (!cached.empty()) {
+			_ytHomeItems = std::move(cached);
+			_ytHomeLoaded = true;
+		}
+	}
+	_ytHomeLoading = true;
+	_ytHomeError.clear();
+	const auto guard = base::make_weak(this);
+	YouTubeClient::Instance().fetchHome(
+		[=](std::vector<SearchItem> items) {
+			if (!guard) return;
+			_ytHomeLoading = false;
+			_ytHomeLoaded = true;
+			if (!items.empty()) {
+				_ytHomeItems = std::move(items);
+			}
+			refreshView();
+		},
+		[=](QString err) {
+			if (!guard) return;
+			_ytHomeLoading = false;
+			_ytHomeError = err;
+			refreshView();
+		},
+		forceRefresh);
 }
 
 void Music::openPeer(not_null<PeerData*> peer) {
@@ -1420,6 +1609,16 @@ void Music::openDetail(
 }
 
 void Music::closeDetail() {
+	if (_detailKind == DetailKind::YouTubeBrowse && _browseStack.size() > 1) {
+		_browseStack.pop_back();
+		const auto &top = _browseStack.back();
+		_detailKey = top.browseId;
+		_detailTitle = top.title;
+		_scroll->scrollToY(0);
+		refreshView();
+		return;
+	}
+	_browseStack.clear();
 	_detailKind = DetailKind::None;
 	_detailKey.clear();
 	_detailTitle.clear();
@@ -1572,6 +1771,28 @@ void Music::runUnifiedSearch() {
 	} else {
 		_api.request(base::take(_requestId)).cancel();
 	}
+
+	// 3. YouTube Music search (only when user consented!).
+	if (PlayerYouTube()
+		&& (src == SearchSource::All || src == SearchSource::YouTube)) {
+		_searchCoord.markLoading(gen, TrackSource::YouTube, true);
+		const auto guard = base::make_weak(this);
+		YouTubeClient::Instance().search(
+			_query,
+			kind,
+			[=](std::vector<SearchItem> items) {
+				if (!guard) return;
+				if (_searchCoord.acceptResults(gen, TrackSource::YouTube, std::move(items), false)) {
+					refreshView();
+				}
+			},
+			[=](QString) {
+				if (!guard) return;
+				if (_searchCoord.markError(gen, TrackSource::YouTube, TrNow("player_source_youtube"))) {
+					refreshView();
+				}
+			});
+	}
 }
 
 void Music::pickAndAddFolder() {
@@ -1639,7 +1860,11 @@ void Music::playDisplayedTracks(bool shuffle) {
 void Music::triggerRefresh() {
 	Library::Instance().rescan();
 	if (_section == Section::Online) {
-		restartTelegram();
+		if (_onlineSub == OnlineSub::YouTube && PlayerYouTube()) {
+			loadYouTubeHome(true);
+		} else {
+			restartTelegram();
+		}
 	}
 }
 
@@ -1972,7 +2197,10 @@ std::vector<QueueTrack> Music::collectDisplayedLocalTracks() const {
 }
 
 void Music::fillLocalTrackMenu(not_null<Ui::PopupMenu*> menu, int index) {
-	if (_section == Section::Online) {
+	if (_section == Section::Online
+		&& _onlineSub != OnlineSub::YouTube
+		&& _detailKind != DetailKind::YouTubeBrowse
+		&& _query.isEmpty()) {
 		const auto &tg = _list->tracks();
 		if (index >= 0 && index < int(tg.size())) {
 			FillQueueTrackMenu(
@@ -1988,6 +2216,20 @@ void Music::fillLocalTrackMenu(not_null<Ui::PopupMenu*> menu, int index) {
 	}
 	const auto track = _displayedLocalTracks[index];
 	FillQueueTrackMenu(menu, _controller, track);
+	if (track.isYouTube() && PlayerYouTube()) {
+		menu->addAction(
+			TrNow("player_start_radio"),
+			[=] { startYouTubeRadio(track); },
+			&st::menuIconSoundSelect);
+		if (!track.browseId.isEmpty()) {
+			const auto bid = track.browseId;
+			const auto artist = track.displayArtist();
+			menu->addAction(
+				artist.isEmpty() ? TrNow("player_tab_artists") : artist,
+				[=] { openYouTubeBrowse(bid, artist); },
+				&st::menuIconProfile);
+		}
+	}
 	if (_detailKind == DetailKind::Playlist) {
 		const auto pid = _detailKey;
 		const auto tid = track.id;
@@ -2089,8 +2331,13 @@ void Music::refreshView() {
 	}
 
 	const auto isOnline = !searching && (_section == Section::Online);
-	_onlineBarWrap->toggle(isOnline, anim::type::instant);
+	_onlineBarWrap->toggle(isOnline && (_detailKind != DetailKind::YouTubeBrowse), anim::type::instant);
+	const auto showYtConsent = isOnline
+		&& !PlayerYouTube()
+		&& (!_ytConsentDismissed || _onlineSub == OnlineSub::YouTube);
+	_ytConsentWrap->toggle(showYtConsent, anim::type::instant);
 	if (isOnline) {
+		_onlineYouTubeBtn->setSelected(_onlineSub == OnlineSub::YouTube);
 		_onlineOverviewBtn->setSelected(
 			_onlineSub == OnlineSub::Overview && !_peer);
 		_onlineSavedBtn->setSelected(_onlineSub == OnlineSub::Saved);
@@ -2175,6 +2422,86 @@ void Music::refreshView() {
 
 	if (searching) {
 		// Already populated above.
+	} else if (isOnline && _detailKind == DetailKind::YouTubeBrowse) {
+		if (!_browseStack.empty()) {
+			const auto &page = _browseStack.back();
+			std::vector<GroupList::Entry> groupEntries;
+			const auto addGroups = [&](const std::vector<SearchItem> &src, const QString &label) {
+				for (const auto &it : src) {
+					_displayedSearchGroups.push_back(it);
+					groupEntries.push_back({
+						.key = it.id,
+						.title = it.title,
+						.subtitle = JoinWithDot(it.artist, label),
+						.icon = (it.kind == SearchKind::Artists)
+							? &st::menuIconProfile
+							: &st::menuIconSoundOn,
+					});
+				}
+			};
+			if (!page.artistBrowseId.isEmpty() && !page.isArtist) {
+				SearchItem art;
+				art.kind = SearchKind::Artists;
+				art.source = TrackSource::YouTube;
+				art.id = u"yt:artist:"_q + page.artistBrowseId;
+				art.browseId = page.artistBrowseId;
+				art.title = page.artistName;
+				addGroups({ art }, TrNow("player_tab_artists"));
+			}
+			addGroups(page.albums, TrNow("player_tab_albums"));
+			addGroups(page.singles, TrNow("player_yt_singles"));
+			addGroups(page.similarArtists, TrNow("player_yt_similar"));
+			if (!groupEntries.empty()) {
+				_groups->setEntries(std::move(groupEntries));
+				showGroups = true;
+			}
+			for (const auto &tr : page.tracks) {
+				if (tr.track.valid()) {
+					totalMs += std::max<qint64>(0, tr.track.durationMs);
+					_displayedLocalTracks.push_back(tr.track);
+				}
+			}
+			if (!_displayedLocalTracks.empty()) {
+				_list->setQueueTracks(_displayedLocalTracks, -1);
+				showList = true;
+			}
+			countForSummary = int(_displayedLocalTracks.size());
+			emptyNow = !showGroups && !showList;
+		} else {
+			emptyNow = true;
+		}
+	} else if (isOnline && _onlineSub == OnlineSub::YouTube) {
+		if (PlayerYouTube()) {
+			std::vector<GroupList::Entry> groupEntries;
+			for (const auto &it : _ytHomeItems) {
+				if (it.kind == SearchKind::Tracks && it.track.valid()) {
+					totalMs += std::max<qint64>(0, it.track.durationMs);
+					_displayedLocalTracks.push_back(it.track);
+				} else if (!it.browseId.isEmpty()) {
+					_displayedSearchGroups.push_back(it);
+					groupEntries.push_back({
+						.key = it.id,
+						.title = it.title,
+						.subtitle = it.artist,
+						.icon = (it.kind == SearchKind::Artists)
+							? &st::menuIconProfile
+							: &st::menuIconSoundOn,
+					});
+				}
+			}
+			if (!groupEntries.empty()) {
+				_groups->setEntries(std::move(groupEntries));
+				showGroups = true;
+			}
+			if (!_displayedLocalTracks.empty()) {
+				_list->setQueueTracks(_displayedLocalTracks, -1);
+				showList = true;
+			}
+			countForSummary = int(_displayedLocalTracks.size());
+			emptyNow = !showGroups && !showList;
+		} else {
+			emptyNow = false; // Consent card already shown.
+		}
 	} else if (isOnline) {
 		const auto tg = collectTelegramTracks();
 		countForSummary = int(tg.size());
@@ -2352,7 +2679,9 @@ void Music::refreshTexts() {
 		_heading->setText(TrNow("player_tab_tracks"));
 		break;
 	case Section::Online:
-		_heading->setText((_onlineSub == OnlineSub::Saved)
+		_heading->setText((_onlineSub == OnlineSub::YouTube)
+			? TrNow("player_yt_home")
+			: (_onlineSub == OnlineSub::Saved)
 			? TrNow("player_saved")
 			: (_onlineSub == OnlineSub::Downloads)
 			? TrNow("player_downloads")
