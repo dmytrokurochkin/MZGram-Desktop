@@ -18,6 +18,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // position and size of every visible widget. To add a screen, add an entry
 // to Scenes().
 
+#include "mzgram/tests/mzgram_ui_scenes.h"
+
 #include "api/api_authorizations.h"
 #include "apiwrap.h"
 #include "base/options.h"
@@ -84,10 +86,12 @@ namespace {
 
 using namespace Test;
 
-constexpr auto kSelf = uint64(1000);
-constexpr auto kDirectChat = uint64(1001);
-constexpr auto kGroup = uint64(2001);
-constexpr auto kChannel = uint64(2002);
+using MZGram::Test::Scene;
+
+constexpr auto kSelf = MZGram::Test::kSceneSelf;
+constexpr auto kDirectChat = MZGram::Test::kSceneDirectChat;
+constexpr auto kGroup = MZGram::Test::kSceneGroup;
+constexpr auto kChannel = MZGram::Test::kSceneChannel;
 constexpr auto kSettle = crl::time(700);
 
 [[nodiscard]] QStringList List(const char *name, const QString &fallback) {
@@ -728,15 +732,6 @@ void FillSessions() {
 	api.*Get(SessionsTime()) = crl::now();
 }
 
-struct Scene {
-	QString name;
-	QSize size;
-	Fn<void()> open;
-	bool popup = false;
-	Fn<void()> afterSettle = nullptr;
-	Fn<void()> cleanup = nullptr;
-};
-
 void OpenChat(uint64 id, bool channel) {
 	Controller()->showPeerHistory(
 		(channel
@@ -988,6 +983,9 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			}
 		},
 	});
+	for (auto &scene : MZGram::Test::ServerDataScenes()) {
+		pages.push_back(std::move(scene));
+	}
 	result.insert(menus, pages.begin(), pages.end());
 	return result;
 }
@@ -1008,7 +1006,9 @@ void AppendScene(not_null<Runner*> runner, const QString &theme, Scene scene) {
 				qRound(scene.size.height() * scale));
 			scene.open();
 		},
-		.until = [=] { return crl::now() - *opened > kSettle; },
+		.until = [=] {
+			return crl::now() - *opened > std::max(kSettle, scene.settle);
+		},
 	});
 	if (scene.afterSettle) {
 		const auto settled = std::make_shared<crl::time>();
@@ -1025,7 +1025,11 @@ void AppendScene(not_null<Runner*> runner, const QString &theme, Scene scene) {
 		name,
 		[=]() -> QWidget* {
 			HideNoise(Root());
-			return scene.popup ? QApplication::activePopupWidget() : Root();
+			return scene.target
+				? scene.target()
+				: scene.popup
+				? QApplication::activePopupWidget()
+				: Root();
 		},
 		{},
 		[=](QWidget *widget, const QImage &) {

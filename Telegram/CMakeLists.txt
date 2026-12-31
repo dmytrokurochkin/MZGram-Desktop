@@ -1966,6 +1966,8 @@ PRIVATE
     mzgram/quirc/quirc_internal.h
     mzgram/quirc/version_db.c
     mzgram/tests/mzgram_ui_scenes.cpp
+    mzgram/tests/mzgram_ui_scenes.h
+    mzgram/tests/mzgram_ui_scenes_server.cpp
     media/audio/media_audio.cpp
     media/audio/media_audio.h
     media/audio/media_audio_edit.cpp

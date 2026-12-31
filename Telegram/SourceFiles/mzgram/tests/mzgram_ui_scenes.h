@@ -1,0 +1,35 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#pragma once
+
+#if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
+
+namespace MZGram::Test {
+
+constexpr auto kSceneSelf = uint64(1000);
+constexpr auto kSceneDirectChat = uint64(1001);
+constexpr auto kSceneGroup = uint64(2001);
+constexpr auto kSceneChannel = uint64(2002);
+
+struct Scene {
+	QString name;
+	QSize size;
+	Fn<void()> open;
+	bool popup = false;
+	Fn<void()> afterSettle = nullptr;
+	Fn<void()> cleanup = nullptr;
+	Fn<QWidget*()> target = nullptr;
+	crl::time settle = 0; // More than usual, for heavy animations.
+};
+
+// Pages and dialogs whose contents come only from a server: made-up data.
+[[nodiscard]] std::vector<Scene> ServerDataScenes();
+
+} // namespace MZGram::Test
+
+#endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS
