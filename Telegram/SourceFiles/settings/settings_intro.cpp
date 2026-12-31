@@ -84,16 +84,25 @@ object_ptr<Ui::RpWidget> CreateIntroSettings(
 		if (wrap->count() > 0) {
 			Ui::AddDivider(result);
 			Ui::AddSkip(result);
-			result->add(object_ptr<Ui::OverrideMargins>(
-				result,
-				std::move(wrap)));
+			// MZGram: on one line with the text of the rows, in a card.
+			const auto &stock = st::settingsCheckboxPadding;
+			const auto left = MZGram::Material::ContentPadding(stock).left()
+				- stock.left();
+			const auto added = result->add(
+				object_ptr<Ui::OverrideMargins>(result, std::move(wrap)),
+				style::margins(left, 0, 0, 0));
+			MZGram::Material::MarkOwnCard(added);
 			Ui::AddSkip(result);
 		}
 	}
 	Ui::AddDivider(result);
 	Ui::AddSkip(result);
 	SetupInterfaceScale(window, result, false);
+	const auto themesFrom = result->count();
 	SetupDefaultThemes(window, result);
+	for (auto i = themesFrom; i != result->count(); ++i) {
+		MZGram::Material::MarkOwnCard(result->widgetAt(i));
+	}
 	Ui::AddSkip(result);
 
 	if (anim::Disabled()) {
