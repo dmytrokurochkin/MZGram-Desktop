@@ -1086,6 +1086,26 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		},
 	});
 	pages.push_back({
+		.name = u"music_search"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(u"Pulse"_q);
+					return;
+				}
+			}
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
 		.name = u"player"_q,
 		.size = wide,
 		.open = [] {

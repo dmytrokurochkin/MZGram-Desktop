@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_queue_rules.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_scheme.h"
+#include "mzgram/mzgram_player_search_rules.h"
 #include "mzgram/mzgram_player_upscale.h"
 #include "mzgram/mzgram_presence_rules.h"
 #include "mzgram/mzgram_protected_content.h"
@@ -128,6 +129,8 @@ void TestEveryPhraseInBothLanguages() {
 		u"details_id"_q,
 		u"hide_row_premium"_q,
 		u"hide_row_business"_q,
+		u"player_source_telegram"_q,
+		u"player_source_youtube"_q,
 	};
 	const auto cyrillic = QRegularExpression(u"[\\x{0400}-\\x{04FF}]"_q);
 	const auto placeholders = [](const QString &text) {
@@ -1855,6 +1858,8 @@ void TestEveryPhraseInEveryLanguage() {
 		u"details_id"_q,
 		u"hide_row_premium"_q,
 		u"hide_row_business"_q,
+		u"player_source_telegram"_q,
+		u"player_source_youtube"_q,
 	};
 	auto problems = QStringList();
 	auto english = std::map<QString, QString>();
@@ -5137,6 +5142,66 @@ void TestPlayerHybridPlaylists() {
 		"hybrid resolve mismatch");
 }
 
+void TestPlayerUnifiedSearch() {
+	using namespace MZGram::Player;
+	auto mk = [](
+			TrackSource src,
+			SearchKind kind,
+			const QString &id,
+			const QString &title,
+			const QString &artist,
+			qint64 durMs) {
+		SearchItem it;
+		it.source = src;
+		it.kind = kind;
+		it.id = id;
+		it.title = title;
+		it.artist = artist;
+		it.durationMs = durMs;
+		it.track.source = src;
+		it.track.id = id;
+		it.track.title = title;
+		it.track.artist = artist;
+		it.track.durationMs = durMs;
+		return it;
+	};
+
+	// Deduplication: exact copy (Official Audio + - Topic) dropped, Remix & Live kept!
+	const std::vector<SearchItem> raw = {
+		mk(TrackSource::Local, SearchKind::Tracks, u"local:1"_q, u"Walk"_q, u"Pantera"_q, 315000),
+		mk(TrackSource::YouTube, SearchKind::Tracks, u"yt:copy1"_q, u"Walk (Official Audio)"_q, u"Pantera - Topic"_q, 316000),
+		mk(TrackSource::YouTube, SearchKind::Tracks, u"yt:remix"_q, u"Walk (Remix)"_q, u"Pantera"_q, 315000),
+		mk(TrackSource::Telegram, SearchKind::Tracks, u"tg:live"_q, u"Walk (Live)"_q, u"Pantera"_q, 340000),
+	};
+	const auto deduped = DeduplicateSearchItems(raw);
+	Check(deduped.size() == 3
+		&& deduped[0].source == TrackSource::Local
+		&& deduped[1].id == u"yt:remix"_q
+		&& deduped[2].id == u"tg:live"_q,
+		"player search: deduplicates copies while keeping remix and live",
+		"wrong dedup result");
+
+	// Coordinator: stale generation rejected, one source failing doesn't hurt others.
+	SearchCoordinator coord;
+	const auto gen1 = coord.startSearch(u"old"_q, SearchSource::All, SearchKind::All);
+	const auto gen2 = coord.startSearch(u"pantera"_q, SearchSource::All, SearchKind::All);
+	Check(!coord.acceptResults(gen1, TrackSource::YouTube, { raw[2] }),
+		"player search: rejects stale generation response", "accepted stale");
+	Check(coord.acceptResults(gen2, TrackSource::Local, { raw[0] })
+		&& coord.markError(gen2, TrackSource::YouTube, u"YouTube"_q)
+		&& coord.acceptResults(gen2, TrackSource::Telegram, { raw[3] }),
+		"player search: isolates failed source without dropping others", "error isolation failed");
+	const auto merged = coord.mergedResults();
+	Check(merged.size() == 2 && coord.errorFor(TrackSource::YouTube) == u"YouTube"_q,
+		"player search: merges surviving sources cleanly", "wrong merged count");
+
+	// Filter by source & kind.
+	coord.setFilter(SearchSource::Telegram, SearchKind::Tracks);
+	Check(coord.mergedResults().size() == 1
+		&& coord.mergedResults()[0].source == TrackSource::Telegram,
+		"player search: filters by source and kind", "wrong filter result");
+}
+
 int main() {
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
@@ -5175,6 +5240,7 @@ int main() {
 		TestPlayerEngineIsWired,
 		TestPlayerLibrarySortingAndGrouping,
 		TestPlayerHybridPlaylists,
+		TestPlayerUnifiedSearch,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

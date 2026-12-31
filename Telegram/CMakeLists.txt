@@ -1955,6 +1955,8 @@ PRIVATE
     mzgram/mzgram_player_rules.h
     mzgram/mzgram_player_scheme.cpp
     mzgram/mzgram_player_scheme.h
+    mzgram/mzgram_player_search_rules.cpp
+    mzgram/mzgram_player_search_rules.h
     mzgram/mzgram_player_track_info.cpp
     mzgram/mzgram_player_track_info.h
     mzgram/mzgram_player_upscale.cpp

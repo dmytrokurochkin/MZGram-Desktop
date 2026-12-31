@@ -87,6 +87,16 @@ constexpr auto kPeersFromPages = 3;
 	return TrNow("player_sort_title");
 }
 
+[[nodiscard]] QString SearchSourceLabel(SearchSource source) {
+	switch (source) {
+	case SearchSource::All: return TrNow("player_source_all");
+	case SearchSource::Local: return TrNow("player_source_local");
+	case SearchSource::Telegram: return TrNow("player_source_telegram");
+	case SearchSource::YouTube: return TrNow("player_source_youtube");
+	}
+	return TrNow("player_source_all");
+}
+
 [[nodiscard]] QString FormatSummaryLine(int count, qint64 totalMs) {
 	const auto countText = TrNow("player_tracks_count").arg(count);
 	const auto totalSec = totalMs / 1000;
@@ -370,7 +380,6 @@ protected:
 
 	void paintEvent(QPaintEvent *e) override {
 		auto p = QPainter(this);
-		const auto skip = st::mzPlayerRowSkip;
 		const auto pad = st::mzPlayerRowPadding;
 		for (auto i = 0; i < int(_albums.size()); ++i) {
 			const auto rect = cellRect(i);
@@ -870,6 +879,11 @@ void Music::selectSection(Section section) {
 	openSection(section);
 }
 
+void Music::setSearchQuery(const QString &query) {
+	_search->setText(query);
+	applyQuery();
+}
+
 void Music::setupRail() {
 	const auto add = [&](
 			const style::icon &icon,
@@ -999,6 +1013,62 @@ void Music::setupContent() {
 	}, onlineBar->lifetime());
 	_onlineBarWrap->hide(anim::type::instant);
 
+	// Unified search filter row (shown only when a search query is active).
+	_searchFilterWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+			content,
+			object_ptr<Ui::RpWidget>(content)),
+		{ left, 0, right, heading });
+	const auto filterBar = _searchFilterWrap->entity();
+	filterBar->resize(100, st::mzMusicSearchHeight);
+	_kindAllBtn = Ui::CreateChild<ActionPill>(
+		filterBar,
+		TrNow("player_filter_all"),
+		nullptr,
+		ActionPill::Tone::Tonal);
+	_kindTracksBtn = Ui::CreateChild<ActionPill>(
+		filterBar,
+		TrNow("player_tab_tracks"),
+		nullptr,
+		ActionPill::Tone::Tonal);
+	_kindAlbumsBtn = Ui::CreateChild<ActionPill>(
+		filterBar,
+		TrNow("player_tab_albums"),
+		nullptr,
+		ActionPill::Tone::Tonal);
+	_kindArtistsBtn = Ui::CreateChild<ActionPill>(
+		filterBar,
+		TrNow("player_tab_artists"),
+		nullptr,
+		ActionPill::Tone::Tonal);
+	_sourceBtn = Ui::CreateChild<ActionPill>(
+		filterBar,
+		SearchSourceLabel(SearchSource::All),
+		&st::menuIconOrderNumber,
+		ActionPill::Tone::Tonal);
+	_kindAllBtn->setClickedCallback([=] { setSearchKind(SearchKind::All); });
+	_kindTracksBtn->setClickedCallback([=] { setSearchKind(SearchKind::Tracks); });
+	_kindAlbumsBtn->setClickedCallback([=] { setSearchKind(SearchKind::Albums); });
+	_kindArtistsBtn->setClickedCallback([=] { setSearchKind(SearchKind::Artists); });
+	_sourceBtn->setClickedCallback([=] { showSearchSourceMenu(); });
+	filterBar->widthValue() | rpl::on_next([=](int w) {
+		auto x = 0;
+		const auto gap = st::mzPlayerControlsSkip * 2;
+		for (auto *btn : { _kindAllBtn, _kindTracksBtn, _kindAlbumsBtn, _kindArtistsBtn }) {
+			btn->moveToLeft(x, 0, w);
+			x += btn->width() + gap;
+		}
+		_sourceBtn->moveToRight(0, 0, w);
+	}, filterBar->lifetime());
+	_searchFilterWrap->hide(anim::type::instant);
+
+	_searchNoticeWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
+			content,
+			object_ptr<Ui::FlatLabel>(content, st::mzMusicEmpty),
+			style::margins(left, 0, right, heading)));
+	_searchNoticeWrap->hide(anim::type::instant);
+
 	// Telegram chats with music grid (shown inside Online -> Overview).
 	_peersWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -1122,6 +1192,21 @@ void Music::setupContent() {
 			object_ptr<GroupList>(
 				content,
 				[=](const GroupList::Entry &entry) {
+					if (!_query.isEmpty()) {
+						for (const auto &item : _displayedSearchGroups) {
+							if (item.id == entry.key) {
+								if (item.source == TrackSource::Local) {
+									if (item.kind == SearchKind::Albums) {
+										openDetail(DetailKind::Album, item.browseId, item.title);
+									} else if (item.kind == SearchKind::Artists) {
+										openDetail(DetailKind::Artist, item.browseId, item.title);
+									}
+								}
+								break;
+							}
+						}
+						return;
+					}
 					if (_section == Section::Playlists) {
 						if (entry.key == u"__favorites__"_q) {
 							openDetail(
@@ -1222,7 +1307,12 @@ void Music::setupContent() {
 
 	_list->edgeReached(
 	) | rpl::on_next([=] {
-		if (_section != Section::Online) {
+		if (_section != Section::Online && _query.isEmpty()) {
+			return;
+		}
+		if (!_query.isEmpty()
+			&& _searchCoord.sourceFilter() != SearchSource::All
+			&& _searchCoord.sourceFilter() != SearchSource::Telegram) {
 			return;
 		}
 		if (_loaded || _requestId || std::exchange(_loadScheduled, true)) {
@@ -1355,10 +1445,132 @@ void Music::applyQuery() {
 	if (_query != query) {
 		_query = query;
 		_scroll->scrollToY(0);
-		if (_section == Section::Online) {
-			restartTelegram();
+		if (_query.isEmpty()) {
+			_searchCoord.clear();
+			if (_section == Section::Online) {
+				restartTelegram();
+			}
+		} else {
+			runUnifiedSearch();
 		}
 		refreshView();
+	}
+}
+
+void Music::setSearchKind(SearchKind kind) {
+	if (_searchCoord.kindFilter() == kind) {
+		return;
+	}
+	_searchCoord.setFilter(_searchCoord.sourceFilter(), kind);
+	refreshView();
+}
+
+void Music::setSearchSource(SearchSource source) {
+	if (_searchCoord.sourceFilter() == source) {
+		return;
+	}
+	_searchCoord.setFilter(source, _searchCoord.kindFilter());
+	_sourceBtn->setText(SearchSourceLabel(source));
+	if (!_query.isEmpty()) {
+		runUnifiedSearch();
+	}
+	refreshView();
+}
+
+void Music::showSearchSourceMenu() {
+	_menu = base::make_unique_q<Ui::PopupMenu>(
+		this,
+		st::popupMenuWithIcons);
+	const auto cur = _searchCoord.sourceFilter();
+	const auto add = [&](SearchSource src) {
+		_menu->addAction(
+			SearchSourceLabel(src),
+			[=] { setSearchSource(src); },
+			(src == cur) ? &st::mediaPlayerMenuCheck : nullptr);
+	};
+	add(SearchSource::All);
+	add(SearchSource::Local);
+	add(SearchSource::Telegram);
+	add(SearchSource::YouTube);
+	_menu->popup(QCursor::pos());
+}
+
+void Music::runUnifiedSearch() {
+	const auto src = _searchCoord.sourceFilter();
+	const auto kind = _searchCoord.kindFilter();
+	const auto gen = _searchCoord.startSearch(_query, src, kind);
+	_telegramSearchGen = gen;
+
+	// 1. Instant local results (tracks, albums, artists).
+	if (src == SearchSource::All || src == SearchSource::Local) {
+		const auto &lib = Library::Instance();
+		std::vector<SearchItem> localItems;
+		for (const auto &a : GroupArtists(lib.tracks(), _query)) {
+			SearchItem it;
+			it.kind = SearchKind::Artists;
+			it.source = TrackSource::Local;
+			it.id = u"local_artist:"_q + a.key;
+			it.browseId = a.key;
+			it.title = a.title;
+			it.sourceLabel = TrNow("player_source_local");
+			localItems.push_back(std::move(it));
+		}
+		for (const auto &al : GroupAlbums(lib.tracks(), _query)) {
+			SearchItem it;
+			it.kind = SearchKind::Albums;
+			it.source = TrackSource::Local;
+			it.id = u"local_album:"_q + al.key;
+			it.browseId = al.key;
+			it.title = al.title;
+			it.artist = al.subtitle;
+			it.sourceLabel = TrNow("player_source_local");
+			localItems.push_back(std::move(it));
+		}
+		for (const auto &t : SelectLibraryTracks(lib.tracks(), lib.sort(), _query)) {
+			SearchItem it;
+			it.kind = SearchKind::Tracks;
+			it.source = TrackSource::Local;
+			it.id = t.id;
+			it.title = t.displayTitle();
+			it.artist = t.displayArtist();
+			it.album = t.album;
+			it.durationMs = t.durationMs;
+			it.sourceLabel = TrNow("player_source_local");
+			it.track = t.toQueueTrack();
+			localItems.push_back(std::move(it));
+		}
+		_searchCoord.acceptResults(gen, TrackSource::Local, std::move(localItems), false);
+	}
+
+	// 2. Cached Telegram matches immediately + async global search with pagination.
+	if (src == SearchSource::All || src == SearchSource::Telegram) {
+		std::vector<SearchItem> cachedTg;
+		auto &owner = _session->data();
+		for (const auto &id : _known) {
+			const auto track = TrackFromItem(owner.message(id));
+			if (track && matchesTelegram(track)) {
+				auto qt = Engine::Instance().trackFromTelegram(track);
+				SearchItem it;
+				it.kind = SearchKind::Tracks;
+				it.source = TrackSource::Telegram;
+				it.id = qt.id;
+				it.title = qt.displayTitle();
+				it.artist = qt.displayArtist();
+				it.durationMs = qt.durationMs;
+				it.sourceLabel = qt.sourceLabel.isEmpty()
+					? TrNow("player_source_telegram")
+					: qt.sourceLabel;
+				it.track = std::move(qt);
+				cachedTg.push_back(std::move(it));
+			}
+		}
+		if (!cachedTg.empty()) {
+			_searchCoord.acceptResults(gen, TrackSource::Telegram, std::move(cachedTg), false);
+		}
+		_searchCoord.markLoading(gen, TrackSource::Telegram, true);
+		restartTelegram();
+	} else {
+		_api.request(base::take(_requestId)).cancel();
 	}
 }
 
@@ -1564,6 +1776,34 @@ void Music::addReceived(const std::vector<FullMsgId> &ids) {
 
 void Music::received() {
 	_requestId = 0;
+	if (!_query.isEmpty() && _telegramSearchGen == _searchCoord.generation()) {
+		std::vector<SearchItem> tgItems;
+		auto &owner = _session->data();
+		for (const auto &id : _results) {
+			if (const auto track = TrackFromItem(owner.message(id))) {
+				auto qt = Engine::Instance().trackFromTelegram(track);
+				SearchItem it;
+				it.kind = SearchKind::Tracks;
+				it.source = TrackSource::Telegram;
+				it.id = qt.id;
+				it.title = qt.displayTitle();
+				it.artist = qt.displayArtist();
+				it.durationMs = qt.durationMs;
+				it.sourceLabel = qt.sourceLabel.isEmpty()
+					? TrNow("player_source_telegram")
+					: qt.sourceLabel;
+				it.track = std::move(qt);
+				tgItems.push_back(std::move(it));
+			}
+		}
+		_searchCoord.acceptResults(
+			_telegramSearchGen,
+			TrackSource::Telegram,
+			std::move(tgItems),
+			false);
+		refreshView();
+		return;
+	}
 	if (_section == Section::Online) {
 		refreshView();
 		if (_results.empty()) {
@@ -1575,6 +1815,14 @@ void Music::received() {
 void Music::failed() {
 	_requestId = 0;
 	_loaded = true;
+	if (!_query.isEmpty() && _telegramSearchGen == _searchCoord.generation()) {
+		_searchCoord.markError(
+			_telegramSearchGen,
+			TrackSource::Telegram,
+			TrNow("player_source_telegram"));
+		refreshView();
+		return;
+	}
 	if (_section == Section::Online) {
 		refreshView();
 	}
@@ -1791,7 +2039,8 @@ void Music::refreshActionRow() {
 	_backDetailBtn->setVisible(inDetail);
 	_playAllBtn->setVisible(showTrackActions && hasTracks);
 	_shuffleBtn->setVisible(showTrackActions && hasTracks);
-	_sortBtn->setVisible(_section == Section::Tracks && !inDetail && hasTracks);
+	const auto searching = !_query.isEmpty() && !inDetail;
+	_sortBtn->setVisible(_section == Section::Tracks && !inDetail && !searching && hasTracks);
 	_sortBtn->setText(SortLabel(Library::Instance().sort()));
 	_newPlaylistBtn->setVisible(_section == Section::Playlists && !inDetail);
 	_renamePlaylistBtn->setVisible(_detailKind == DetailKind::Playlist);
@@ -1827,7 +2076,19 @@ void Music::refreshActionRow() {
 void Music::refreshView() {
 	refreshRailSelection();
 
-	const auto isOnline = (_section == Section::Online);
+	const auto searching = !_query.isEmpty() && (_detailKind == DetailKind::None);
+	_searchFilterWrap->toggle(searching, anim::type::instant);
+	if (searching) {
+		const auto kind = _searchCoord.kindFilter();
+		_kindAllBtn->setSelected(kind == SearchKind::All);
+		_kindTracksBtn->setSelected(kind == SearchKind::Tracks);
+		_kindAlbumsBtn->setSelected(kind == SearchKind::Albums);
+		_kindArtistsBtn->setSelected(kind == SearchKind::Artists);
+		_sourceBtn->setText(SearchSourceLabel(_searchCoord.sourceFilter()));
+		_sourceBtn->moveToRight(0, 0, _searchFilterWrap->entity()->width());
+	}
+
+	const auto isOnline = !searching && (_section == Section::Online);
 	_onlineBarWrap->toggle(isOnline, anim::type::instant);
 	if (isOnline) {
 		_onlineOverviewBtn->setSelected(
@@ -1837,6 +2098,7 @@ void Music::refreshView() {
 	}
 
 	_displayedLocalTracks.clear();
+	_displayedSearchGroups.clear();
 	const auto inDetail = (_detailKind != DetailKind::None);
 	const auto &lib = Library::Instance();
 	const auto home = QDir::homePath();
@@ -1850,7 +2112,70 @@ void Music::refreshView() {
 	qint64 totalMs = 0;
 	int countForSummary = 0;
 
-	if (isOnline) {
+	if (searching) {
+		const auto merged = _searchCoord.mergedResults();
+		const auto mixedSources = (_searchCoord.sourceFilter() == SearchSource::All);
+		std::vector<GroupList::Entry> groupEntries;
+		for (const auto &item : merged) {
+			if (item.kind == SearchKind::Tracks) {
+				auto qt = item.track;
+				if (mixedSources) {
+					qt.sourceLabel = (item.source == TrackSource::Local)
+						? TrNow("player_source_local")
+						: (item.source == TrackSource::Telegram)
+						? TrNow("player_source_telegram")
+						: TrNow("player_source_youtube");
+				}
+				totalMs += std::max<qint64>(0, qt.durationMs);
+				_displayedLocalTracks.push_back(std::move(qt));
+			} else {
+				_displayedSearchGroups.push_back(item);
+				groupEntries.push_back({
+					.key = item.id,
+					.title = item.title,
+					.subtitle = JoinWithDot(
+						item.artist,
+						(item.kind == SearchKind::Albums)
+							? TrNow("player_tab_albums")
+							: TrNow("player_tab_artists")),
+					.trailing = mixedSources ? item.sourceLabel : QString(),
+					.icon = (item.kind == SearchKind::Albums)
+						? &st::menuIconSoundOn
+						: &st::menuIconProfile,
+				});
+			}
+		}
+		if (!groupEntries.empty()) {
+			_groups->setEntries(std::move(groupEntries));
+			showGroups = true;
+		}
+		if (!_displayedLocalTracks.empty()) {
+			_list->setQueueTracks(_displayedLocalTracks, -1);
+			showList = true;
+		}
+		countForSummary = int(_displayedLocalTracks.size());
+		emptyNow = !showGroups && !showList;
+
+		QStringList failedSources;
+		for (const auto src : { TrackSource::Local, TrackSource::Telegram, TrackSource::YouTube }) {
+			if (const auto err = _searchCoord.errorFor(src); !err.isEmpty()) {
+				failedSources.push_back(err);
+			}
+		}
+		if (!failedSources.isEmpty()) {
+			_searchNoticeWrap->entity()->setText(
+				TrNow("player_search_partial_error").arg(failedSources.join(u", "_q)));
+			_searchNoticeWrap->show(anim::type::instant);
+		} else {
+			_searchNoticeWrap->hide(anim::type::instant);
+		}
+	} else {
+		_searchNoticeWrap->hide(anim::type::instant);
+	}
+
+	if (searching) {
+		// Already populated above.
+	} else if (isOnline) {
 		const auto tg = collectTelegramTracks();
 		countForSummary = int(tg.size());
 		for (const auto &t : tg) {

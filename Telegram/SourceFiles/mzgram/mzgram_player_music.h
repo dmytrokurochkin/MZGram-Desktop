@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/sender.h"
 #include "mzgram/mzgram_player_library_rules.h"
 #include "mzgram/mzgram_player_rules.h"
+#include "mzgram/mzgram_player_search_rules.h"
 #include "ui/rp_widget.h"
 
 class HistoryItem;
@@ -63,6 +64,7 @@ public:
 
 	void setInnerFocus();
 	void selectSection(Section section);
+	void setSearchQuery(const QString &query);
 
 	[[nodiscard]] rpl::producer<> closeRequests() const {
 		return _closeRequests.events();
@@ -112,6 +114,10 @@ private:
 
 	void pickAndAddFolder();
 	void showSortMenu();
+	void showSearchSourceMenu();
+	void runUnifiedSearch();
+	void setSearchKind(SearchKind kind);
+	void setSearchSource(SearchSource source);
 	void playDisplayedTracks(bool shuffle);
 	void triggerRefresh();
 
@@ -155,6 +161,15 @@ private:
 	ActionPill *_onlineSavedBtn = nullptr;
 	ActionPill *_onlineDownloadsBtn = nullptr;
 
+	// Unified search filter row (shown only while searching).
+	Ui::SlideWrap<Ui::RpWidget> *_searchFilterWrap = nullptr;
+	ActionPill *_kindAllBtn = nullptr;
+	ActionPill *_kindTracksBtn = nullptr;
+	ActionPill *_kindAlbumsBtn = nullptr;
+	ActionPill *_kindArtistsBtn = nullptr;
+	ActionPill *_sourceBtn = nullptr;
+	Ui::SlideWrap<Ui::FlatLabel> *_searchNoticeWrap = nullptr;
+
 	// Detail header & action bar (Back / Play / Shuffle / Sort / Edit / Add).
 	Ui::SlideWrap<Ui::RpWidget> *_actionBarWrap = nullptr;
 	ActionPill *_backDetailBtn = nullptr;
@@ -185,8 +200,11 @@ private:
 	PeerData *_peer = nullptr;
 	QString _query;
 	base::Timer _queryTimer;
+	SearchCoordinator _searchCoord;
+	uint64_t _telegramSearchGen = 0;
 
 	std::vector<QueueTrack> _displayedLocalTracks;
+	std::vector<SearchItem> _displayedSearchGroups;
 
 	std::vector<FullMsgId> _known;
 	base::flat_set<FullMsgId> _knownSet;
