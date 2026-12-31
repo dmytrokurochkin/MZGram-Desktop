@@ -416,6 +416,12 @@ void MainWindow::showMusic() {
 	}
 }
 
+void MainWindow::showPlayer() {
+	if (_player) {
+		_player->showPlayer();
+	}
+}
+
 void MainWindow::hidePlayerOverlay() {
 	if (_player) {
 		_player->hideOverlay();

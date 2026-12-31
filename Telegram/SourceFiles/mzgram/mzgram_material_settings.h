@@ -133,6 +133,14 @@ void DecorateSubsectionTitle(
 // so it receives M3 card surface fill, 2px neighbor gaps and outer/inner radii.
 void MarkCardRow(not_null<Ui::RpWidget*> widget);
 
+// Paints a Material 3 card row backdrop directly inside a custom widget's
+// paintEvent (for widgets that paint their own foreground, e.g. FilterRowButton).
+// Returns true when painted (Material enabled).
+[[nodiscard]] bool PaintCardRowBackground(
+	QPainter &p,
+	not_null<const QWidget*> row,
+	bool over = false);
+
 // Paints a Material 3 switch centered inside rect (RTL-aware via outerWidth).
 void PaintMaterialSwitch(
 	QPainter &p,

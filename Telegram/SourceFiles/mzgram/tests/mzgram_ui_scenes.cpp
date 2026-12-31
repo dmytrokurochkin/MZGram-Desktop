@@ -21,11 +21,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/options.h"
 #include "base/unixtime.h"
 #include "core/application.h"
+#include "core/file_location.h"
 #include "data/data_chat_filters.h"
+#include "data/data_document.h"
 #include "data/data_photo.h"
 #include "data/data_session.h"
 #include "data/data_types.h"
 #include "data/data_user.h"
+#include "dialogs/dialogs_key.h"
 #include "dialogs/dialogs_main_list.h"
 #include "history/history.h"
 #include "main/main_account.h"
@@ -33,6 +36,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwindow.h"
+#include "media/audio/media_audio.h"
+#include "media/player/media_player_instance.h"
 #include "mtproto/mtproto_proxy_data.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
@@ -637,6 +642,62 @@ void OpenChat(uint64 id, bool channel) {
 		ShowAtUnreadMsgId);
 }
 
+// Writes a tiny silent WAV so Media::Player can load and activate the demo song.
+[[nodiscard]] QString EnsureSilentTrackFile() {
+	const auto path = ScreenshotsDir() + u"../demo_track.wav"_q;
+	if (QFile::exists(path)) {
+		return path;
+	}
+	constexpr uint32 sampleRate = 8000;
+	constexpr uint16 channels = 1;
+	constexpr uint16 bits = 16;
+	constexpr uint32 dataBytes = sampleRate * channels * (bits / 8) * 3;
+	QByteArray wav;
+	wav.reserve(44 + int(dataBytes));
+	const auto put32 = [&](uint32 v) {
+		char b[4] = {
+			char(v & 0xFF),
+			char((v >> 8) & 0xFF),
+			char((v >> 16) & 0xFF),
+			char((v >> 24) & 0xFF),
+		};
+		wav.append(b, 4);
+	};
+	const auto put16 = [&](uint16 v) {
+		char b[2] = { char(v & 0xFF), char((v >> 8) & 0xFF) };
+		wav.append(b, 2);
+	};
+	wav.append("RIFF", 4);
+	put32(36 + dataBytes);
+	wav.append("WAVEfmt ", 8);
+	put32(16);
+	put16(1);
+	put16(channels);
+	put32(sampleRate);
+	put32(sampleRate * channels * (bits / 8));
+	put16(channels * (bits / 8));
+	put16(bits);
+	wav.append("data", 4);
+	put32(dataBytes);
+	wav.append(int(dataBytes), '\0');
+	auto file = QFile(path);
+	if (file.open(QIODevice::WriteOnly)) {
+		file.write(wav);
+	}
+	return path;
+}
+
+void StartDemoSong() {
+	constexpr auto kAudioMsgId = MsgId(106);
+	const auto peer = peerFromUser(UserId(kDirectChat));
+	const auto doc = Session().data().document(DocumentId(106));
+	if (!doc) {
+		return;
+	}
+	doc->setLocation(Core::FileLocation(EnsureSilentTrackFile()));
+	::Media::Player::instance()->play(AudioMsgId(doc, FullMsgId(peer, kAudioMsgId)));
+}
+
 void ContextMenu(const QStringList &types, QPoint shift) {
 	auto widget = (QWidget*)nullptr;
 	for (const auto &type : types) {
@@ -702,6 +763,27 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 				.title = u"Delete message"_q,
 			}));
 		} },
+		{ u"search"_q, wide, [] {
+			Controller()->searchMessages(u"Olena"_q, Dialogs::Key());
+		}, false, nullptr, [] {
+			if (const auto focused = QApplication::focusWidget()) {
+				auto esc = QKeyEvent(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+				QApplication::sendEvent(focused, &esc);
+			}
+		} },
+		{ u"music"_q, wide, [] {
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		}, false, nullptr, [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+		} },
+		{ u"player"_q, wide, [] {
+			StartDemoSong();
+		}, false, [] {
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+		}, [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			::Media::Player::instance()->stop(AudioMsgId::Type::Song);
+		} },
 		{ u"menu_chat"_q, wide, [] {
 			ContextMenu({ u"Dialogs::InnerWidget"_q }, QPoint(120, 40));
 		}, true },
@@ -712,6 +794,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 				u"HistoryInner"_q,
 				u"HistoryView::ListWidget"_q,
 			}, QPoint(80, -30));
+			if (!QApplication::activePopupWidget()) {
+				ContextMenu({
+					u"HistoryInner"_q,
+					u"HistoryView::ListWidget"_q,
+				}, QPoint(120, -25));
+			}
 		} },
 	};
 	// Before the menus: a menu that does not open ends the run.
@@ -752,6 +840,7 @@ void AppendScene(not_null<Runner*> runner, const QString &theme, Scene scene) {
 		.run = [=] {
 			*opened = crl::now();
 			const auto scale = style::Scale() / 100.;
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			Controller()->hideLayer(anim::type::instant);
 			Controller()->clearSectionStack();
 			Root()->resize(

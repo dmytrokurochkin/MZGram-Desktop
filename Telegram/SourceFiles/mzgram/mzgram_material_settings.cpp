@@ -1520,6 +1520,46 @@ void MarkCardRow(not_null<Ui::RpWidget*> widget) {
 	Ui::CreateChild<CardRowBackdrop>(widget.get());
 }
 
+bool PaintCardRowBackground(
+		QPainter &p,
+		not_null<const QWidget*> row,
+		bool over) {
+	if (!Enabled()) {
+		return false;
+	}
+	const auto w = row->width();
+	const auto h = row->height();
+	const auto marginX = st::mzMaterialCardMargin.left();
+	const auto halfGap = float64(st::mzMaterialRowGap) / 2.;
+	const auto edges = ComputeGroupEdges(row);
+	const auto topInset = edges.top ? 0. : halfGap;
+	const auto botInset = edges.bottom ? 0. : halfGap;
+	const auto cardH = std::max(0., float64(h) - topInset - botInset);
+	if (w <= marginX * 2 + 4 || cardH <= 0.) {
+		return true;
+	}
+	const auto outerR = float64(st::mzMaterialCardRadius);
+	const auto innerR = float64(st::mzMaterialInnerCornerRadius);
+	const auto rTop = std::min(edges.top ? outerR : innerR, cardH / 2.);
+	const auto rBot = std::min(edges.bottom ? outerR : innerR, cardH / 2.);
+	const auto cardRect = QRectF(
+		float64(marginX),
+		topInset,
+		float64(w - marginX * 2),
+		cardH);
+	const auto &colors = Colors();
+	const auto path = BuildCardRowPath(cardRect, rTop, rBot);
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(Color(colors.surface));
+	p.drawPath(path);
+	if (over) {
+		p.setBrush(Color(colors.hoverOverlay));
+		p.drawPath(path);
+	}
+	return true;
+}
+
 void DecorateSettingsPage(
 		not_null<Ui::RpWidget*> page,
 		not_null<Ui::RpWidget*> inner) {

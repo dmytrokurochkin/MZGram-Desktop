@@ -102,6 +102,7 @@ public:
 	// MZGram: the music player at the bottom of the window
 	[[nodiscard]] rpl::producer<int> playerBarHeightValue() const;
 	void showMusic();
+	void showPlayer();
 	void hidePlayerOverlay();
 
 	[[nodiscard]] QPixmap grabForSlideAnimation();

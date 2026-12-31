@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_members.h"
 #include "info/settings/info_settings_widget.h"
 #include "info/info_controller.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/ui_utility.h"
 
@@ -227,6 +228,9 @@ Widget::Widget(
 	}
 
 	setupTabsStripFloat();
+
+	// MZGram: Material 3 grouped cards and tonal backdrop on profile screens.
+	MZGram::Material::DecorateSettingsPage(this, _inner);
 }
 
 void Widget::setupTabsStripFloat() {

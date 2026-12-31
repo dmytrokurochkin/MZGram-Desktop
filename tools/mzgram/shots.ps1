@@ -123,11 +123,12 @@ function New-Sheet([string]$folder, [string]$theme, [string]$target) {
 # The mobile screen each desktop one is compared with
 $standard = Join-Path (Split-Path $source) '.agents\skills\mzgram-design\references\android-shots'
 $pairs = @{
-	chats = 'chats'; narrow = 'chats'; settings_folders = 'chats'
+	chats = 'chats'; narrow = 'chats'; search = 'chats'; settings_folders = 'chats'
 	chat = 'chat'; group = 'chat'; narrow_chat = 'chat'; menu_message = 'chat'
 	settings = 'settings'; menu = 'settings'; profile = 'settings'
 	settings_mzgram = 'settings_mzgram'
 	settings_chat = 'settings_switches'; settings_notifications = 'settings_switches'
+	music = 'music'; player = 'player'
 }
 1..8 | ForEach-Object { $pairs["mzgram_$_"] = 'settings_switches' }
 $pairs['mzgram_2_ghost_on'] = 'settings_switches'

@@ -174,19 +174,7 @@ bool GlobalMaterialFilter::eventFilter(QObject *o, QEvent *e) {
 		if (!widget || widget->property(kCommonDecoratedProp).toBool()) {
 			return false;
 		}
-		if (dynamic_cast<Ui::BoxLayerWidget*>(widget)) {
-			widget->setProperty(kCommonDecoratedProp, true);
-			Ui::CreateChild<SurfaceOutlineOverlay>(
-				widget,
-				st::boxRadius,
-				QMargins());
-		} else if (const auto popup = dynamic_cast<Ui::PopupMenu*>(widget)) {
-			widget->setProperty(kCommonDecoratedProp, true);
-			Ui::CreateChild<SurfaceOutlineOverlay>(
-				widget,
-				st::mzMaterialMenuRadius,
-				popup->preparedPadding());
-		} else if (dynamic_cast<Ui::Tooltip*>(widget)) {
+		if (dynamic_cast<Ui::Tooltip*>(widget)) {
 			widget->setProperty(kCommonDecoratedProp, true);
 			Ui::CreateChild<SurfaceOutlineOverlay>(
 				widget,

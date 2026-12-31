@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_icon.h"
 
+#include "mzgram/mzgram_material.h"
+#include "styles/style_mzgram_material.h"
+
 namespace Info {
 namespace Profile {
 
@@ -24,10 +27,22 @@ FloatingIcon::FloatingIcon(
 	const Tag &)
 : RpWidget(parent)
 , _icon(&icon)
-, _point(position) {
-	setGeometry(QRect(
-		QPoint(0, 0),
-		QSize(_point.x() + _icon->width(), _point.y() + _icon->height())));
+, _point(MZGram::Material::Enabled()
+	? QPoint(st::mzMaterialRowIconLeft, position.y())
+	: position) {
+	if (MZGram::Material::Enabled() && parent) {
+		const auto sync = [=] {
+			const auto h = std::max(parent->height(), _icon->height());
+			_point.setY((h - _icon->height()) / 2);
+			setGeometry(QRect(0, 0, _point.x() + _icon->width(), h));
+		};
+		parent->heightValue() | rpl::on_next(sync, lifetime());
+		sync();
+	} else {
+		setGeometry(QRect(
+			QPoint(0, 0),
+			QSize(_point.x() + _icon->width(), _point.y() + _icon->height())));
+	}
 	setAttribute(Qt::WA_TransparentForMouseEvents);
 }
 

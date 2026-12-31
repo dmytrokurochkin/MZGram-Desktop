@@ -24,6 +24,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_builder.h"
@@ -51,6 +53,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_stickers_box.h"
 
 namespace Settings {
@@ -259,6 +262,11 @@ void FilterRowButton::setState(State state, bool force) {
 void FilterRowButton::setup(
 		const Data::ChatFilter &filter,
 		const QString &status) {
+	// MZGram: mark custom folder row as a Material 3 card row.
+	const auto material = MZGram::Material::Enabled();
+	if (material) {
+		setProperty("mzMaterialCardRow", true);
+	}
 	resize(width(), st::defaultPeerListItem.height);
 
 	_status = status;
@@ -266,13 +274,16 @@ void FilterRowButton::setup(
 	setState(_state, true);
 
 	sizeValue() | rpl::on_next([=](QSize size) {
-		const auto right = st::contactsPadding.right()
-			+ st::contactsCheckPosition.x();
+		const auto right = material
+			? st::mzMaterialRowRightPadding
+			: (st::contactsPadding.right() + st::contactsCheckPosition.x());
 		const auto width = size.width();
 		const auto height = size.height();
 		_restore.moveToRight(right, (height - _restore.height()) / 2, width);
 		_add.moveToRight(right, (height - _add.height()) / 2, width);
-		const auto skipped = right - st::stickersRemoveSkip;
+		const auto skipped = material
+			? (right - st::stickersRemoveSkip / 2)
+			: (right - st::stickersRemoveSkip);
 		_remove.moveToRight(skipped, (height - _remove.height()) / 2, width);
 	}, lifetime());
 }
@@ -306,11 +317,17 @@ void FilterRowButton::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 
 	const auto over = isOver() || isDown();
+	const auto material = MZGram::Material::PaintCardRowBackground(
+		p,
+		this,
+		(_state == State::Normal) && over);
 	if (_state == State::Normal) {
-		if (over) {
-			p.fillRect(e->rect(), st::windowBgOver);
+		if (!material) {
+			if (over) {
+				p.fillRect(e->rect(), st::windowBgOver);
+			}
+			RippleButton::paintRipple(p, 0, 0);
 		}
-		RippleButton::paintRipple(p, 0, 0);
 
 		if (_colorIndex) {
 			p.setPen(Qt::NoPen);
@@ -328,9 +345,13 @@ void FilterRowButton::paintEvent(QPaintEvent *e) {
 		p.setOpacity(st::stickersRowDisabledOpacity);
 	}
 
-	const auto left = (_state == State::Suggested)
-		? st::defaultSubsectionTitlePadding.left()
-		: st::settingsButtonActive.padding.left();
+	const auto left = material
+		? ((_state == State::Suggested)
+			? st::mzMaterialRowLeftNoIcon
+			: st::mzMaterialRowLeftWithIcon)
+		: ((_state == State::Suggested)
+			? st::defaultSubsectionTitlePadding.left()
+			: st::settingsButtonActive.padding.left());
 	const auto buttonsLeft = std::min(
 		_add.x(),
 		std::min(_remove.x(), _restore.x()));
@@ -358,9 +379,12 @@ void FilterRowButton::paintEvent(QPaintEvent *e) {
 		const auto color = (over
 			? st::activeButtonBgOver
 			: st::activeButtonBg)->c;
+		const auto iconLeft = material
+			? st::mzMaterialRowIconLeft
+			: st::settingsButtonActive.iconLeft;
 		const auto size = st::settingsIconAdd.size();
 		const auto rect = myrtlrect(
-			st::settingsButtonActive.iconLeft,
+			iconLeft,
 			(height() - size.height()) / 2,
 			size.width(),
 			size.height());
@@ -372,7 +396,7 @@ void FilterRowButton::paintEvent(QPaintEvent *e) {
 		const auto iconWidth = icon->width() - style::ConvertScale(9);
 		const auto scale = st::settingsIconAdd.width() / float64(iconWidth);
 		p.translate(
-			st::settingsButtonActive.iconLeft,
+			iconLeft,
 			(height() - icon->height() * scale) / 2);
 		p.translate(-iconWidth / 2, -iconWidth / 2);
 		p.scale(scale, scale);
