@@ -47,6 +47,7 @@ namespace MZGram::Material {
 namespace {
 
 constexpr auto kRowDecoratedProp = "mzMaterialRowDecorated";
+constexpr auto kToggleLockedProp = "mzMaterialToggleLocked";
 constexpr auto kContainerWatchedProp = "mzMaterialContainerWatched";
 constexpr auto kCardRowProp = "mzMaterialCardRow";
 constexpr auto kCustomLayoutProp = "mzMaterialCustomLayout";
@@ -239,6 +240,27 @@ struct GroupEdges {
 //    grouped card border & rounded top/bottom corners.
 // 2) Paints a Material 3 switch over Telegram's stock toggle area.
 // 3) Paints a keyboard focus ring when the button has focus.
+void PaintSwitchLock(
+		QPainter &p,
+		not_null<const Ui::SettingsButton*> button,
+		const QRect &rect,
+		int outerWidth,
+		float64 progress) {
+	const auto &icon = button->st().toggle.lockIcon;
+	if (icon.empty() || !button->property(kToggleLockedProp).toBool()) {
+		return;
+	}
+	const auto &colors = Colors();
+	const auto shift = (rect.width() - rect.height()) * (progress - 0.5);
+	const auto thumb = style::rtlrect(
+		rect.translated(int(base::SafeRound(shift)), 0),
+		outerWidth);
+	icon.paintInCenter(p, thumb, LerpColor(
+		Color(colors.switchOffTrack),
+		Color(colors.primary),
+		progress));
+}
+
 class RowOverlay final : public Ui::RpWidget {
 public:
 	explicit RowOverlay(not_null<Ui::SettingsButton*> button);
@@ -412,6 +434,7 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 				w,
 				progress,
 				_button->isDisabled());
+			PaintSwitchLock(p, _button, m3Rect, w, progress);
 		}
 	}
 
@@ -425,6 +448,139 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 				float64(st::mzMaterialRowRadius));
 		}
 	}
+}
+
+class ListCardMask final : public Ui::RpWidget {
+public:
+	explicit ListCardMask(not_null<Ui::RpWidget*> list);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	const not_null<Ui::RpWidget*> _list;
+
+};
+
+ListCardMask::ListCardMask(not_null<Ui::RpWidget*> list)
+: RpWidget(list.get())
+, _list(list) {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
+	_list->sizeValue() | rpl::on_next([=](QSize size) {
+		setGeometry(QRect(QPoint(), size));
+	}, lifetime());
+	style::PaletteChanged() | rpl::on_next([=] {
+		update();
+	}, lifetime());
+	show();
+	raise();
+}
+
+void ListCardMask::paintEvent(QPaintEvent *e) {
+	const auto edges = ComputeGroupEdges(_list);
+	const auto halfGap = float64(st::mzMaterialRowGap) / 2.;
+	const auto card = QRectF(rect()).marginsRemoved({
+		0.,
+		edges.top ? 0. : halfGap,
+		0.,
+		edges.bottom ? 0. : halfGap,
+	});
+	if (card.height() <= 0.) {
+		return;
+	}
+	const auto outer = float64(st::mzMaterialCardRadius);
+	const auto inner = float64(st::mzMaterialInnerCornerRadius);
+	const auto half = card.height() / 2.;
+	auto path = QPainterPath();
+	path.addRect(QRectF(rect()));
+	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(Color(Colors().surfaceLow));
+	p.drawPath(path.subtracted(CardRowPath(
+		card,
+		std::min(edges.top ? outer : inner, half),
+		std::min(edges.bottom ? outer : inner, half))));
+}
+
+class BoxToggleOverlay final : public Ui::RpWidget {
+public:
+	explicit BoxToggleOverlay(not_null<Ui::SettingsButton*> button);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	const not_null<Ui::SettingsButton*> _button;
+	bool _toggled = false;
+	Ui::Animations::Simple _toggleAnim;
+
+};
+
+BoxToggleOverlay::BoxToggleOverlay(not_null<Ui::SettingsButton*> button)
+: RpWidget(button.get())
+, _button(button)
+, _toggled(button->toggled()) {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
+
+	const auto &toggle = _button->st().toggle;
+	auto padding = _button->st().padding;
+	padding.setRight(padding.right()
+		+ std::max(
+			st::mzMaterialSwitchWidth
+				- (2 * toggle.border + toggle.diameter + toggle.width),
+			0));
+	_button->setPaddingOverride(padding);
+
+	_button->sizeValue() | rpl::on_next([=](QSize size) {
+		setGeometry(QRect(QPoint(), size));
+	}, lifetime());
+	_button->toggledChanges() | rpl::on_next([=](bool toggled) {
+		if (_toggled == toggled) {
+			return;
+		}
+		_toggled = toggled;
+		_toggleAnim.start(
+			[=] { update(); },
+			toggled ? 0. : 1.,
+			toggled ? 1. : 0.,
+			Duration(st::universalDuration));
+		update();
+	}, lifetime());
+	style::PaletteChanged() | rpl::on_next([=] {
+		update();
+	}, lifetime());
+	show();
+	raise();
+}
+
+void BoxToggleOverlay::paintEvent(QPaintEvent *e) {
+	const auto &st = _button->st();
+	const auto stock = QSize(
+		2 * st.toggle.border + st.toggle.diameter + st.toggle.width,
+		2 * st.toggle.border + st.toggle.diameter);
+	const auto place = [&](QSize size) {
+		return QRect(
+			QPoint(
+				width() - st.toggleSkip - size.width(),
+				(height() - size.height()) / 2),
+			size);
+	};
+	const auto rect = place(
+		{ st::mzMaterialSwitchWidth, st::mzMaterialSwitchHeight });
+	const auto pad = st::mzMaterialSwitchOutline + 2;
+	const auto over = (_button->isOver() || _button->isDown())
+		&& !_button->isDisabled();
+
+	auto p = QPainter(this);
+	p.fillRect(
+		style::rtlrect(
+			place(stock).united(rect).marginsAdded({ pad, pad, pad, pad }),
+			width()).intersected(this->rect()),
+		over ? st.textBgOver : st.textBg);
+	const auto progress = _toggleAnim.value(_toggled ? 1. : 0.);
+	PaintMaterialSwitch(p, rect, width(), progress, _button->isDisabled());
+	PaintSwitchLock(p, _button, rect, width(), progress);
 }
 
 void AttachToButton(not_null<Ui::SettingsButton*> button) {
@@ -1669,6 +1825,77 @@ style::margins ContentPadding(const style::margins &stock) {
 		stock.top(),
 		std::max(stock.right(), side),
 		stock.bottom());
+}
+
+style::margins ListCardMargins(const style::margins &stock) {
+	if (!Enabled()) {
+		return stock;
+	}
+	const auto side = st::mzMaterialCardMargin.left();
+	return stock + style::margins(side, 0, side, 0);
+}
+
+void MakeListCard(not_null<Ui::RpWidget*> list) {
+	if (!Enabled()) {
+		return;
+	}
+	list->setProperty(kCardRowProp, true);
+	Ui::CreateChild<ListCardMask>(list.get());
+}
+
+void MarkOwnCard(not_null<QWidget*> widget) {
+	widget->setProperty(kOwnCardProp, true);
+}
+
+const style::InputField &PageInputStyle(
+		not_null<QWidget*> parent,
+		const style::InputField &stock) {
+	if (!Enabled()) {
+		return stock;
+	}
+	const auto result = Ui::AttachAsChild(parent, stock);
+	result->textBg = st::transparent;
+	return *result;
+}
+
+std::optional<QPoint> RowRadioPosition(
+		not_null<const Ui::AbstractButton*> button,
+		const QRect &check) {
+	if (!IsInSettingsPage(button)) {
+		return std::nullopt;
+	}
+	return QPoint(
+		(button->width()
+			- st::mzMaterialRowRightPadding
+			- check.x()
+			- check.width()),
+		(button->height() - check.height()) / 2 - check.y());
+}
+
+void SetToggleLocked(not_null<Ui::SettingsButton*> button, bool locked) {
+	button->setToggleLocked(locked);
+	button->setProperty(kToggleLockedProp, locked);
+	for (const auto child : button->children()) {
+		if (const auto widget = qobject_cast<QWidget*>(child)) {
+			widget->update();
+		}
+	}
+}
+
+void DecorateBoxToggle(not_null<Ui::SettingsButton*> button) {
+	const auto &toggle = button->st().toggle;
+	if (!Enabled()
+		|| button->property(kRowDecoratedProp).toBool()
+		|| !button->toggledValue()
+		|| (toggle.toggledFg != st::windowBgActive)
+		|| (toggle.untoggledFg != st::checkboxFg
+			&& toggle.untoggledFg != st::menuIconFg)
+		|| IsInSettingsPage(button)
+		|| !IsInBox(button)) {
+		return;
+	}
+	button->setProperty(kRowDecoratedProp, true);
+	Ui::CreateChild<BoxToggleOverlay>(button.get());
 }
 
 std::optional<QColor> PageTone(const QWidget *host) {

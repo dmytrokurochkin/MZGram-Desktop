@@ -26,6 +26,9 @@ inline constexpr auto kJoinBelowProp = "mzMaterialJoinBelow";
 // Content without its own surface that lies on a card painted behind it.
 inline constexpr auto kOnCardProp = "mzMaterialOnCard";
 
+// Content that starts a card itself, without a header or a row above it.
+inline constexpr auto kOwnCardProp = "mzMaterialOwnCard";
+
 // Brings a Settings page built from Telegram's own skips, dividers, rows,
 // checkboxes and sliders to one rhythm: the same distance between cards on
 // every page, and a card behind the content that has no surface.

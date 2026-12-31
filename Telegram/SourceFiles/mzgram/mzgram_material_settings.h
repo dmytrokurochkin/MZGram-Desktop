@@ -24,6 +24,7 @@ class QRectF;
 class QWidget;
 
 namespace style {
+struct InputField;
 struct SettingsButton;
 } // namespace style
 
@@ -160,6 +161,30 @@ void MaskCardRow(QPainter &p, not_null<const QWidget*> row);
 // that it starts on the same line as the text of the rows. Stock padding when
 // Material is disabled.
 [[nodiscard]] style::margins ContentPadding(const style::margins &stock);
+
+// Loose content with a card of its own, such as a text field.
+void MarkOwnCard(not_null<QWidget*> widget);
+
+// A list of people, devices or sites as a card of a page: the side margins
+// to add it with and the rounded corners over its rows.
+[[nodiscard]] style::margins ListCardMargins(const style::margins &stock = {});
+void MakeListCard(not_null<Ui::RpWidget*> list);
+
+// Fields on a page have no background of their own.
+[[nodiscard]] const style::InputField &PageInputStyle(
+	not_null<QWidget*> parent,
+	const style::InputField &stock);
+
+// Moves a radio button to the right edge of the text of a row.
+[[nodiscard]] std::optional<QPoint> RowRadioPosition(
+	not_null<const Ui::AbstractButton*> button,
+	const QRect &check);
+
+// Remembers the lock to show it on the Material switch as well.
+void SetToggleLocked(not_null<Ui::SettingsButton*> button, bool locked);
+
+// Boxes have no cards, but their switches are the same as on the pages.
+void DecorateBoxToggle(not_null<Ui::SettingsButton*> button);
 
 // The tone of the decorated page shown inside host (Info::WrapWidget), to
 // paint the title bar and the bottom edge of the layer as one with it.

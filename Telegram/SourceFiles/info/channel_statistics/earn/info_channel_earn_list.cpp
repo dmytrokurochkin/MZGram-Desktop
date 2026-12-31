@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/settings_credits_graphics.h"
 #include "statistics/chart_widget.h"
 #include "ui/boxes/boost_box.h"
@@ -1405,7 +1406,7 @@ void InnerWidget::fill() {
 		button->toggleOn(rpl::single(
 			_state.currencyEarn.switchedOff
 		) | rpl::then(toggled->events()));
-		button->setToggleLocked(isLocked);
+		MZGram::Material::SetToggleLocked(button, isLocked);
 
 		button->toggledChanges(
 		) | rpl::on_next([=](bool value) {

@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/box_content_divider.h"
 #include "ui/widgets/buttons.h"
 #include "ui/wrap/padding_wrap.h"
+#include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
 
 #include "styles/palette.h"
@@ -97,6 +98,11 @@ void Collect(QWidget *widget, std::vector<Leaf> &to) {
 	const auto divider = widget->property("mzMaterialDivider").toBool();
 	if (widget->property("mzMaterialHeader").toBool()) {
 		add(Kind::Header);
+	} else if (widget->property(kOwnCardProp).toBool()) {
+		add(Kind::Content);
+	} else if (widget->property("mzMaterialCardRow").toBool()
+			&& !widget->height()) {
+		return; // An empty list.
 	} else if (widget->property("mzMaterialCardRow").toBool()
 		|| dynamic_cast<Ui::SettingsButton*>(widget)) {
 		add(Kind::Row);
@@ -113,7 +119,7 @@ void Collect(QWidget *widget, std::vector<Leaf> &to) {
 		} else {
 			add(Kind::Content);
 		}
-	} else if (divider) {
+	} else if (divider || dynamic_cast<Ui::DividerLabel*>(widget)) {
 		add(Kind::Text);
 	} else if (const auto layout = dynamic_cast<Ui::VerticalLayout*>(
 			widget)) {
@@ -293,8 +299,10 @@ void PageLayout::apply() {
 		}
 		const auto row = (leaf.kind == Kind::Row);
 		const auto content = (leaf.kind == Kind::Content);
+		const auto ownCard = content
+			&& widget->property(kOwnCardProp).toBool();
 		const auto onCard = content
-			&& (anchored || afterHeader)
+			&& (anchored || afterHeader || ownCard)
 			&& CanLieOnCard(widget);
 		const auto joinRow = (was == Kind::Row) && anchored;
 		if (row) {
@@ -308,7 +316,9 @@ void PageLayout::apply() {
 				cards.back().last = widget;
 			} else {
 				cards.push_back({
-					.before = previous->widget,
+					.before = (anchored || afterHeader)
+						? previous->widget
+						: nullptr,
 					.first = widget,
 					.last = widget,
 					.joinAbove = joinRow,
@@ -333,9 +343,9 @@ void PageLayout::apply() {
 					? stock
 					: tail;
 			} else if (was == Kind::Text) {
-				return afterText;
+				return afterText + (onCard ? pad : 0);
 			} else if (divided) {
-				return tail + section;
+				return tail + section + (onCard ? pad : 0);
 			} else if (afterHeader) {
 				return onCard ? pad : 0;
 			} else if (row && was == Kind::Row) {

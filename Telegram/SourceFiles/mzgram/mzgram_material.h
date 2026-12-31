@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QColor>
 
 class QPainter;
+class QWidget;
 
 namespace MZGram::Material {
 
@@ -33,6 +34,13 @@ void SetOptionEnabled(bool enabled);
 [[nodiscard]] const Palette &Colors();
 
 [[nodiscard]] QColor Color(Argb color);
+
+// Checkboxes and radio buttons of the whole app get the tone of the Material
+// switches and sliders. Call when the theme is loaded, before any window.
+void ApplyControlTones();
+
+// Boxes keep the side margins of Telegram's own rows, there are no cards.
+[[nodiscard]] bool IsInBox(const QWidget *widget);
 
 // Respects anim::Disabled() and PowerSaving::kAnimations.
 [[nodiscard]] bool AnimationsEnabled();

@@ -66,6 +66,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_hardcoded.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "mtproto/sender.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/boost_box.h"
@@ -1298,7 +1299,7 @@ void Controller::refreshForumToggleLocked() {
 	const auto linked = _discussionLinkSavedValue
 		&& *_discussionLinkSavedValue;
 	const auto locked = _controls.forumToggleLocked = notenough || linked;
-	_controls.forumToggle->setToggleLocked(locked);
+	MZGram::Material::SetToggleLocked(_controls.forumToggle, locked);
 }
 
 void Controller::fillColorIndexButton() {
@@ -1343,7 +1344,7 @@ void Controller::fillAutoTranslateButton() {
 	};
 
 	state->isLocked.value() | rpl::on_next([=](bool locked) {
-		autotranslate->setToggleLocked(locked);
+		MZGram::Material::SetToggleLocked(autotranslate, locked);
 	}, autotranslate->lifetime());
 
 	autotranslate->toggledChanges(

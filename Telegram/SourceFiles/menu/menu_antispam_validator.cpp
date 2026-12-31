@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/settings_common.h" // IconDescriptor.
 #include "ui/toast/toast.h"
 #include "ui/widgets/buttons.h"
@@ -85,7 +86,7 @@ object_ptr<Ui::RpWidget> AntiSpamValidator::createButton() const {
 		const auto min = EnableAntiSpamMinMembers(channel);
 		const auto locked = (channel->membersCount() < min);
 		state->locked = locked;
-		button->setToggleLocked(locked);
+		MZGram::Material::SetToggleLocked(button, locked);
 	};
 	using UpdateFlag = Data::PeerUpdate::Flag;
 	_channel->session().changes().peerUpdates(

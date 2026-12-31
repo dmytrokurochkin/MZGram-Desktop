@@ -76,7 +76,9 @@ not_null<Ui::FlatLabel*> AddDividerText(
 			object_ptr<Ui::PaddingWrap<Ui::FlatLabel>>(
 				container,
 				std::move(label),
-				st::mzMaterialDividerTextPadding));
+				MZGram::Material::IsInBox(container)
+					? st::defaultBoxDividerLabelPadding
+					: st::mzMaterialDividerTextPadding));
 		wrap->setProperty("mzMaterialDivider", true);
 		return result;
 	}
@@ -95,7 +97,8 @@ not_null<Ui::FlatLabel*> AddSubsectionTitle(
 		style::margins addPadding,
 		const style::FlatLabel *st) {
 	// MZGram: Material 3 section headers sit above cards with card inset.
-	const auto padding = MZGram::Material::Enabled()
+	const auto padding = (MZGram::Material::Enabled()
+			&& !MZGram::Material::IsInBox(container))
 		? (st::mzMaterialSubsectionPadding + addPadding)
 		: (st::defaultSubsectionTitlePadding + addPadding);
 	const auto result = container->add(

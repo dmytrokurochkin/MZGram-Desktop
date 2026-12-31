@@ -31,6 +31,8 @@ private:
 		QPoint position,
 		const Tag &);
 
+	[[nodiscard]] bool alignedToRow() const;
+
 	not_null<const style::icon*> _icon;
 	QPoint _point;
 

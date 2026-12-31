@@ -9,12 +9,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/options.h"
 #include "ui/effects/animations.h"
+#include "ui/layers/box_content.h"
 #include "ui/painter.h"
 #include "ui/power_saving.h"
 #include "ui/style/style_core.h"
 
 #include "styles/palette.h"
+#include "styles/style_edit_peer_members.h"
+#include "styles/style_info.h"
+#include "styles/style_layers.h"
 #include "styles/style_mzgram_material.h"
+#include "styles/style_widgets.h"
 
 #include <QtGui/QPainter>
 #include <QtGui/QPen>
@@ -87,6 +92,37 @@ QColor Color(Argb color) {
 		int((color >> 8) & 0xFFU),
 		int(color & 0xFFU),
 		int((color >> 24) & 0xFFU));
+}
+
+void ApplyControlTones() {
+	static auto applied = false;
+	if (!Enabled() || applied) {
+		return;
+	}
+	applied = true;
+
+	// The references are const, the styles behind them are plain variables.
+	static const auto kPrimary = style::complex_color([] {
+		return Color(Colors().primary);
+	});
+	const_cast<style::Check&>(st::defaultCheck).toggledFg
+		= kPrimary.color();
+	const_cast<style::Radio&>(st::defaultRadio).toggledFg
+		= kPrimary.color();
+	const_cast<style::Toggle&>(st::rightsToggle).toggledFg
+		= kPrimary.color();
+	auto &rights = const_cast<style::SettingsButton&>(st::rightsButton);
+	rights.toggle.toggledFg = kPrimary.color();
+	rights.toggleOver.toggledFg = kPrimary.color();
+}
+
+bool IsInBox(const QWidget *widget) {
+	for (auto p = widget; p != nullptr; p = p->parentWidget()) {
+		if (dynamic_cast<const Ui::BoxContent*>(p)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 bool AnimationsEnabled() {

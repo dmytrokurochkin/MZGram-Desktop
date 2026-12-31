@@ -1,9 +1,12 @@
 #include "settings/detailed_settings_button.h"
 
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 
+#include "styles/style_mzgram_material.h"
 #include "styles/style_settings.h"
 
 DetailedSettingsButton::DetailedSettingsButton(
@@ -161,7 +164,23 @@ void DetailedSettingsButton::paintEvent(QPaintEvent *e) {
 
 	if (_toggle) {
 		const auto toggle = toggleRect();
-		_toggle->paint(p, toggle.left(), toggle.top(), width());
+		if (MZGram::Material::Enabled() && !_toggleLocked) {
+			const auto size = QSize(
+				st::mzMaterialSwitchWidth,
+				st::mzMaterialSwitchHeight);
+			MZGram::Material::PaintMaterialSwitch(
+				p,
+				QRect(
+					toggle.x() + toggle.width() - size.width(),
+					toggle.y() + (toggle.height() - size.height()) / 2,
+					size.width(),
+					size.height()),
+				width(),
+				_toggle->currentAnimationValue(),
+				isDisabled());
+		} else {
+			_toggle->paint(p, toggle.left(), toggle.top(), width());
+		}
 	}
 }
 
@@ -209,7 +228,12 @@ int DetailedSettingsButton::firstDescriptionLineBottom() const {
 
 int DetailedSettingsButton::textAvailableWidth(int outerw) const {
 	const auto toggleWidth = _toggle
-		? _style.button.toggleSkip + _toggle->getSize().width()
+		? (_style.button.toggleSkip
+			+ (MZGram::Material::Enabled()
+				? std::max(
+					_toggle->getSize().width(),
+					st::mzMaterialSwitchWidth)
+				: _toggle->getSize().width()))
 		: 0;
 	return std::max(
 		1,

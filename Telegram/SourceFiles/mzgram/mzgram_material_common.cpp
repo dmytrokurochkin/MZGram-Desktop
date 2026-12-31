@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/invoke_queued.h"
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "ui/layers/box_layer_widget.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
@@ -180,6 +181,9 @@ bool GlobalMaterialFilter::eventFilter(QObject *o, QEvent *e) {
 				widget,
 				st::mzMaterialTooltipRadius,
 				QMargins());
+		} else if (const auto button = dynamic_cast<Ui::SettingsButton*>(
+				widget)) {
+			DecorateBoxToggle(button);
 		}
 	} else if (type == QEvent::FocusIn) {
 		const auto fe = static_cast<QFocusEvent*>(e);
@@ -202,6 +206,7 @@ bool GlobalMaterialFilter::eventFilter(QObject *o, QEvent *e) {
 } // namespace
 
 void InstallGlobalDecorator() {
+	ApplyControlTones();
 	if (!Enabled()) {
 		return;
 	}
