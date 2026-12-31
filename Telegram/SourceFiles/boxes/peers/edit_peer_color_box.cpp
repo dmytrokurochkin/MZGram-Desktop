@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/boost_box.h"
@@ -2676,12 +2677,16 @@ void SetupPeerColorSample(
 			EmojiStatusId emojiStatusId) {
 		const auto hasColor = (colorIndex != 0);
 
-		const auto right = st::settingsColorButton.padding.right()
+		const auto stockRight = st::settingsColorButton.padding.right()
 			- st::settingsColorSampleSkip
 			- st::settingsColorSampleSize
 			- (style->colorPatternIndex(colorIndex)
 				? 0
 				: st::settingsColorSamplePadding.right());
+		// MZGram: align color sample pill to Material 3 card right edge.
+		const auto right = MZGram::Material::SettingsRowRightSkip(
+			button,
+			stockRight);
 		sample->move(
 			outer.width() - right - inner.width(),
 			(outer.height() - inner.height()) / 2);

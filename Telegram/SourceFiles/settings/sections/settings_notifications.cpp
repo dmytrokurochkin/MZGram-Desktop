@@ -49,6 +49,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/notifications_manager.h"
 #include "window/section_widget.h"
 #include "window/window_session_controller.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "mzgram/mzgram_popup_corners.h"
 
 #include "styles/style_background_preview_box.h"
@@ -57,6 +59,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_edit_peer_members.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_settings.h"
 #include "styles/style_settings_notifications.h"
 #include "styles/style_window.h"
@@ -112,12 +115,26 @@ SplitToggle SetupSplitToggle(
 		{ icon });
 
 	const auto &st = st::settingsNotificationType;
+	// MZGram: align split-toggle rows to Material 3 56px 2-line grid and M3 switch.
+	const auto material = MZGram::Material::Enabled();
+	const auto toggleWidth = material
+		? (st::mzMaterialRowRightPadding
+			+ st::mzMaterialSwitchWidth
+			+ st::mzMaterialCardInnerPadding)
+		: st::rightsButtonToggleWidth;
 
 	auto padding = st.padding;
-	if (!icon) {
+	if (material) {
+		button->setProperty("mzMaterialCustomLayout", true);
+		padding.setLeft(icon
+			? st::mzMaterialRowLeftWithIcon
+			: st::mzMaterialRowLeftNoIcon);
+		padding.setTop(st::mzMaterialRowTwoLinePaddingV);
+		padding.setBottom(st::mzMaterialRowTwoLinePaddingV);
+	} else if (!icon) {
 		padding.setLeft(st::settingsButtonNoIcon.padding.left());
 	}
-	padding.setRight(st::rightsButtonToggleWidth
+	padding.setRight(toggleWidth
 		+ st::lineWidth
 		+ st::settingsNotificationToggleTextSkip);
 	button->setPaddingOverride(padding);
@@ -157,32 +174,47 @@ SplitToggle SetupSplitToggle(
 	separator->paintRequest(
 	) | rpl::on_next([=, bg = st.textBgOver] {
 		auto p = QPainter(separator);
-		p.fillRect(separator->rect(), bg);
+		p.fillRect(
+			separator->rect(),
+			material
+				? QBrush(MZGram::Material::Color(
+					MZGram::Material::Colors().outlineVariant))
+				: QBrush(bg));
 	}, separator->lifetime());
 	const auto separatorHeight = st.height - 2 * st.toggle.border;
 	button->sizeValue(
 	) | rpl::on_next([=](QSize size) {
-		const auto width = st::rightsButtonToggleWidth;
-		toggle->resize(width, size.height());
+		toggle->resize(toggleWidth, size.height());
 		toggle->moveToRight(0, 0, size.width());
 		separator->resize(st::lineWidth, separatorHeight);
 		separator->moveToRight(
-			width,
+			toggleWidth,
 			(size.height() - separatorHeight) / 2,
 			size.width());
 	}, toggle->lifetime());
 
 	const auto checkWidget = Ui::CreateChild<Ui::RpWidget>(toggle);
-	checkWidget->resize(checkView->getSize());
+	checkWidget->resize(material
+		? QSize(st::mzMaterialSwitchWidth, st::mzMaterialSwitchHeight)
+		: checkView->getSize());
 	checkWidget->paintRequest(
 	) | rpl::on_next([=] {
 		auto p = QPainter(checkWidget);
-		checkView->paint(p, 0, 0, checkWidget->width());
+		if (material) {
+			MZGram::Material::PaintMaterialSwitch(
+				p,
+				checkWidget->rect(),
+				checkWidget->width(),
+				checkView->currentAnimationValue(),
+				false);
+		} else {
+			checkView->paint(p, 0, 0, checkWidget->width());
+		}
 	}, checkWidget->lifetime());
 	toggle->sizeValue(
 	) | rpl::on_next([=](const QSize &s) {
 		checkWidget->moveToRight(
-			st.toggleSkip,
+			material ? st::mzMaterialRowRightPadding : st.toggleSkip,
 			(s.height() - checkWidget->height()) / 2);
 	}, toggle->lifetime());
 

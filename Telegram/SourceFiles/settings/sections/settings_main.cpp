@@ -39,6 +39,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "mzgram/mzgram_settings.h"
 #include "mzgram/mzgram_settings_rows.h"
 #include "main/main_account.h"
@@ -96,6 +98,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_settings.h"
 
 namespace Settings {
@@ -695,7 +698,11 @@ void BuildHelpSection(SectionBuilder &builder) {
 			legend->setAccessibleName(tr::lng_keys_legend_title(tr::now));
 			faq->sizeValue(
 			) | rpl::on_next([=](const QSize &size) {
-				const auto right = st::settingsButtonRightSkip
+				// MZGram: align keyboard button right edge to Material 3 card padding.
+				const auto baseRight = MZGram::Material::SettingsRowRightSkip(
+					faq,
+					st::settingsButtonRightSkip);
+				const auto right = baseRight
 					- st::settingsFaqKeysLegend.iconPosition.x();
 				legend->moveToRight(
 					right,
@@ -1194,9 +1201,26 @@ void SetupInterfaceScale(
 		st::normalFont->spacew * 2,
 		st::settingsScaleLabel.style.font->width("300%"),
 		true);
-	container->add(
-		std::move(sliderWithLabel.widget),
-		icon ? st::settingsScalePadding : st::settingsBigScalePadding);
+	// MZGram: group interface scale slider into the Material 3 card.
+	if (MZGram::Material::Enabled()) {
+		const auto pad = icon
+			? st::mzMaterialScaleSliderPadding
+			: style::margins(
+				st::mzMaterialRowLeftNoIcon,
+				st::mzMaterialScaleSliderPadding.top(),
+				st::mzMaterialRowRightPadding,
+				st::mzMaterialScaleSliderPadding.bottom());
+		const auto wrap = container->add(
+			object_ptr<Ui::PaddingWrap<Ui::RpWidget>>(
+				container,
+				std::move(sliderWithLabel.widget),
+				pad));
+		MZGram::Material::MarkCardRow(wrap);
+	} else {
+		container->add(
+			std::move(sliderWithLabel.widget),
+			icon ? st::settingsScalePadding : st::settingsBigScalePadding);
+	}
 	const auto slider = sliderWithLabel.slider;
 	const auto label = sliderWithLabel.label;
 	slider->setAccessibleName(tr::lng_settings_scale(tr::now));

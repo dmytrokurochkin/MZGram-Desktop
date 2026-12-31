@@ -5,6 +5,7 @@
 #   shots.ps1 -Scene settings,chat         only these screens
 #   shots.ps1 -Theme night -Scale 100,150,200 -Lang de
 #   shots.ps1 -NoBuild                     do not build first
+#   shots.ps1 -NoMaterial                  take shots with Material 3 disabled
 #   shots.ps1 -List                        names of the screens
 #
 # The result is in out\dev\shots\last (the run before it in ...\previous):
@@ -21,6 +22,7 @@ param(
 	[string[]]$Scale = @('100'),
 	[string]$Lang = 'en',
 	[switch]$NoBuild,
+	[switch]$NoMaterial,
 	[switch]$List,
 	[int]$Timeout = 180
 )
@@ -66,6 +68,11 @@ function Start-Shots([string]$theme, [int]$scale) {
 	}
 	# The test harness starts only in a folder marked with this file
 	New-Item -ItemType File -Force (Join-Path $data 'testing') | Out-Null
+	if ($NoMaterial) {
+		$tdata = Join-Path $data 'tdata'
+		New-Item -ItemType Directory -Force $tdata | Out-Null
+		Set-Content -Path (Join-Path $tdata 'experimental_options.json') -Value '{"mzgram-material-design":false}' -Encoding Ascii
+	}
 
 	$info = New-Object Diagnostics.ProcessStartInfo $exe, "-testagent -noupdate -many -workdir `"$data`""
 	$info.UseShellExecute = $false

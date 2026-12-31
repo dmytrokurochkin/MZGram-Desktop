@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/timer.h"
 #include "lottie/lottie_icon.h"
 #include "menu/menu_send_details.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/settings_key_navigation.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/premium_graphics.h"
@@ -462,8 +463,10 @@ void AddButtonIcon(
 	icon->widget.show();
 	button->sizeValue(
 	) | rpl::on_next([=, left = st.iconLeft](QSize size) {
+		// MZGram: align icon inside Material 3 card padding.
+		const auto iconLeft = MZGram::Material::SettingsRowIconLeft(button, left);
 		icon->widget.moveToLeft(
-			left,
+			iconLeft,
 			(size.height() - icon->widget.height()) / 2,
 			size.width());
 	}, icon->widget.lifetime());
@@ -512,10 +515,21 @@ void CreateRightLabel(
 		st.rightLabel);
 	name->show();
 	const auto layout = [=, &st](const QString &buttonText) {
+		// MZGram: align single-line padding and right edge to Material 3 card grid.
+		const auto material = MZGram::Material::IsInSettingsPage(button);
+		const auto basePadding = material
+			? MZGram::Material::SettingsRowPadding(button, st)
+			: st.padding;
+		const auto rightSkip = material
+			? MZGram::Material::SettingsRowRightSkip(
+				button,
+				st::settingsButtonRightSkip)
+			: st::settingsButtonRightSkip;
+		const auto gap = material ? (rightSkip / 2) : basePadding.right();
 		const auto full = button->width()
-			- st.padding.left()
-			- st.padding.right()
-			- st::settingsButtonRightSkip;
+			- basePadding.left()
+			- gap
+			- rightSkip;
 		const auto textWidth = st.style.font->width(buttonText);
 		const auto natural = name->textMaxWidth();
 		auto widestWord = 0;
@@ -531,24 +545,24 @@ void CreateRightLabel(
 			|| (natural <= full - labelMin);
 		name->resizeToNaturalWidth(sideBySide
 			? natural
-			: (full + st.padding.right()));
-		auto padding = st.padding;
+			: (full + gap));
+		auto padding = basePadding;
 		if (sideBySide) {
-			padding.setRight(padding.right()
-				+ st::settingsButtonRightSkip
+			padding.setRight(gap
+				+ rightSkip
 				+ name->width());
 		} else {
 			padding.setBottom(padding.bottom() + name->height());
 		}
 		button->setPaddingOverride(padding);
-		const auto single = st.padding.top()
+		const auto single = basePadding.top()
 			+ st.height
-			+ st.padding.bottom();
+			+ basePadding.bottom();
 		name->moveToRight(
-			st::settingsButtonRightSkip,
+			rightSkip,
 			(sideBySide
-				? (st.padding.top() + (button->height() - single) / 2)
-				: (button->height() - st.padding.bottom() - name->height())));
+				? (basePadding.top() + (button->height() - single) / 2)
+				: (button->height() - basePadding.bottom() - name->height())));
 	};
 	if (v::text::is_plain(label)) {
 		rpl::combine(

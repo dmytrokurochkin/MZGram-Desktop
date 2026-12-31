@@ -24,11 +24,21 @@ mzMaterialFocusWidth: 2px;
 // Settings cards and rows (matching Android SectionCardRecyclerView + M3ListItems).
 mzMaterialCardMargin: margins(14px, 4px, 14px, 4px);
 mzMaterialCardInset: 6px;
+mzMaterialCardInnerPadding: 16px;
 mzMaterialCardRadius: 18px;
+mzMaterialInnerCornerRadius: 4px;
+mzMaterialRowGap: 2px;
 mzMaterialRowRadius: 12px;
 mzMaterialSectionGap: 16px;
-mzMaterialDividerTextPadding: margins(26px, 6px, 26px, 10px);
-mzMaterialSubsectionPadding: margins(26px, 12px, 22px, 6px);
+mzMaterialRowIconLeft: 30px;
+mzMaterialRowLeftNoIcon: 30px;
+mzMaterialRowLeftWithIcon: 68px;
+mzMaterialRowRightPadding: 30px;
+mzMaterialRowSinglePaddingV: 12px;
+mzMaterialRowTwoLinePaddingV: 8px;
+mzMaterialScaleSliderPadding: margins(68px, 12px, 30px, 12px);
+mzMaterialDividerTextPadding: margins(30px, 8px, 30px, 12px);
+mzMaterialSubsectionPadding: margins(30px, 16px, 30px, 8px);
 
 // M3 switch (matching Android Material3SwitchHelper proportions, desktop density).
 mzMaterialSwitchWidth: 44px;

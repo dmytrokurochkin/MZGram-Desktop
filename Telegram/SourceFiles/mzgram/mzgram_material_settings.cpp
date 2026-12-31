@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/palette.h"
 #include "styles/style_mzgram_material.h"
+#include "styles/style_settings.h"
 
 #include <QtCore/QChildEvent>
 #include <QtCore/QEvent>
@@ -38,6 +39,8 @@ namespace {
 
 constexpr auto kRowDecoratedProp = "mzMaterialRowDecorated";
 constexpr auto kContainerWatchedProp = "mzMaterialContainerWatched";
+constexpr auto kCardRowProp = "mzMaterialCardRow";
+constexpr auto kCustomLayoutProp = "mzMaterialCustomLayout";
 
 [[nodiscard]] QColor LerpColor(const QColor &a, const QColor &b, float64 t) {
 	const auto k = std::clamp(t, 0., 1.);
@@ -48,23 +51,81 @@ constexpr auto kContainerWatchedProp = "mzMaterialContainerWatched";
 		int(std::lround(a.alpha() + (b.alpha() - a.alpha()) * k)));
 }
 
-[[nodiscard]] bool IsSeparatorOrHeader(const QWidget *w) {
-	if (!w) {
-		return true;
+[[nodiscard]] bool IsChildSplitToggle(const QWidget *w) {
+	return w
+		&& dynamic_cast<const Ui::SettingsButton*>(w)
+		&& dynamic_cast<const Ui::SettingsButton*>(w->parentWidget());
+}
+
+[[nodiscard]] bool IsDirectCardRow(const QWidget *w) {
+	if (!w || w->testAttribute(Qt::WA_TransparentForMouseEvents)) {
+		return false;
 	}
 	if (w->property("mzMaterialDivider").toBool()
 		|| w->property("mzMaterialHeader").toBool()) {
+		return false;
+	}
+	if (w->property(kCardRowProp).toBool()) {
 		return true;
 	}
-	if (dynamic_cast<const Ui::BoxContentDivider*>(w)) {
+	return dynamic_cast<const Ui::SettingsButton*>(w) != nullptr
+		&& !IsChildSplitToggle(w);
+}
+
+// Checks whether a sibling widget's touching edge (bottom if above us,
+// top if below us) is a card row (directly or through layout wrappers like
+// Ui::SlideWrap / Ui::PaddingWrap / Ui::VerticalLayout).
+[[nodiscard]] bool EdgeHasCardRow(const QWidget *w, bool checkBottomEdge) {
+	if (!w || w->testAttribute(Qt::WA_TransparentForMouseEvents)) {
+		return false;
+	}
+	if (w->property("mzMaterialDivider").toBool()
+		|| w->property("mzMaterialHeader").toBool()
+		|| dynamic_cast<const Ui::BoxContentDivider*>(w)) {
+		return false;
+	}
+	if (IsDirectCardRow(w)) {
 		return true;
 	}
-	// Empty VerticalLayout skip widgets (Ui::FixedHeightWidget with no children).
-	if (w->children().isEmpty() && w->height() <= st::mzMaterialSectionGap * 2
-		&& !dynamic_cast<const Ui::AbstractButton*>(w)) {
-		return true;
+	// Do not descend into interactive non-row controls or labels.
+	if (dynamic_cast<const Ui::AbstractButton*>(w)) {
+		return false;
 	}
-	return false;
+	const QWidget *edgeChild = nullptr;
+	for (const auto child : w->children()) {
+		const auto cw = qobject_cast<const QWidget*>(child);
+		if (!cw || !cw->isVisibleTo(const_cast<QWidget*>(w))
+			|| cw->height() <= 0
+			|| cw->testAttribute(Qt::WA_TransparentForMouseEvents)) {
+			continue;
+		}
+		if (!edgeChild) {
+			edgeChild = cw;
+		} else if (checkBottomEdge) {
+			if (cw->y() + cw->height() > edgeChild->y() + edgeChild->height()) {
+				edgeChild = cw;
+			}
+		} else {
+			if (cw->y() < edgeChild->y()) {
+				edgeChild = cw;
+			}
+		}
+	}
+	if (!edgeChild) {
+		return false;
+	}
+	// Only accept if the edge child actually reaches near the touching edge.
+	const auto kEdgeTol = style::ConvertScale(6);
+	if (checkBottomEdge) {
+		if ((w->height() - (edgeChild->y() + edgeChild->height())) > kEdgeTol) {
+			return false;
+		}
+	} else {
+		if (edgeChild->y() > kEdgeTol) {
+			return false;
+		}
+	}
+	return EdgeHasCardRow(edgeChild, checkBottomEdge);
 }
 
 // Walks up through single-child wrappers (e.g. Ui::SlideWrap) so wrapped
@@ -91,7 +152,8 @@ constexpr auto kContainerWatchedProp = "mzMaterialContainerWatched";
 }
 
 // Determines whether a Settings row is the top and/or bottom row of its
-// contiguous card group inside its layout, so card corners round cleanly.
+// contiguous card group inside its layout, so outer corners use 18px and
+// inner corners use 4px with a 2px page-colored gap between neighbors.
 struct GroupEdges {
 	bool top = true;
 	bool bottom = true;
@@ -107,26 +169,73 @@ struct GroupEdges {
 	const auto rowBottom = item->y() + item->height();
 	auto hasAbove = false;
 	auto hasBelow = false;
-	constexpr auto kMaxGap = 6;
+	const auto kMaxGap = style::ConvertScale(6);
 	for (const auto child : parent->children()) {
 		const auto sibling = qobject_cast<const QWidget*>(child);
 		if (!sibling || sibling == item || !sibling->isVisibleTo(parent)
+			|| sibling->height() <= 0
 			|| sibling->testAttribute(Qt::WA_TransparentForMouseEvents)) {
-			continue;
-		}
-		if (IsSeparatorOrHeader(sibling)) {
 			continue;
 		}
 		const auto sibTop = sibling->y();
 		const auto sibBottom = sibling->y() + sibling->height();
-		if (std::abs(sibBottom - rowTop) <= kMaxGap) {
+		if (std::abs(sibBottom - rowTop) <= kMaxGap
+			&& EdgeHasCardRow(sibling, true)) {
 			hasAbove = true;
 		}
-		if (std::abs(sibTop - rowBottom) <= kMaxGap) {
+		if (std::abs(sibTop - rowBottom) <= kMaxGap
+			&& EdgeHasCardRow(sibling, false)) {
 			hasBelow = true;
 		}
 	}
 	return { .top = !hasAbove, .bottom = !hasBelow };
+}
+
+[[nodiscard]] QPainterPath BuildCardRowPath(
+		const QRectF &cardRect,
+		float64 rTop,
+		float64 rBot) {
+	auto path = QPainterPath();
+	if (rTop <= 0. && rBot <= 0.) {
+		path.addRect(cardRect);
+		return path;
+	}
+	path.moveTo(cardRect.left() + rTop, cardRect.top());
+	path.lineTo(cardRect.right() - rTop, cardRect.top());
+	if (rTop > 0.) {
+		path.quadTo(
+			cardRect.topRight(),
+			QPointF(cardRect.right(), cardRect.top() + rTop));
+	}
+	path.lineTo(cardRect.right(), cardRect.bottom() - rBot);
+	if (rBot > 0.) {
+		path.quadTo(
+			cardRect.bottomRight(),
+			QPointF(cardRect.right() - rBot, cardRect.bottom()));
+	}
+	path.lineTo(cardRect.left() + rBot, cardRect.bottom());
+	if (rBot > 0.) {
+		path.quadTo(
+			cardRect.bottomLeft(),
+			QPointF(cardRect.left(), cardRect.bottom() - rBot));
+	}
+	path.lineTo(cardRect.left(), cardRect.top() + rTop);
+	if (rTop > 0.) {
+		path.quadTo(
+			cardRect.topLeft(),
+			QPointF(cardRect.left() + rTop, cardRect.top()));
+	}
+	path.closeSubpath();
+	return path;
+}
+
+[[nodiscard]] bool HasCardAncestor(const QWidget *w) {
+	for (auto p = w; p != nullptr; p = p->parentWidget()) {
+		if (IsDirectCardRow(p)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 // Transparent overlay on top of a Ui::SettingsButton:
@@ -232,56 +341,30 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 	const auto &colors = Colors();
 	const auto pageBg = Color(colors.surfaceLow);
 	const auto marginX = st::mzMaterialCardMargin.left();
-	const auto radius = float64(st::mzMaterialCardRadius);
+	const auto outerR = float64(st::mzMaterialCardRadius);
+	const auto innerR = float64(st::mzMaterialInnerCornerRadius);
+	const auto halfGap = float64(st::mzMaterialRowGap) / 2.;
 	const auto edges = ComputeGroupEdges(_button);
+	const auto topInset = edges.top ? 0. : halfGap;
+	const auto botInset = edges.bottom ? 0. : halfGap;
+	const auto cardH = std::max(0., float64(h) - topInset - botInset);
 
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
 
-	// 1. Mask outer left/right margins and card corners with surfaceLow.
-	// Cards separate cleanly from surfaceLow by tonal elevation (matching
-	// Android SectionCardRecyclerView), with no harsh grey borders.
-	if (w > marginX * 2 + 4) {
+	// 1. Mask outer left/right margins, 2px page-colored neighbor gaps,
+	//    18px outer corners and 4px inner corners with surfaceLow.
+	if (w > marginX * 2 + 4 && cardH > 0.) {
 		const auto cardLeft = float64(marginX);
 		const auto cardRight = float64(w - marginX);
-		const auto cardRect = QRectF(cardLeft, 0., cardRight - cardLeft, float64(h));
+		const auto cardRect = QRectF(cardLeft, topInset, cardRight - cardLeft, cardH);
 
 		auto outer = QPainterPath();
 		outer.addRect(QRectF(0., 0., float64(w), float64(h)));
 
-		auto inner = QPainterPath();
-		const auto rTop = edges.top ? std::min(radius, float64(h) / 2.) : 0.;
-		const auto rBot = edges.bottom ? std::min(radius, float64(h) / 2.) : 0.;
-		if (rTop == 0. && rBot == 0.) {
-			inner.addRect(cardRect);
-		} else {
-			inner.moveTo(cardRect.left() + rTop, cardRect.top());
-			inner.lineTo(cardRect.right() - rTop, cardRect.top());
-			if (rTop > 0.) {
-				inner.quadTo(
-					cardRect.topRight(),
-					QPointF(cardRect.right(), cardRect.top() + rTop));
-			}
-			inner.lineTo(cardRect.right(), cardRect.bottom() - rBot);
-			if (rBot > 0.) {
-				inner.quadTo(
-					cardRect.bottomRight(),
-					QPointF(cardRect.right() - rBot, cardRect.bottom()));
-			}
-			inner.lineTo(cardRect.left() + rBot, cardRect.bottom());
-			if (rBot > 0.) {
-				inner.quadTo(
-					cardRect.bottomLeft(),
-					QPointF(cardRect.left(), cardRect.bottom() - rBot));
-			}
-			inner.lineTo(cardRect.left(), cardRect.top() + rTop);
-			if (rTop > 0.) {
-				inner.quadTo(
-					cardRect.topLeft(),
-					QPointF(cardRect.left() + rTop, cardRect.top()));
-			}
-			inner.closeSubpath();
-		}
+		const auto rTop = std::min(edges.top ? outerR : innerR, cardH / 2.);
+		const auto rBot = std::min(edges.bottom ? outerR : innerR, cardH / 2.);
+		const auto inner = BuildCardRowPath(cardRect, rTop, rBot);
 
 		p.setPen(Qt::NoPen);
 		p.setBrush(pageBg);
@@ -311,8 +394,14 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 			const auto pad = st::mzMaterialSwitchOutline + 2;
 			const auto cover = stockRect.united(m3Rect).marginsAdded(
 				{ pad, pad, pad, pad });
-			// Clamp cover inside card edges so we never overwrite pageBg.
-			const auto cardBounds = QRect(marginX, 0, std::max(0, w - marginX * 2), h);
+			// Clamp cover inside card edges and gap insets so we never overwrite pageBg.
+			const auto topBound = int(std::ceil(topInset));
+			const auto botBound = h - int(std::ceil(botInset));
+			const auto cardBounds = QRect(
+				marginX,
+				topBound,
+				std::max(0, w - marginX * 2),
+				std::max(0, botBound - topBound));
 			const auto safeCover = cover.intersected(cardBounds);
 			const auto rtlCover = style::rtlrect(safeCover, w);
 
@@ -333,21 +422,95 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 	// 3. Keyboard focus ring.
 	if (_button->hasFocus()) {
 		const auto inset = float64(marginX + st::mzMaterialBorderWidth);
-		if (w > inset * 2 + 8) {
+		if (w > inset * 2 + 8 && cardH > 4.) {
 			PaintFocusRing(
 				p,
-				QRectF(inset, 2., float64(w) - inset * 2., float64(h) - 4.),
+				QRectF(inset, topInset + 2., float64(w) - inset * 2., cardH - 4.),
 				float64(st::mzMaterialRowRadius));
 		}
 	}
 }
 
 void AttachToButton(not_null<Ui::SettingsButton*> button) {
-	if (button->property(kRowDecoratedProp).toBool()) {
+	if (IsChildSplitToggle(button) || button->property(kRowDecoratedProp).toBool()) {
 		return;
 	}
 	button->setProperty(kRowDecoratedProp, true);
+	if (!button->property(kCustomLayoutProp).toBool()
+		&& button->st().height == st::settingsButton.height) {
+		button->setPaddingOverride(SettingsRowPadding(button, button->st()));
+	}
 	Ui::CreateChild<RowOverlay>(button.get());
+}
+
+// Paints a Material 3 card surface behind a custom non-SettingsButton card
+// row (e.g. the interface scale slider row), matching 14px side margins,
+// 2px neighbor gaps and 18px/4px outer/inner corner radii.
+class CardRowBackdrop final : public Ui::RpWidget {
+public:
+	explicit CardRowBackdrop(not_null<Ui::RpWidget*> row);
+
+protected:
+	bool eventFilter(QObject *o, QEvent *e) override;
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	const not_null<Ui::RpWidget*> _row;
+
+};
+
+CardRowBackdrop::CardRowBackdrop(not_null<Ui::RpWidget*> row)
+: RpWidget(row.get())
+, _row(row) {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
+	setGeometry(_row->rect());
+	_row->installEventFilter(this);
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		update();
+	}, lifetime());
+	show();
+	lower();
+}
+
+bool CardRowBackdrop::eventFilter(QObject *o, QEvent *e) {
+	if (o == _row.get()) {
+		if (e->type() == QEvent::Resize) {
+			setGeometry(_row->rect());
+		} else if (e->type() == QEvent::ChildAdded) {
+			InvokeQueued(this, [=] { lower(); });
+		}
+	}
+	return false;
+}
+
+void CardRowBackdrop::paintEvent(QPaintEvent *e) {
+	const auto w = width();
+	const auto h = height();
+	const auto marginX = st::mzMaterialCardMargin.left();
+	const auto halfGap = float64(st::mzMaterialRowGap) / 2.;
+	const auto edges = ComputeGroupEdges(_row);
+	const auto topInset = edges.top ? 0. : halfGap;
+	const auto botInset = edges.bottom ? 0. : halfGap;
+	const auto cardH = std::max(0., float64(h) - topInset - botInset);
+	if (w <= marginX * 2 + 4 || cardH <= 0.) {
+		return;
+	}
+	const auto outerR = float64(st::mzMaterialCardRadius);
+	const auto innerR = float64(st::mzMaterialInnerCornerRadius);
+	const auto rTop = std::min(edges.top ? outerR : innerR, cardH / 2.);
+	const auto rBot = std::min(edges.bottom ? outerR : innerR, cardH / 2.);
+	const auto cardRect = QRectF(
+		float64(marginX),
+		topInset,
+		float64(w - marginX * 2),
+		cardH);
+
+	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(Color(Colors().surface));
+	p.drawPath(BuildCardRowPath(cardRect, rTop, rBot));
 }
 
 // Transparent overlay on top of Ui::ContinuousSlider inside Settings:
@@ -413,8 +576,11 @@ void SliderOverlay::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
 
-	// Cover stock thin slider cleanly with the card/window background.
-	p.fillRect(rect(), st::windowBg);
+	// Cover stock thin slider cleanly with the surrounding surface tone.
+	const auto bg = HasCardAncestor(_slider)
+		? Color(colors.surface)
+		: Color(colors.surfaceLow);
+	p.fillRect(rect(), bg);
 
 	const auto prevOpacity = p.opacity();
 	if (disabled) {
@@ -523,15 +689,35 @@ void SettingsTreeWatcher::scan(not_null<QWidget*> widget) {
 }
 
 bool SettingsTreeWatcher::eventFilter(QObject *o, QEvent *e) {
-	if (e->type() == QEvent::ChildAdded) {
+	const auto type = e->type();
+	if (type == QEvent::ChildAdded) {
 		const auto ce = static_cast<QChildEvent*>(e);
 		if (const auto childWidget = qobject_cast<QWidget*>(ce->child())) {
 			const auto weak = QPointer<QWidget>(childWidget);
 			InvokeQueued(this, [=] {
 				if (const auto strong = weak.data()) {
 					scan(strong);
+					if (const auto parent = strong->parentWidget()) {
+						parent->update();
+					}
 				}
 			});
+		}
+	} else if (type == QEvent::Show || type == QEvent::Hide) {
+		if (const auto w = qobject_cast<QWidget*>(o)) {
+			if (const auto parent = w->parentWidget()) {
+				const auto weakParent = QPointer<QWidget>(parent);
+				InvokeQueued(this, [=] {
+					if (const auto p = weakParent.data()) {
+						for (const auto child : p->findChildren<QWidget*>()) {
+							if (dynamic_cast<RowOverlay*>(child)
+								|| dynamic_cast<CardRowBackdrop*>(child)) {
+								child->update();
+							}
+						}
+					}
+				});
+			}
 		}
 	}
 	return false;
@@ -719,6 +905,65 @@ void PaintMaterialSwitch(
 	if (disabled) {
 		p.setOpacity(prevOpacity);
 	}
+}
+
+bool IsInSettingsPage(const QWidget *widget) {
+	if (!Enabled() || !widget) {
+		return false;
+	}
+	for (auto p = widget; p != nullptr; p = p->parentWidget()) {
+		if (p->property("mzMaterialSurfaceLow").toBool()) {
+			return true;
+		}
+	}
+	return false;
+}
+
+style::margins SettingsRowPadding(
+		not_null<const Ui::SettingsButton*> button,
+		const style::SettingsButton &st) {
+	if (!IsInSettingsPage(button)) {
+		return st.padding;
+	}
+	const auto hasIcon = (st.padding.left() >= st::settingsButton.padding.left());
+	const auto left = hasIcon
+		? st::mzMaterialRowLeftWithIcon
+		: st::mzMaterialRowLeftNoIcon;
+	const auto right = std::max(st.padding.right(), st::mzMaterialRowRightPadding);
+	const auto v = st::mzMaterialRowSinglePaddingV;
+	return style::margins(left, v, right, v);
+}
+
+int SettingsRowIconLeft(
+		not_null<const Ui::AbstractButton*> button,
+		int stockLeft) {
+	if (!IsInSettingsPage(button)) {
+		return stockLeft;
+	}
+	if (stockLeft == st::settingsButton.iconLeft) {
+		return st::mzMaterialRowIconLeft;
+	}
+	return stockLeft;
+}
+
+int SettingsRowRightSkip(
+		not_null<const Ui::AbstractButton*> button,
+		int stockSkip) {
+	if (!IsInSettingsPage(button)) {
+		return stockSkip;
+	}
+	return st::mzMaterialRowRightPadding;
+}
+
+void MarkCardRow(not_null<Ui::RpWidget*> widget) {
+	if (!Enabled()) {
+		return;
+	}
+	if (widget->property(kCardRowProp).toBool()) {
+		return;
+	}
+	widget->setProperty(kCardRowProp, true);
+	Ui::CreateChild<CardRowBackdrop>(widget.get());
 }
 
 void DecorateSettingsPage(
