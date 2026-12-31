@@ -2927,12 +2927,13 @@ void Music::refreshActionRow() {
 	const auto searching = !_query.isEmpty() && !inDetail;
 	_sortBtn->setVisible(_section == Section::Tracks && !inDetail && !searching && hasTracks);
 	_sortBtn->setText(SortLabel(Library::Instance().sort()));
-	_newPlaylistBtn->setVisible(_section == Section::Playlists && !inDetail);
+	_newPlaylistBtn->setVisible(!searching && _section == Section::Playlists && !inDetail);
 	_renamePlaylistBtn->setVisible(_detailKind == DetailKind::Playlist);
 	_deletePlaylistBtn->setVisible(_detailKind == DetailKind::Playlist);
 	_addFolderBtn->setVisible(
-		(_section == Section::Folders && !inDetail)
-		|| (_section == Section::Tracks && !inDetail && !hasTracks));
+		!searching
+		&& ((_section == Section::Folders && !inDetail)
+			|| (_section == Section::Tracks && !inDetail && !hasTracks)));
 
 	const auto bar = _actionBarWrap->entity();
 	const auto w = bar->width();

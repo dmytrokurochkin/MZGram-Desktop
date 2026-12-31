@@ -1038,6 +1038,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			Core::App().activePrimaryWindow()->widget()->showMusic();
 		},
 		.cleanup = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(QString());
+					break;
+				}
+			}
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
@@ -1053,6 +1059,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			SelectMusicTab(MZGram::Player::Music::Section::Playlists);
 		},
 		.cleanup = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(QString());
+					break;
+				}
+			}
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
@@ -1068,6 +1080,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			SelectMusicTab(MZGram::Player::Music::Section::Albums);
 		},
 		.cleanup = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(QString());
+					break;
+				}
+			}
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
@@ -1083,6 +1101,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			SelectMusicTab(MZGram::Player::Music::Section::Folders);
 		},
 		.cleanup = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(QString());
+					break;
+				}
+			}
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
@@ -1103,6 +1127,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			}
 		},
 		.cleanup = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(QString());
+					break;
+				}
+			}
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
@@ -1118,6 +1148,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			SelectMusicTab(MZGram::Player::Music::Section::Online);
 		},
 		.cleanup = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(QString());
+					break;
+				}
+			}
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
@@ -1159,6 +1195,9 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 				},
 			});
 			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Tracks);
 		},
 		.cleanup = [] {
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
@@ -1203,6 +1242,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			SelectMusicTab(MZGram::Player::Music::Section::Tracks);
 		},
 		.cleanup = [] {
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+					music->setSearchQuery(QString());
+					break;
+				}
+			}
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
