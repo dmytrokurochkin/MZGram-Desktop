@@ -519,14 +519,12 @@ void TopBar::paintEvent(QPaintEvent *e) {
 			p.fillRect(e->rect(), *tone);
 		} else {
 			auto hq = PainterHighQualityEnabler(p);
-			p.fillPath(
-				Ui::ComplexRoundedRectPath(
-					rect(),
-					_st.radius,
-					_st.radius,
-					0,
-					0),
-				*tone);
+			p.setPen(Qt::NoPen);
+			p.setBrush(*tone);
+			p.drawRoundedRect(
+				rect().marginsAdded({ 0, 0, 0, _st.radius }),
+				_st.radius,
+				_st.radius);
 		}
 	} else if (!_roundRect) {
 		p.fillRect(e->rect(), _st.bg);

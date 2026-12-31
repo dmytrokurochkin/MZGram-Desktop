@@ -261,8 +261,17 @@ void PeerShortInfoCover::paintBars(QPainter &p) {
 	const auto factor = style::DevicePixelRatio();
 	if (_shadowTop.isNull()) {
 		_shadowTop = Images::GenerateShadow(height, kShadowMaxAlpha, 0);
+		// MZGram: the corners may be higher than the shadow.
+		const auto full = std::max(height, _st.radius);
+		auto shadow = QImage(
+			QSize(_st.size, full) * factor,
+			QImage::Format_ARGB32_Premultiplied);
+		shadow.fill(Qt::transparent);
+		QPainter(&shadow).drawImage(
+			QRect(QPoint(), QSize(_st.size, height) * factor),
+			_shadowTop);
 		_shadowTop = Images::Round(
-			_shadowTop.scaled(QSize(_st.size, height) * factor),
+			std::move(shadow),
 			_roundMask,
 			RectPart::TopLeft | RectPart::TopRight);
 	}
