@@ -42,9 +42,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_settings.h"
+#include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_folders.h"
 #include "settings/sections/settings_notifications.h"
+#include "settings/sections/settings_privacy_security.h"
 #include "storage/storage_account.h"
 #include "test/test_capture.h"
 #include "test/test_log.h"
@@ -731,6 +733,7 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 [[nodiscard]] std::vector<Scene> Scenes() {
 	const auto wide = QSize(1100, 760);
 	const auto tall = QSize(1000, 1100);
+	const auto whole = QSize(1000, 2600);
 	const auto settings = [=](Settings::Type type) {
 		return [=] { Controller()->showSettings(type); };
 	};
@@ -750,6 +753,13 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		{ u"settings_folders"_q, tall, settings(Settings::FoldersId()) },
 		{ u"settings_notifications"_q, tall, settings(
 			Settings::NotificationsId()) },
+		// Whole pages, what does not fit into a usual window included.
+		{ u"long_chat"_q, whole, settings(Settings::ChatId()) },
+		{ u"long_notifications"_q, whole, settings(
+			Settings::NotificationsId()) },
+		{ u"long_advanced"_q, whole, settings(Settings::AdvancedId()) },
+		{ u"long_privacy"_q, whole, settings(
+			Settings::PrivacySecurityId()) },
 		{ u"settings_mzgram"_q, tall, settings(Settings::MZGramId()) },
 		{ u"profile"_q, tall, [] {
 			Controller()->showPeerInfo(peerFromUser(UserId(kDirectChat)));
