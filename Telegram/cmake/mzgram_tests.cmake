@@ -40,6 +40,8 @@ PRIVATE
     mzgram/mzgram_material_rules.h
     mzgram/mzgram_player_ffmpeg.cpp
     mzgram/mzgram_player_ffmpeg.h
+    mzgram/mzgram_player_library_rules.cpp
+    mzgram/mzgram_player_library_rules.h
     mzgram/mzgram_player_lyrics.cpp
     mzgram/mzgram_player_lyrics.h
     mzgram/mzgram_player_queue_rules.cpp

@@ -48,6 +48,9 @@ public:
 
 	void showPlayer();
 	void showMusic();
+	[[nodiscard]] Music *musicWidget() const {
+		return _music;
+	}
 	void hideOverlay(anim::type animated = anim::type::normal);
 	[[nodiscard]] bool overlayShown() const;
 	[[nodiscard]] rpl::producer<bool> overlayShownChanges() const;

@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "core/file_utilities.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
@@ -27,21 +28,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_player_controls.h"
 #include "mzgram/mzgram_player_engine.h"
+#include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_track_info.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/image/image.h"
 #include "ui/image/image_prepare.h"
+#include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/text/format_song_document_name.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_options.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/labels.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/tooltip.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "styles/style_layers.h"
 #include "styles/style_media_player.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_mzgram_player.h"
@@ -89,11 +96,27 @@ void PaintNoCover(
 			: st::windowBgActive->b);
 		p.drawRoundedRect(rect, radius, radius);
 	}
+	const auto color = scheme
+		? ToColor(scheme->onPrimaryContainer)
+		: st::windowFgActive->c;
+	if (rect.width() >= 96) {
+		const auto targetSide = std::clamp(rect.width() * 48 / 100, 40, 96);
+		const auto ratio = style::DevicePixelRatio();
+		const auto src = st::mzPlayerLogoLarge.instance(color, 100);
+		const auto scaled = src.scaled(
+			QSize(targetSide, targetSide) * ratio,
+			Qt::KeepAspectRatio,
+			Qt::SmoothTransformation);
+		const auto drawRect = QRect(
+			rect.x() + (rect.width() - targetSide) / 2,
+			rect.y() + (rect.height() - targetSide) / 2,
+			targetSide,
+			targetSide);
+		p.drawImage(drawRect, scaled);
+		return;
+	}
 	if (scheme) {
-		st::mzPlayerLogoSmall.paintInCenter(
-			p,
-			rect,
-			ToColor(scheme->onPrimaryContainer));
+		st::mzPlayerLogoSmall.paintInCenter(p, rect, color);
 		return;
 	}
 	st::mzPlayerLogoSmall.paintInCenter(p, rect);
@@ -231,6 +254,195 @@ void FillTrackMenu(
 	}
 }
 
+void ShowCreatePlaylistBox(
+		not_null<Window::SessionController*> controller,
+		std::optional<QueueTrack> initialTrack,
+		Fn<void(QString playlistId)> done) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(Tr("player_playlist_new"));
+		const auto field = box->addRow(
+			object_ptr<Ui::InputField>(
+				box,
+				st::defaultInputField,
+				Tr("player_playlist_name")));
+		field->setMaxLength(PlaylistsStore::kMaxNameLength);
+		const auto error = box->addRow(
+			object_ptr<Ui::FlatLabel>(box, QString(), st::boxDividerLabel));
+		error->hide();
+
+		const auto submit = [=] {
+			const auto name = field->getLastText().trimmed();
+			if (name.isEmpty()) {
+				field->showError();
+				return;
+			}
+			auto &lib = Library::Instance();
+			if (lib.playlists().nameUsed(name)) {
+				error->setText(TrNow("player_playlist_exists"));
+				error->show();
+				field->showError();
+				return;
+			}
+			const auto id = lib.createPlaylist(name);
+			if (!id.isEmpty() && initialTrack && initialTrack->valid()) {
+				lib.addTrackToPlaylist(id, *initialTrack);
+			}
+			box->closeBox();
+			if (done && !id.isEmpty()) {
+				done(id);
+			}
+		};
+		field->submits() | rpl::on_next(submit, field->lifetime());
+		box->addButton(Tr("player_playlist_create"), submit);
+		box->addButton(Tr("button_cancel"), [=] { box->closeBox(); });
+		box->setFocusCallback([=] { field->setFocusFast(); });
+	}));
+}
+
+void ShowRenamePlaylistBox(
+		not_null<Window::SessionController*> controller,
+		const QString &playlistId,
+		Fn<void()> done) {
+	auto &lib = Library::Instance();
+	const auto *existing = lib.playlists().find(playlistId);
+	if (!existing) {
+		return;
+	}
+	const auto currentName = existing->name;
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(Tr("player_playlist_rename"));
+		const auto field = box->addRow(
+			object_ptr<Ui::InputField>(
+				box,
+				st::defaultInputField,
+				Tr("player_playlist_name"),
+				currentName));
+		field->setMaxLength(PlaylistsStore::kMaxNameLength);
+		const auto error = box->addRow(
+			object_ptr<Ui::FlatLabel>(box, QString(), st::boxDividerLabel));
+		error->hide();
+
+		const auto submit = [=] {
+			const auto name = field->getLastText().trimmed();
+			if (name.isEmpty()) {
+				field->showError();
+				return;
+			}
+			auto &library = Library::Instance();
+			if (library.playlists().nameUsed(name, playlistId)) {
+				error->setText(TrNow("player_playlist_exists"));
+				error->show();
+				field->showError();
+				return;
+			}
+			library.renamePlaylist(playlistId, name);
+			box->closeBox();
+			if (done) {
+				done();
+			}
+		};
+		field->submits() | rpl::on_next(submit, field->lifetime());
+		box->addButton(Tr("player_save"), submit);
+		box->addButton(Tr("button_cancel"), [=] { box->closeBox(); });
+		box->setFocusCallback([=] { field->setFocusFast(); });
+	}));
+}
+
+void ShowDeletePlaylistBox(
+		not_null<Window::SessionController*> controller,
+		const QString &playlistId,
+		Fn<void()> done) {
+	auto &lib = Library::Instance();
+	const auto *existing = lib.playlists().find(playlistId);
+	if (!existing) {
+		return;
+	}
+	const auto name = existing->name;
+	controller->show(Ui::MakeConfirmBox({
+		.text = TrNow("player_playlist_delete_confirm").arg(name),
+		.confirmed = [=](Fn<void()> close) {
+			Library::Instance().removePlaylist(playlistId);
+			close();
+			if (done) {
+				done();
+			}
+		},
+		.confirmText = Tr("player_playlist_delete"),
+		.cancelText = Tr("button_cancel"),
+		.confirmStyle = &st::attentionBoxButton,
+	}));
+}
+
+void FillQueueTrackMenu(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<Window::SessionController*> controller,
+		const QueueTrack &track,
+		Fn<void(QueueTrack)> onCreatePlaylistWithTrack) {
+	if (!track.valid()) {
+		return;
+	}
+	menu->addAction(
+		TrNow("player_play_next"),
+		[=] { Engine::Instance().playNext(track); },
+		&st::menuIconForward);
+	menu->addAction(
+		TrNow("player_add_to_queue"),
+		[=] { Engine::Instance().addToQueue(track); },
+		&st::menuIconAddToFolder);
+
+	const auto isFav = Library::Instance().isFavorite(track.id);
+	menu->addAction(
+		TrNow(isFav ? "player_unfavorite" : "player_favorite"),
+		[=] { Library::Instance().toggleFavorite(track); },
+		&st::menuIconFave);
+
+	// Submenu: Add to playlist.
+	auto sub = std::make_unique<Ui::PopupMenu>(
+		menu.get(),
+		st::popupMenuWithIcons);
+	sub->addAction(
+		TrNow("player_playlist_new"),
+		crl::guard(controller, [=] {
+			if (onCreatePlaylistWithTrack) {
+				onCreatePlaylistWithTrack(track);
+			} else {
+				ShowCreatePlaylistBox(controller, track);
+			}
+		}),
+		&st::menuIconAdd);
+	for (const auto &pl : Library::Instance().playlists().playlists()) {
+		const auto pid = pl.id;
+		sub->addAction(
+			pl.name,
+			[=] { Library::Instance().addTrackToPlaylist(pid, track); },
+			&st::menuIconSoundAdd);
+	}
+	menu->addAction(
+		TrNow("player_add_to_playlist"),
+		std::move(sub),
+		&st::menuIconSoundAdd);
+
+	if (!track.localPath.isEmpty() && QFileInfo::exists(track.localPath)) {
+		const auto localPath = track.localPath;
+		menu->addAction(
+			TrNow("player_show_in_folder"),
+			[=] { File::ShowInFolder(localPath); },
+			&st::menuIconShowInFolder);
+	}
+	if (track.isTelegram()) {
+		if (const auto tg = Engine::Instance().telegramAudioId(track)) {
+			if (TrackPeer(tg)) {
+				menu->addAction(
+					TrNow("player_to_message"),
+					crl::guard(controller, [=] {
+						ShowTrackInChat(controller, tg);
+					}),
+					&st::menuIconShowInChat);
+			}
+		}
+	}
+}
+
 void SetButtonName(not_null<Ui::RpWidget*> button, Fn<QString()> name) {
 	button->setAccessibleName(name());
 	Ui::InstallTooltip(button, std::move(name));
@@ -347,6 +559,10 @@ CoverCache::CoverCache(Fn<void()> repaint) : _repaint(std::move(repaint)) {
 		}
 		_repaint();
 	}, _lifetime);
+	Library::Instance().coverLoaded(
+	) | rpl::on_next([=](const QString &) {
+		_repaint();
+	}, _lifetime);
 }
 
 CoverCache::~CoverCache() = default;
@@ -450,6 +666,24 @@ void CoverCache::paint(
 	}
 }
 
+void CoverCache::paintLocalCover(
+		QPainter &p,
+		const QString &trackId,
+		QRect rect,
+		int radius,
+		const Scheme *scheme) {
+	if (!trackId.isEmpty()) {
+		const auto img = Library::Instance().coverFor(trackId);
+		if (!img.isNull()) {
+			p.drawImage(
+				rect.topLeft(),
+				PrepareCover(img, rect.width(), radius));
+			return;
+		}
+	}
+	PaintNoCover(p, rect, radius, scheme);
+}
+
 void CoverCache::paintQueueTrack(
 		QPainter &p,
 		const QueueTrack &track,
@@ -460,6 +694,15 @@ void CoverCache::paintQueueTrack(
 		const auto tg = Engine::Instance().telegramAudioId(track);
 		if (tg) {
 			paint(p, tg, rect, radius, scheme);
+			return;
+		}
+	}
+	if (track.isLocal()) {
+		const auto img = Library::Instance().coverFor(track.id);
+		if (!img.isNull()) {
+			p.drawImage(
+				rect.topLeft(),
+				PrepareCover(img, rect.width(), radius));
 			return;
 		}
 	}
@@ -732,6 +975,7 @@ TrackList::TrackList(QWidget *parent, Descriptor &&descriptor)
 , _moveRow(std::move(descriptor.moveRow))
 , _removeRow(std::move(descriptor.removeRow))
 , _clearQueue(std::move(descriptor.clearQueue))
+, _fillMenu(std::move(descriptor.fillMenu))
 , _chats(descriptor.chats)
 , _queueMode(descriptor.queueMode)
 , _covers([=] { update(); })
@@ -1249,7 +1493,9 @@ void TrackList::contextMenuEvent(QContextMenuEvent *e) {
 	_menu = base::make_unique_q<Ui::PopupMenu>(
 		this,
 		st::popupMenuWithIcons);
-	if (_queueMode) {
+	if (_fillMenu) {
+		_fillMenu(_menu.get(), index);
+	} else if (_queueMode) {
 		if (_removeRow) {
 			_menu->addAction(
 				TrNow("player_remove_from_queue"),
@@ -1263,14 +1509,13 @@ void TrackList::contextMenuEvent(QContextMenuEvent *e) {
 				&st::menuIconClear);
 		}
 		if (_useQueueTracks) {
-			const auto tg = Engine::Instance().telegramAudioId(_queueTracks[index]);
-			if (tg) {
-				FillTrackMenu(_menu.get(), _controller, tg);
-			}
+			FillQueueTrackMenu(_menu.get(), _controller, _queueTracks[index]);
 		} else {
 			FillTrackMenu(_menu.get(), _controller, _tracks[index]);
 		}
-	} else if (!_useQueueTracks) {
+	} else if (_useQueueTracks) {
+		FillQueueTrackMenu(_menu.get(), _controller, _queueTracks[index]);
+	} else {
 		FillTrackMenu(_menu.get(), _controller, _tracks[index]);
 	}
 	if (_menu->empty()) {

@@ -46,6 +46,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_engine.h"
+#include "mzgram/mzgram_player_library.h"
+#include "mzgram/mzgram_player_music.h"
 #include "mzgram/mzgram_settings.h"
 #include "settings/sections/settings_active_sessions.h"
 #include "settings/sections/settings_advanced.h"
@@ -824,6 +826,60 @@ void StartMixedDemoQueue() {
 	engine.playList(std::move(tracks), 0, u"Mixed Queue"_q, false);
 }
 
+void SeedDemoLocalLibrary() {
+	using namespace MZGram::Player;
+	const auto wav = EnsureSilentTrackFile();
+	auto mk = [&](
+			const QString &suffix,
+			const QString &title,
+			const QString &artist,
+			const QString &album,
+			const QString &folder,
+			int num,
+			qint64 durMs) {
+		LocalTrack t;
+		t.path = folder + u"/"_q + suffix;
+		t.id = MakeLocalTrackId(t.path);
+		t.folderPath = folder;
+		t.folderName = QFileInfo(folder).fileName();
+		t.title = title;
+		t.artist = artist;
+		t.album = album;
+		t.trackNumber = num;
+		t.durationMs = durMs;
+		t.addedSec = 1735000000 + num * 60;
+		t.format = u"FLAC"_q;
+		return t;
+	};
+	std::vector<LocalTrack> tracks = {
+		mk(u"01_breeze.flac"_q, u"Morning Breeze"_q, u"Acoustic Duo"_q, u"Home Sessions"_q, u"C:/Users/Demo/Music/Indie"_q, 1, 214000),
+		mk(u"02_rain.flac"_q, u"City Rain"_q, u"Acoustic Duo"_q, u"Home Sessions"_q, u"C:/Users/Demo/Music/Indie"_q, 2, 198000),
+		mk(u"01_highway.mp3"_q, u"Midnight Highway"_q, u"Neon Pulse"_q, u"Synth Horizons"_q, u"C:/Users/Demo/Music/Synth"_q, 1, 265000),
+		mk(u"02_echoes.mp3"_q, u"Distant Echoes"_q, u"Neon Pulse"_q, u"Synth Horizons"_q, u"C:/Users/Demo/Music/Synth"_q, 2, 241000),
+		mk(u"01_creek.ogg"_q, u"Quiet Creek"_q, u"River Stones"_q, u"Woodland"_q, u"C:/Users/Demo/Music/MZGram"_q, 1, 185000),
+	};
+	tracks[0].path = wav;
+	PlaylistsStore store;
+	store.toggleFavorite(tracks[0].toQueueTrack());
+	store.toggleFavorite(tracks[2].toQueueTrack());
+	const auto pl1 = store.create(u"Evening Focus"_q);
+	store.addTrack(pl1, tracks[0].toQueueTrack());
+	store.addTrack(pl1, tracks[2].toQueueTrack());
+	const auto pl2 = store.create(u"Road Mix"_q);
+	store.addTrack(pl2, tracks[1].toQueueTrack());
+	store.addTrack(pl2, tracks[4].toQueueTrack());
+	Library::Instance().setDemoData(std::move(tracks), std::move(store));
+}
+
+void SelectMusicTab(MZGram::Player::Music::Section section) {
+	for (auto *child : Root()->findChildren<QWidget*>()) {
+		if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+			music->selectSection(section);
+			return;
+		}
+	}
+}
+
 void ContextMenu(const QStringList &types, QPoint shift) {
 	auto widget = (QWidget*)nullptr;
 	for (const auto &type : types) {
@@ -976,10 +1032,57 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		.name = u"music"_q,
 		.size = wide,
 		.open = [] {
+			SeedDemoLocalLibrary();
 			Core::App().activePrimaryWindow()->widget()->showMusic();
 		},
 		.cleanup = [] {
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
+		.name = u"music_playlists"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Playlists);
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
+		.name = u"music_albums"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Albums);
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
+		.name = u"music_folders"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Folders);
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
 		},
 	});
 	pages.push_back({

@@ -1937,6 +1937,10 @@ PRIVATE
     mzgram/mzgram_player_ffmpeg.h
     mzgram/mzgram_player_http_loader.cpp
     mzgram/mzgram_player_http_loader.h
+    mzgram/mzgram_player_library.cpp
+    mzgram/mzgram_player_library.h
+    mzgram/mzgram_player_library_rules.cpp
+    mzgram/mzgram_player_library_rules.h
     mzgram/mzgram_player_lyrics.cpp
     mzgram/mzgram_player_lyrics.h
     mzgram/mzgram_player_lyrics_view.cpp

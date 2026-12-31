@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_material_rules.h"
 #include "mzgram/mzgram_peer_id.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
+#include "mzgram/mzgram_player_library_rules.h"
 #include "mzgram/mzgram_player_lyrics.h"
 #include "mzgram/mzgram_player_queue_rules.h"
 #include "mzgram/mzgram_player_rules.h"
@@ -4987,6 +4988,155 @@ void TestPlayerEngineIsWired() {
 		problems.join(u", "_q).toStdString().c_str());
 }
 
+void TestPlayerLibrarySortingAndGrouping() {
+	using namespace MZGram::Player;
+	auto mk = [](
+			const QString &path,
+			const QString &title,
+			const QString &artist,
+			const QString &album,
+			int trackNum,
+			qint64 durMs,
+			qint64 added) {
+		LocalTrack t;
+		t.path = path;
+		t.id = MakeLocalTrackId(path);
+		t.folderPath = QFileInfo(path).absolutePath();
+		t.folderName = QFileInfo(t.folderPath).fileName();
+		t.title = title;
+		t.artist = artist;
+		t.album = album;
+		t.trackNumber = trackNum;
+		t.durationMs = durMs;
+		t.addedSec = added;
+		t.format = u"FLAC"_q;
+		return t;
+	};
+
+	const std::vector<LocalTrack> tracks = {
+		mk(u"/home/u/Music/Rock/02. Beta.flac"_q, u"Beta"_q, u"Zeppelin"_q, u"Vol 1"_q, 2, 240000, 100),
+		mk(u"/home/u/Music/Rock/01. Alpha.flac"_q, u"Alpha"_q, u"Zeppelin"_q, u"Vol 1"_q, 1, 180000, 300),
+		mk(u"/home/u/Music/Jazz/Night.mp3"_q, u"Night"_q, u"Miles"_q, u"Blue"_q, 1, 420000, 200),
+	};
+
+	// All 5 sort modes (ported from Android MusicLibraryTest).
+	const auto byTitle = SelectLibraryTracks(tracks, LibrarySort::Title);
+	const auto byArtist = SelectLibraryTracks(tracks, LibrarySort::Artist);
+	const auto byAlbum = SelectLibraryTracks(tracks, LibrarySort::Album);
+	const auto byNewest = SelectLibraryTracks(tracks, LibrarySort::Newest);
+	const auto byDur = SelectLibraryTracks(tracks, LibrarySort::Duration);
+	Check(byTitle[0].title == u"Alpha"_q && byTitle[2].title == u"Night"_q
+		&& byArtist[0].artist == u"Miles"_q && byArtist[1].trackNumber == 1
+		&& byAlbum[0].album == u"Blue"_q && byAlbum[1].trackNumber == 1
+		&& byNewest[0].addedSec == 300 && byNewest[2].addedSec == 100
+		&& byDur[0].durationMs == 420000 && byDur[2].durationMs == 180000,
+		"player library: sorts by all 5 modes", "wrong sort order");
+
+	// Folder search & time formatting.
+	const auto foundRock = SelectLibraryTracks(tracks, LibrarySort::Title, u"rock"_q);
+	Check(foundRock.size() == 2
+		&& FormatTrackTime(185) == u"3:05"_q
+		&& FormatTrackTime(3665) == u"1:01:05"_q,
+		"player library: searches by folder and formats time",
+		"wrong search/time");
+
+	// Albums, artists, folders grouping & track-number order.
+	const auto albums = GroupAlbums(tracks);
+	const auto artists = GroupArtists(tracks);
+	const auto folders = GroupFolders(tracks, u"/home/u"_q, u"/home/u/Music"_q);
+	Check(albums.size() == 2
+		&& albums[1].title == u"Vol 1"_q
+		&& albums[1].tracks.size() == 2
+		&& albums[1].tracks[0].trackNumber == 1
+		&& artists.size() == 2
+		&& folders.size() == 2
+		&& ShortenFolderPath(u"/home/u/Music/Rock"_q, u"/home/u"_q, u"/home/u/Music"_q) == u"Music/Rock"_q,
+		"player library: groups albums, artists and folders",
+		"wrong grouping");
+
+	// Index persistence round-trip.
+	LibraryIndexSnapshot snap;
+	snap.userFolders = { u"/home/u/Music/Rock"_q, u"/home/u/Music/Jazz"_q };
+	snap.sort = LibrarySort::Newest;
+	snap.tracks = tracks;
+	const auto raw = SerializeLibraryIndex(snap);
+	const auto restored = DeserializeLibraryIndex(raw);
+	Check(restored.has_value()
+		&& restored->sort == LibrarySort::Newest
+		&& restored->userFolders.size() == 2
+		&& restored->tracks.size() == 3
+		&& restored->tracks[0].album == u"Vol 1"_q,
+		"player library: index serialize/deserialize round-trip",
+		"index mismatch");
+}
+
+void TestPlayerHybridPlaylists() {
+	using namespace MZGram::Player;
+	PlaylistsStore store;
+	const auto plId = store.create(u"Road Trip"_q);
+	Check(!plId.isEmpty() && store.create(u"road trip"_q).isEmpty(),
+		"player playlists: create & reject case-insensitive duplicate",
+		"duplicate check failed");
+	Check(store.rename(plId, u"Night Drive"_q)
+		&& store.find(plId)->name == u"Night Drive"_q,
+		"player playlists: rename", "rename failed");
+
+	LocalTrack local;
+	local.path = u"/music/song.flac"_q;
+	local.id = MakeLocalTrackId(local.path);
+	local.title = u"Local Song"_q;
+	local.artist = u"Local Band"_q;
+
+	QueueTrack yt;
+	yt.source = TrackSource::YouTube;
+	yt.videoId = u"abc12345678"_q;
+	yt.id = MakeYouTubeTrackId(yt.videoId);
+	yt.title = u"Online Hit"_q;
+	yt.artist = u"Online Star"_q;
+
+	QueueTrack tg;
+	tg.source = TrackSource::Telegram;
+	tg.peerId = 55;
+	tg.msgId = 77;
+	tg.docId = 99;
+	tg.id = MakeTelegramTrackId(55, 77, 99);
+	tg.title = u"Chat Classic"_q;
+	tg.artist = u"Channel"_q;
+
+	store.addTrack(plId, local.toQueueTrack());
+	store.addTrack(plId, yt);
+	store.addTrack(plId, tg);
+	store.toggleFavorite(yt);
+	Check(store.isFavorite(yt.id) && store.find(plId)->trackIds.size() == 3,
+		"player playlists: hybrid tracks and favorites", "add failed");
+
+	// Reorder inside playlist.
+	Check(store.moveTrack(plId, 2, 0) && store.find(plId)->trackIds[0] == tg.id,
+		"player playlists: reorder tracks", "move failed");
+
+	// Serialize, reload, resolve hybrid playlist (with & without local library).
+	const auto bytes = store.serialize();
+	PlaylistsStore reloaded;
+	Check(reloaded.deserialize(bytes)
+		&& reloaded.isFavorite(yt.id)
+		&& reloaded.playlists().size() == 1,
+		"player playlists: serialize/deserialize", "reload failed");
+
+	const auto allResolved = reloaded.resolve(
+		reloaded.find(plId)->trackIds,
+		{ local });
+	const auto onlineOnly = reloaded.resolve(
+		reloaded.find(plId)->trackIds,
+		{});
+	Check(allResolved.size() == 3
+		&& allResolved[0].isTelegram()
+		&& allResolved[1].isLocal()
+		&& allResolved[2].isYouTube()
+		&& onlineOnly.size() == 2,
+		"player playlists: resolves hybrid local+Telegram+YouTube tracks",
+		"hybrid resolve mismatch");
+}
+
 int main() {
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
@@ -5023,6 +5173,8 @@ int main() {
 		TestPlayerHttpRangeAndErrorGuard,
 		TestPlayerAudioFormatsDecodeAndSeek,
 		TestPlayerEngineIsWired,
+		TestPlayerLibrarySortingAndGrouping,
+		TestPlayerHybridPlaylists,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

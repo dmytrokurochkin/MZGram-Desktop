@@ -72,6 +72,23 @@ void FillTrackMenu(
 	not_null<Ui::PopupMenu*> menu,
 	not_null<Window::SessionController*> controller,
 	const AudioMsgId &track);
+void FillQueueTrackMenu(
+	not_null<Ui::PopupMenu*> menu,
+	not_null<Window::SessionController*> controller,
+	const QueueTrack &track,
+	Fn<void(QueueTrack)> onCreatePlaylistWithTrack = nullptr);
+void ShowCreatePlaylistBox(
+	not_null<Window::SessionController*> controller,
+	std::optional<QueueTrack> initialTrack = std::nullopt,
+	Fn<void(QString playlistId)> done = nullptr);
+void ShowRenamePlaylistBox(
+	not_null<Window::SessionController*> controller,
+	const QString &playlistId,
+	Fn<void()> done = nullptr);
+void ShowDeletePlaylistBox(
+	not_null<Window::SessionController*> controller,
+	const QString &playlistId,
+	Fn<void()> done = nullptr);
 
 // For the buttons of the bar and of the open player.
 void SetButtonName(not_null<Ui::RpWidget*> button, Fn<QString()> name);
@@ -105,6 +122,12 @@ public:
 	void paintQueueTrack(
 		QPainter &p,
 		const QueueTrack &track,
+		QRect rect,
+		int radius,
+		const Scheme *scheme = nullptr);
+	void paintLocalCover(
+		QPainter &p,
+		const QString &trackId,
 		QRect rect,
 		int radius,
 		const Scheme *scheme = nullptr);
@@ -208,6 +231,7 @@ public:
 		Fn<void(int, int)> moveRow;
 		Fn<void(int)> removeRow;
 		Fn<void()> clearQueue;
+		Fn<void(not_null<Ui::PopupMenu*>, int)> fillMenu;
 	};
 	TrackList(QWidget *parent, Descriptor &&descriptor);
 	~TrackList();
@@ -287,6 +311,7 @@ private:
 	const Fn<void(int, int)> _moveRow;
 	const Fn<void(int)> _removeRow;
 	const Fn<void()> _clearQueue;
+	const Fn<void(not_null<Ui::PopupMenu*>, int)> _fillMenu;
 	const Scheme *_scheme = nullptr;
 	bool _chats = false;
 	bool _queueMode = false;

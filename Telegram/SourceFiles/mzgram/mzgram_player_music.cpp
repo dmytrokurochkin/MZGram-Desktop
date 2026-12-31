@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_music.h"
 
 #include "core/application.h"
+#include "core/file_utilities.h"
 #include "data/data_chat.h"
 #include "data/data_document.h"
 #include "data/data_download_manager.h"
@@ -23,6 +24,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "media/player/media_player_instance.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_player_engine.h"
+#include "mzgram/mzgram_player_ffmpeg.h"
+#include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_widgets.h"
 #include "storage/storage_shared_media.h"
 #include "ui/effects/ripple_animation.h"
@@ -34,19 +39,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
+#include "styles/style_media_player.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_mzgram_player.h"
 #include "styles/style_widgets.h"
+
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
+#include <QtCore/QMimeData>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QUrl>
+#include <QtGui/QDragEnterEvent>
+#include <QtGui/QDropEvent>
+#include <QtWidgets/QFileDialog>
 
 namespace MZGram::Player {
 namespace {
 
 constexpr auto kMusic = Storage::SharedMediaType::MusicFile;
-constexpr auto kSearchTimeout = crl::time(300);
+constexpr auto kSearchTimeout = crl::time(220);
 constexpr auto kPeersLimit = 12;
 constexpr auto kPeersFromPages = 3;
 
@@ -58,9 +76,174 @@ constexpr auto kPeersFromPages = 3;
 		: AudioMsgId();
 }
 
+[[nodiscard]] QString SortLabel(LibrarySort sort) {
+	switch (sort) {
+	case LibrarySort::Title: return TrNow("player_sort_title");
+	case LibrarySort::Artist: return TrNow("player_sort_artist");
+	case LibrarySort::Album: return TrNow("player_sort_album");
+	case LibrarySort::Newest: return TrNow("player_sort_newest");
+	case LibrarySort::Duration: return TrNow("player_sort_duration");
+	}
+	return TrNow("player_sort_title");
+}
+
+[[nodiscard]] QString FormatSummaryLine(int count, qint64 totalMs) {
+	const auto countText = TrNow("player_tracks_count").arg(count);
+	const auto totalSec = totalMs / 1000;
+	if (totalSec <= 0) {
+		return countText;
+	}
+	const auto mins = std::max<qint64>(1, (totalSec + 30) / 60);
+	const auto timeText = (mins >= 60)
+		? TrNow("player_duration_hm").arg(mins / 60).arg(mins % 60)
+		: TrNow("player_duration_m").arg(mins);
+	return JoinWithDot(countText, timeText);
+}
+
 } // namespace
 
-// A place in Music: an icon with a name, only the icon in a small window.
+// Tonal M3 pill button used in Music action bar, sub-tabs, and top actions.
+class Music::ActionPill final : public Ui::RippleButton {
+public:
+	enum class Tone {
+		Primary,
+		Tonal,
+		Subtle,
+	};
+
+	ActionPill(
+		QWidget *parent,
+		const QString &text,
+		const style::icon *icon = nullptr,
+		Tone tone = Tone::Tonal)
+	: RippleButton(parent, st::defaultRippleAnimation)
+	, _text(text)
+	, _icon(icon)
+	, _tone(tone) {
+		setAccessibleName(text);
+		updateSize();
+	}
+
+	void setText(const QString &text) {
+		if (_text != text) {
+			_text = text;
+			setAccessibleName(text);
+			updateSize();
+			update();
+		}
+	}
+	void setSelected(bool selected) {
+		if (_selected != selected) {
+			_selected = selected;
+			update();
+		}
+	}
+	void setTone(Tone tone) {
+		if (_tone != tone) {
+			_tone = tone;
+			update();
+		}
+	}
+
+private:
+	void updateSize() {
+		const auto h = st::mzMusicSearchHeight - st::mzPlayerControlsSkip;
+		const auto padX = _text.isEmpty()
+			? st::mzPlayerRowPadding
+			: st::mzPlayerSegmentPadding;
+		const auto iconW = _icon ? _icon->width() : 0;
+		const auto gap = (_icon && !_text.isEmpty())
+			? st::mzPlayerSegmentSkip
+			: 0;
+		const auto textW = _text.isEmpty()
+			? 0
+			: st::semiboldFont->width(_text);
+		resize(std::max(h, padX * 2 + iconW + gap + textW), h);
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto radius = height() / 2.;
+		const auto active = (_tone == Tone::Primary) || _selected;
+		QColor bg;
+		QColor fg;
+		if (Material::Enabled()) {
+			const auto &c = Material::Colors();
+			if (active) {
+				bg = Material::Color(c.primaryContainer);
+				fg = Material::Color(c.onPrimaryContainer);
+			} else if (_tone == Tone::Tonal) {
+				bg = Material::Color(c.surfaceHigh);
+				fg = Material::Color(c.onSurface);
+			} else {
+				bg = isOver()
+					? Material::Color(c.surfaceHigh)
+					: Qt::transparent;
+				fg = Material::Color(c.onSurfaceVariant);
+			}
+			if (isOver() && bg.alpha() > 0) {
+				bg = anim::color(bg, fg, 0.08);
+			}
+		} else {
+			if (active) {
+				bg = isOver() ? st::activeButtonBgOver->c : st::activeButtonBg->c;
+				fg = st::activeButtonFg->c;
+			} else if (_tone == Tone::Tonal) {
+				bg = isOver() ? st::lightButtonBgOver->c : st::windowBgOver->c;
+				fg = st::windowFg->c;
+			} else {
+				bg = isOver() ? st::windowBgOver->c : Qt::transparent;
+				fg = st::windowSubTextFg->c;
+			}
+		}
+		if (bg.alpha() > 0) {
+			p.setPen(Qt::NoPen);
+			p.setBrush(bg);
+			p.drawRoundedRect(rect(), radius, radius);
+		}
+		paintRipple(p, 0, 0);
+
+		const auto iconW = _icon ? _icon->width() : 0;
+		const auto gap = (_icon && !_text.isEmpty())
+			? st::mzPlayerSegmentSkip
+			: 0;
+		const auto textW = _text.isEmpty()
+			? 0
+			: st::semiboldFont->width(_text);
+		const auto totalW = iconW + gap + textW;
+		auto x = (width() - totalW) / 2;
+		if (_icon) {
+			_icon->paint(
+				p,
+				x,
+				(height() - _icon->height()) / 2,
+				width(),
+				fg);
+			x += iconW + gap;
+		}
+		if (!_text.isEmpty()) {
+			p.setFont(st::semiboldFont);
+			p.setPen(fg);
+			p.drawText(
+				QRect(x, 0, textW + 2, height()),
+				_text,
+				style::al_left | Qt::AlignVCenter);
+		}
+	}
+
+	QImage prepareRippleMask() const override {
+		return Ui::RippleAnimation::RoundRectMask(size(), height() / 2);
+	}
+
+	QString _text;
+	const style::icon *_icon = nullptr;
+	Tone _tone = Tone::Tonal;
+	bool _selected = false;
+
+};
+
+// Left rail navigation item.
 class Music::RailButton final : public Ui::RippleButton {
 public:
 	RailButton(
@@ -97,9 +280,16 @@ private:
 		if (_selected || isOver()) {
 			auto hq = PainterHighQualityEnabler(p);
 			p.setPen(Qt::NoPen);
-			p.setBrush(_selected
-				? st::lightButtonBgOver
-				: st::windowBgOver);
+			if (Material::Enabled()) {
+				const auto &c = Material::Colors();
+				p.setBrush(_selected
+					? Material::Color(c.secondaryContainer)
+					: Material::Color(c.surfaceHigh));
+			} else {
+				p.setBrush(_selected
+					? st::lightButtonBgOver
+					: st::windowBgOver);
+			}
 			p.drawRoundedRect(
 				rect(),
 				st::mzPlayerRadius,
@@ -137,6 +327,351 @@ private:
 	const bool _accent = false;
 	bool _selected = false;
 	bool _compact = false;
+
+};
+
+// Responsive grid of album cards with cover art, title and artist below.
+class Music::AlbumGrid final : public Ui::RpWidget {
+public:
+	AlbumGrid(QWidget *parent, Fn<void(const MusicGroup&)> open)
+	: RpWidget(parent)
+	, _open(std::move(open))
+	, _covers([=] { update(); }) {
+		setMouseTracking(true);
+	}
+
+	void setAlbums(std::vector<MusicGroup> albums) {
+		_albums = std::move(albums);
+		_hovered = -1;
+		_pressed = -1;
+		if (width() > 0) {
+			resizeToWidth(width());
+		}
+		update();
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		const auto skip = st::mzPlayerRowSkip;
+		_columns = GridColumns(newWidth, st::mzMusicCellWidth - 20, skip);
+		_cellWidth = std::max(
+			(newWidth - (_columns - 1) * skip) / _columns,
+			1);
+		_coverSide = std::max(_cellWidth - 2 * st::mzPlayerRowPadding, 48);
+		_cellHeight = st::mzPlayerRowPadding
+			+ _coverSide
+			+ st::mzPlayerRowPadding
+			+ st::semiboldFont->height
+			+ st::mzPlayerSmallFont->height
+			+ st::mzPlayerRowPadding;
+		const auto rows = GridRows(int(_albums.size()), _columns);
+		return rows ? (rows * (_cellHeight + skip) - skip) : 0;
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		const auto skip = st::mzPlayerRowSkip;
+		const auto pad = st::mzPlayerRowPadding;
+		for (auto i = 0; i < int(_albums.size()); ++i) {
+			const auto rect = cellRect(i);
+			if (!rect.intersects(e->rect())) {
+				continue;
+			}
+			const auto &album = _albums[i];
+			{
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				if (Material::Enabled()) {
+					const auto &c = Material::Colors();
+					p.setBrush((i == _hovered)
+						? Material::Color(c.surfaceHigh)
+						: Material::Color(c.surfaceContainer));
+				} else {
+					p.setBrush((i == _hovered)
+						? st::windowBgOver->c
+						: st::windowBg->c);
+				}
+				p.drawRoundedRect(rect, st::mzPlayerRowRadius, st::mzPlayerRowRadius);
+			}
+			const auto coverRect = QRect(
+				rect.x() + pad,
+				rect.y() + pad,
+				_coverSide,
+				_coverSide);
+			_covers.paintLocalCover(
+				p,
+				album.coverTrackId,
+				coverRect,
+				st::mzPlayerRowCoverRadius);
+			const auto textTop = coverRect.bottom() + pad;
+			const auto textW = rect.width() - 2 * pad;
+			p.setFont(st::semiboldFont);
+			p.setPen(st::windowFg);
+			p.drawText(
+				QRect(rect.x() + pad, textTop, textW, st::semiboldFont->height),
+				st::semiboldFont->elided(album.title, textW),
+				style::al_left | Qt::AlignVCenter);
+			const auto sub = JoinWithDot(
+				album.subtitle,
+				TrNow("player_tracks_count").arg(int(album.tracks.size())));
+			p.setFont(st::mzPlayerSmallFont);
+			p.setPen(st::windowSubTextFg);
+			p.drawText(
+				QRect(
+					rect.x() + pad,
+					textTop + st::semiboldFont->height,
+					textW,
+					st::mzPlayerSmallFont->height),
+				st::mzPlayerSmallFont->elided(sub, textW),
+				style::al_left | Qt::AlignVCenter);
+		}
+	}
+
+	void mouseMoveEvent(QMouseEvent *e) override {
+		const auto idx = indexAt(e->pos());
+		if (_hovered != idx) {
+			_hovered = idx;
+			setCursor((idx >= 0) ? style::cur_pointer : style::cur_default);
+			update();
+		}
+	}
+	void mousePressEvent(QMouseEvent *e) override {
+		if (e->button() == Qt::LeftButton) {
+			_pressed = indexAt(e->pos());
+		}
+	}
+	void mouseReleaseEvent(QMouseEvent *e) override {
+		if (e->button() != Qt::LeftButton) {
+			return;
+		}
+		const auto pressed = std::exchange(_pressed, -1);
+		const auto idx = indexAt(e->pos());
+		if (idx >= 0 && idx == pressed && idx < int(_albums.size())) {
+			_open(_albums[idx]);
+		}
+	}
+	void leaveEventHook(QEvent *e) override {
+		if (_hovered >= 0) {
+			_hovered = -1;
+			update();
+		}
+		RpWidget::leaveEventHook(e);
+	}
+
+private:
+	[[nodiscard]] QRect cellRect(int index) const {
+		const auto skip = st::mzPlayerRowSkip;
+		const auto col = index % std::max(_columns, 1);
+		const auto row = index / std::max(_columns, 1);
+		return QRect(
+			col * (_cellWidth + skip),
+			row * (_cellHeight + skip),
+			_cellWidth,
+			_cellHeight);
+	}
+	[[nodiscard]] int indexAt(QPoint pos) const {
+		for (auto i = 0; i < int(_albums.size()); ++i) {
+			if (cellRect(i).contains(pos)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	const Fn<void(const MusicGroup&)> _open;
+	CoverCache _covers;
+	std::vector<MusicGroup> _albums;
+	int _columns = 1;
+	int _cellWidth = 180;
+	int _cellHeight = 220;
+	int _coverSide = 160;
+	int _hovered = -1;
+	int _pressed = -1;
+
+};
+
+// Virtualized row list for Playlists, Artists, and Folders.
+class Music::GroupList final : public Ui::RpWidget {
+public:
+	struct Entry {
+		QString key;
+		QString title;
+		QString subtitle;
+		QString trailing;
+		QString coverTrackId;
+		const style::icon *icon = nullptr;
+		bool removableFolder = false;
+		bool customPlaylist = false;
+	};
+
+	GroupList(
+		QWidget *parent,
+		Fn<void(const Entry&)> open,
+		Fn<void(const Entry&, QPoint)> contextMenu)
+	: RpWidget(parent)
+	, _open(std::move(open))
+	, _contextMenu(std::move(contextMenu))
+	, _covers([=] { update(); }) {
+		setMouseTracking(true);
+	}
+
+	void setEntries(std::vector<Entry> entries) {
+		_entries = std::move(entries);
+		_hovered = _pressed = -1;
+		if (width() > 0) {
+			resizeToWidth(width());
+		}
+		update();
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		return int(_entries.size()) * st::mzPlayerRowHeight;
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		const auto rowH = st::mzPlayerRowHeight;
+		const auto shown = VisibleRows(
+			e->rect().top(),
+			e->rect().bottom() + 1,
+			rowH,
+			int(_entries.size()));
+		const auto pad = st::mzPlayerRowPadding;
+		const auto cover = st::mzPlayerRowCover;
+		const auto skip = st::mzPlayerRowSkip;
+		const auto outerw = width();
+		for (auto i = shown.from; i != shown.till; ++i) {
+			const auto &entry = _entries[i];
+			const auto y = i * rowH;
+			if (i == _hovered) {
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(st::windowBgOver);
+				p.drawRoundedRect(
+					QRect(0, y, outerw, rowH),
+					st::mzPlayerRadius,
+					st::mzPlayerRadius);
+			}
+			const auto iconRect = style::rtlrect(
+				pad,
+				y + (rowH - cover) / 2,
+				cover,
+				cover,
+				outerw);
+			if (!entry.coverTrackId.isEmpty()) {
+				_covers.paintLocalCover(
+					p,
+					entry.coverTrackId,
+					iconRect,
+					st::mzPlayerCoverRadius);
+			} else {
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(Material::Enabled()
+					? QBrush(Material::Color(Material::Colors().secondaryContainer))
+					: st::lightButtonBgOver->b);
+				p.drawRoundedRect(
+					iconRect,
+					st::mzPlayerCoverRadius,
+					st::mzPlayerCoverRadius);
+				if (entry.icon) {
+					entry.icon->paintInCenter(
+						p,
+						iconRect,
+						Material::Enabled()
+							? Material::Color(Material::Colors().onSecondaryContainer)
+							: st::windowActiveTextFg->c);
+				}
+			}
+
+			const auto &subFont = st::mzPlayerSmallFont;
+			const auto trailingW = entry.trailing.isEmpty()
+				? 0
+				: subFont->width(entry.trailing);
+			if (trailingW > 0) {
+				p.setFont(subFont);
+				p.setPen(st::windowSubTextFg);
+				p.drawText(
+					style::RightToLeft() ? pad : (outerw - pad - trailingW),
+					y + (rowH - subFont->height) / 2 + subFont->ascent,
+					entry.trailing);
+			}
+			const auto left = pad + cover + skip;
+			const auto avail = outerw - left - pad - (trailingW ? (trailingW + skip) : 0);
+			if (avail > 0) {
+				const auto titleH = st::semiboldFont->height;
+				const auto subH = entry.subtitle.isEmpty() ? 0 : subFont->height;
+				const auto top = y + (rowH - titleH - subH) / 2;
+				p.setFont(st::semiboldFont);
+				p.setPen(st::windowFg);
+				p.drawText(
+					style::rtlrect(left, top, avail, titleH, outerw),
+					st::semiboldFont->elided(entry.title, avail),
+					style::RightToLeft() ? style::al_right : style::al_left);
+				if (subH > 0) {
+					p.setFont(subFont);
+					p.setPen(st::windowSubTextFg);
+					p.drawText(
+						style::rtlrect(left, top + titleH, avail, subH, outerw),
+						subFont->elided(entry.subtitle, avail),
+						style::RightToLeft() ? style::al_right : style::al_left);
+				}
+			}
+		}
+	}
+
+	void mouseMoveEvent(QMouseEvent *e) override {
+		const auto idx = indexAt(e->pos());
+		if (_hovered != idx) {
+			_hovered = idx;
+			setCursor((idx >= 0) ? style::cur_pointer : style::cur_default);
+			update();
+		}
+	}
+	void mousePressEvent(QMouseEvent *e) override {
+		if (e->button() == Qt::LeftButton) {
+			_pressed = indexAt(e->pos());
+		}
+	}
+	void mouseReleaseEvent(QMouseEvent *e) override {
+		if (e->button() != Qt::LeftButton) {
+			return;
+		}
+		const auto pressed = std::exchange(_pressed, -1);
+		const auto idx = indexAt(e->pos());
+		if (idx >= 0 && idx == pressed && idx < int(_entries.size())) {
+			_open(_entries[idx]);
+		}
+	}
+	void contextMenuEvent(QContextMenuEvent *e) override {
+		const auto idx = indexAt(e->pos());
+		if (idx >= 0 && idx < int(_entries.size()) && _contextMenu) {
+			_contextMenu(_entries[idx], e->globalPos());
+		}
+	}
+	void leaveEventHook(QEvent *e) override {
+		if (_hovered >= 0) {
+			_hovered = -1;
+			update();
+		}
+		RpWidget::leaveEventHook(e);
+	}
+
+private:
+	[[nodiscard]] int indexAt(QPoint pos) const {
+		const auto idx = pos.y() / st::mzPlayerRowHeight;
+		return (rect().contains(pos) && idx >= 0 && idx < int(_entries.size()))
+			? idx
+			: -1;
+	}
+
+	const Fn<void(const Entry&)> _open;
+	const Fn<void(const Entry&, QPoint)> _contextMenu;
+	CoverCache _covers;
+	std::vector<Entry> _entries;
+	int _hovered = -1;
+	int _pressed = -1;
 
 };
 
@@ -267,7 +802,6 @@ private:
 
 void Music::PeerGrid::setPeers(
 		const std::vector<not_null<PeerData*>> &peers) {
-	// The chats are only added while Music is open.
 	_order.clear();
 	for (const auto &peer : peers) {
 		const auto i = _cells.find(peer);
@@ -313,20 +847,27 @@ Music::Music(
 , _controller(controller)
 , _session(&controller->session())
 , _api(&_session->mtp())
-, _search(this, st::mzMusicSearch, Tr("player_search"))
+, _search(this, st::mzMusicSearch, Tr("player_search_all"))
 , _scroll(Ui::CreateChild<Ui::ScrollArea>(this, st::mzPlayerScroll))
 , _queryTimer([=] { applyQuery(); }) {
+	setAcceptDrops(true);
+	Library::Instance().ensureLoaded();
 	setupRail();
 	setupSearch();
 	setupContent();
 	setupUpdates();
-	restart();
+	restartTelegram();
+	refreshView();
 }
 
 Music::~Music() = default;
 
 void Music::setInnerFocus() {
 	_search->setFocusFast();
+}
+
+void Music::selectSection(Section section) {
+	openSection(section);
 }
 
 void Music::setupRail() {
@@ -347,20 +888,29 @@ void Music::setupRail() {
 	add(st::mzMusicBackIcon, "player_chats", [=] {
 		_closeRequests.fire({});
 	}, true);
-	add(st::mzMusicOverviewIcon, "player_overview", [=] {
-		openSection(Section::Overview);
+	add(st::mzMusicOverviewIcon, "player_tab_tracks", [=] {
+		openSection(Section::Tracks);
 	});
-	add(st::mzMusicSavedIcon, "player_saved", [=] {
-		openSection(Section::Saved);
+	add(st::menuIconLinks, "player_tab_online", [=] {
+		openSection(Section::Online);
 	});
-	add(st::mzMusicDownloadsIcon, "player_downloads", [=] {
-		openSection(Section::Downloads);
+	add(st::menuIconSoundAdd, "player_tab_playlists", [=] {
+		openSection(Section::Playlists);
+	});
+	add(st::menuIconSoundOn, "player_tab_albums", [=] {
+		openSection(Section::Albums);
+	});
+	add(st::menuIconProfile, "player_tab_artists", [=] {
+		openSection(Section::Artists);
+	});
+	add(st::menuIconShowInFolder, "player_tab_folders", [=] {
+		openSection(Section::Folders);
 	});
 }
 
 void Music::setupSearch() {
 	_search->show();
-	_search->customUpDown(true); // Down goes to the list.
+	_search->customUpDown(true);
 	_search->changes(
 	) | rpl::on_next([=] {
 		queryChanged();
@@ -371,17 +921,28 @@ void Music::setupSearch() {
 	}, _search->lifetime());
 	_search->cancelled(
 	) | rpl::on_next([=] {
-		if (_search->getLastText().isEmpty()) {
-			_closeRequests.fire({});
-		} else {
+		if (!_search->getLastText().isEmpty()) {
 			_search->clear();
 			applyQuery();
+		} else if (_detailKind != DetailKind::None) {
+			closeDetail();
+		} else {
+			_closeRequests.fire({});
 		}
 	}, _search->lifetime());
 	_search->focusedChanges(
 	) | rpl::on_next([=] {
 		update(_searchRect);
 	}, _search->lifetime());
+
+	_refreshBtn = Ui::CreateChild<ActionPill>(
+		this,
+		QString(),
+		&st::mzPlayerRepeat.icon,
+		ActionPill::Tone::Subtle);
+	Ui::InstallTooltip(_refreshBtn, [] { return TrNow("player_refresh"); });
+	_refreshBtn->setClickedCallback([=] { triggerRefresh(); });
+	_refreshBtn->show();
 }
 
 void Music::setupContent() {
@@ -393,11 +954,52 @@ void Music::setupContent() {
 	const auto left = padding.left();
 	const auto right = padding.right();
 	const auto heading = st::mzMusicHeadingSkip;
-
-	// Rows go out of the headings by the padding inside of them.
 	const auto rowLeft = left - st::mzPlayerRowPadding;
 	const auto rowRight = right - st::mzPlayerRowPadding;
 
+	// Online sub-navigation pills (Telegram Chats / Saved / Downloads).
+	_onlineBarWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+			content,
+			object_ptr<Ui::RpWidget>(content)),
+		{ left, 0, right, heading });
+	const auto onlineBar = _onlineBarWrap->entity();
+	onlineBar->resize(100, st::mzMusicSearchHeight);
+	_onlineOverviewBtn = Ui::CreateChild<ActionPill>(
+		onlineBar,
+		TrNow("player_overview"),
+		&st::mzMusicOverviewIcon,
+		ActionPill::Tone::Tonal);
+	_onlineSavedBtn = Ui::CreateChild<ActionPill>(
+		onlineBar,
+		TrNow("player_saved"),
+		&st::mzMusicSavedIcon,
+		ActionPill::Tone::Tonal);
+	_onlineDownloadsBtn = Ui::CreateChild<ActionPill>(
+		onlineBar,
+		TrNow("player_downloads"),
+		&st::mzMusicDownloadsIcon,
+		ActionPill::Tone::Tonal);
+	_onlineOverviewBtn->setClickedCallback([=] {
+		openOnlineSub(OnlineSub::Overview);
+	});
+	_onlineSavedBtn->setClickedCallback([=] {
+		openOnlineSub(OnlineSub::Saved);
+	});
+	_onlineDownloadsBtn->setClickedCallback([=] {
+		openOnlineSub(OnlineSub::Downloads);
+	});
+	onlineBar->widthValue() | rpl::on_next([=](int w) {
+		auto x = 0;
+		const auto gap = st::mzPlayerRowSkip;
+		for (auto *btn : { _onlineOverviewBtn, _onlineSavedBtn, _onlineDownloadsBtn }) {
+			btn->moveToLeft(x, 0, w);
+			x += btn->width() + gap;
+		}
+	}, onlineBar->lifetime());
+	_onlineBarWrap->hide(anim::type::instant);
+
+	// Telegram chats with music grid (shown inside Online -> Overview).
 	_peersWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			content,
@@ -418,16 +1020,200 @@ void Music::setupContent() {
 
 	_heading = content->add(
 		object_ptr<Ui::FlatLabel>(content, st::mzMusicHeading),
+		{ left, 0, right, st::mzPlayerNameSkip });
+	_summary = content->add(
+		object_ptr<Ui::FlatLabel>(content, st::mzMusicEmpty),
 		{ left, 0, right, heading });
+
+	// Action bar (Back / Play / Shuffle / Sort / New playlist / Edit / Add folder).
+	_actionBarWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+			content,
+			object_ptr<Ui::RpWidget>(content)),
+		{ left, 0, right, heading });
+	const auto actionBar = _actionBarWrap->entity();
+	actionBar->resize(100, st::mzMusicSearchHeight);
+	_backDetailBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_back"),
+		nullptr,
+		ActionPill::Tone::Subtle);
+	_playAllBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_play"),
+		nullptr,
+		ActionPill::Tone::Primary);
+	_shuffleBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_shuffle"),
+		nullptr,
+		ActionPill::Tone::Tonal);
+	_sortBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		SortLabel(Library::Instance().sort()),
+		&st::menuIconOrderNumber,
+		ActionPill::Tone::Tonal);
+	_newPlaylistBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_playlist_new"),
+		&st::menuIconAdd,
+		ActionPill::Tone::Primary);
+	_renamePlaylistBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_playlist_rename"),
+		&st::menuIconEdit,
+		ActionPill::Tone::Tonal);
+	_deletePlaylistBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_playlist_delete"),
+		&st::menuIconDelete,
+		ActionPill::Tone::Subtle);
+	_addFolderBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_add_folder"),
+		&st::menuIconAdd,
+		ActionPill::Tone::Primary);
+
+	_backDetailBtn->setClickedCallback([=] { closeDetail(); });
+	_playAllBtn->setClickedCallback([=] { playDisplayedTracks(false); });
+	_shuffleBtn->setClickedCallback([=] { playDisplayedTracks(true); });
+	_sortBtn->setClickedCallback([=] { showSortMenu(); });
+	_newPlaylistBtn->setClickedCallback([=] {
+		ShowCreatePlaylistBox(_controller);
+	});
+	_renamePlaylistBtn->setClickedCallback([=] {
+		if (_detailKind == DetailKind::Playlist) {
+			ShowRenamePlaylistBox(_controller, _detailKey, [=] {
+				if (const auto *p = Library::Instance().playlists().find(_detailKey)) {
+					_detailTitle = p->name;
+				}
+				refreshView();
+			});
+		}
+	});
+	_deletePlaylistBtn->setClickedCallback([=] {
+		if (_detailKind == DetailKind::Playlist) {
+			ShowDeletePlaylistBox(_controller, _detailKey, [=] {
+				closeDetail();
+			});
+		}
+	});
+	_addFolderBtn->setClickedCallback([=] { pickAndAddFolder(); });
+
+	actionBar->widthValue() | rpl::on_next([=](int) {
+		refreshActionRow();
+	}, actionBar->lifetime());
+
+	// Albums grid.
+	_albumsWrap = content->add(
+		object_ptr<Ui::SlideWrap<AlbumGrid>>(
+			content,
+			object_ptr<AlbumGrid>(content, [=](const MusicGroup &album) {
+				openDetail(DetailKind::Album, album.key, album.title);
+			})),
+		{ left, 0, right, padding.bottom() });
+	_albums = _albumsWrap->entity();
+	_albumsWrap->hide(anim::type::instant);
+
+	// Playlists / Artists / Folders list.
+	_groupsWrap = content->add(
+		object_ptr<Ui::SlideWrap<GroupList>>(
+			content,
+			object_ptr<GroupList>(
+				content,
+				[=](const GroupList::Entry &entry) {
+					if (_section == Section::Playlists) {
+						if (entry.key == u"__favorites__"_q) {
+							openDetail(
+								DetailKind::Favorites,
+								entry.key,
+								TrNow("player_favorites"));
+						} else {
+							openDetail(
+								DetailKind::Playlist,
+								entry.key,
+								entry.title);
+						}
+					} else if (_section == Section::Artists) {
+						openDetail(DetailKind::Artist, entry.key, entry.title);
+					} else if (_section == Section::Folders) {
+						openDetail(DetailKind::Folder, entry.key, entry.title);
+					}
+				},
+				[=](const GroupList::Entry &entry, QPoint pos) {
+					_menu = base::make_unique_q<Ui::PopupMenu>(
+						this,
+						st::popupMenuWithIcons);
+					if (entry.customPlaylist) {
+						const auto pid = entry.key;
+						_menu->addAction(
+							TrNow("player_playlist_rename"),
+							[=] { ShowRenamePlaylistBox(_controller, pid); },
+							&st::menuIconEdit);
+						_menu->addAction(
+							TrNow("player_playlist_delete"),
+							[=] { ShowDeletePlaylistBox(_controller, pid); },
+							&st::menuIconDelete);
+					} else if (_section == Section::Folders) {
+						const auto folderPath = entry.key;
+						_menu->addAction(
+							TrNow("player_show_in_folder"),
+							[=] { File::ShowInFolder(folderPath); },
+							&st::menuIconShowInFolder);
+						if (entry.removableFolder) {
+							_menu->addAction(
+								TrNow("player_remove_folder"),
+								[=] {
+									Library::Instance().removeFolder(folderPath);
+								},
+								&st::menuIconDelete);
+						}
+					}
+					if (!_menu->empty()) {
+						_menu->popup(pos);
+					} else {
+						_menu = nullptr;
+					}
+				})),
+		{ rowLeft, 0, rowRight, padding.bottom() });
+	_groups = _groupsWrap->entity();
+	_groupsWrap->hide(anim::type::instant);
+
+	// Track list (supports both Telegram AudioMsgId and unified QueueTrack).
 	_list = content->add(
 		object_ptr<TrackList>(content, TrackList::Descriptor{
 			.controller = _controller,
 			.chats = true,
+			.queueMode = true,
 			.play = [](AudioMsgId track) {
 				::Media::Player::instance()->playPause(track);
 			},
+			.playIndex = [=](int index) {
+				if (index >= 0 && index < int(_displayedLocalTracks.size())) {
+					const auto sourceName = !_detailTitle.isEmpty()
+						? _detailTitle
+						: TrNow("player_tab_tracks");
+					Engine::Instance().playList(
+						_displayedLocalTracks,
+						index,
+						sourceName,
+						false);
+				}
+			},
+			.moveRow = [=](int from, int to) {
+				if (_detailKind == DetailKind::Playlist) {
+					Library::Instance().moveTrackInPlaylist(
+						_detailKey,
+						from,
+						to);
+				}
+			},
+			.fillMenu = [=](not_null<Ui::PopupMenu*> menu, int index) {
+				fillLocalTrackMenu(menu, index);
+			},
 		}),
 		{ rowLeft, 0, rowRight, padding.bottom() });
+
 	_empty = content->add(object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
 		content,
 		object_ptr<Ui::FlatLabel>(content, st::mzMusicEmpty),
@@ -436,13 +1222,15 @@ void Music::setupContent() {
 
 	_list->edgeReached(
 	) | rpl::on_next([=] {
-		// Not from the list's own geometry change.
+		if (_section != Section::Online) {
+			return;
+		}
 		if (_loaded || _requestId || std::exchange(_loadScheduled, true)) {
 			return;
 		}
 		InvokeQueued(this, [=] {
 			_loadScheduled = false;
-			loadMore();
+			loadMoreTelegram();
 		});
 	}, _list->lifetime());
 	_list->rowSelected(
@@ -457,6 +1245,14 @@ void Music::setupContent() {
 }
 
 void Music::setupUpdates() {
+	auto &lib = Library::Instance();
+	rpl::merge(
+		lib.libraryChanges(),
+		lib.playlistsChanges()
+	) | rpl::on_next([=] {
+		scheduleRefresh();
+	}, lifetime());
+
 	_session->data().itemRemoved(
 	) | rpl::on_next([=](not_null<const HistoryItem*> item) {
 		const auto id = item->fullId();
@@ -475,7 +1271,8 @@ void Music::setupUpdates() {
 		manager.loadedRemoved() | rpl::to_empty,
 		manager.loadedResolveDone()
 	) | rpl::filter([=] {
-		return (_section == Section::Downloads);
+		return (_section == Section::Online)
+			&& (_onlineSub == OnlineSub::Downloads);
 	}) | rpl::on_next([=] {
 		scheduleRefresh();
 	}, lifetime());
@@ -483,22 +1280,65 @@ void Music::setupUpdates() {
 
 void Music::openSection(Section section) {
 	_section = section;
+	_detailKind = DetailKind::None;
+	_detailKey.clear();
+	_detailTitle.clear();
 	_peer = nullptr;
-	_search->clear();
-	_queryTimer.cancel();
-	_query = QString();
 	_scroll->scrollToY(0);
-	restart();
+	if (_section == Section::Online && _results.empty() && !_requestId) {
+		restartTelegram();
+	}
+	refreshView();
+}
+
+void Music::openOnlineSub(OnlineSub sub) {
+	_section = Section::Online;
+	_onlineSub = sub;
+	_detailKind = DetailKind::None;
+	_detailKey.clear();
+	_detailTitle.clear();
+	_peer = nullptr;
+	_scroll->scrollToY(0);
+	restartTelegram();
+	refreshView();
 }
 
 void Music::openPeer(not_null<PeerData*> peer) {
 	if (peer->isSelf()) {
-		openSection(Section::Saved);
+		openOnlineSub(OnlineSub::Saved);
 		return;
 	}
-	openSection(Section::Overview);
+	_section = Section::Online;
+	_onlineSub = OnlineSub::Overview;
+	_detailKind = DetailKind::TelegramPeer;
+	_detailTitle = PeerTitle(peer);
 	_peer = peer;
-	restart();
+	_scroll->scrollToY(0);
+	restartTelegram();
+	refreshView();
+}
+
+void Music::openDetail(
+		DetailKind kind,
+		const QString &key,
+		const QString &title) {
+	_detailKind = kind;
+	_detailKey = key;
+	_detailTitle = title;
+	_scroll->scrollToY(0);
+	refreshView();
+}
+
+void Music::closeDetail() {
+	_detailKind = DetailKind::None;
+	_detailKey.clear();
+	_detailTitle.clear();
+	if (_peer) {
+		_peer = nullptr;
+		restartTelegram();
+	}
+	_scroll->scrollToY(0);
+	refreshView();
 }
 
 void Music::queryChanged() {
@@ -515,17 +1355,89 @@ void Music::applyQuery() {
 	if (_query != query) {
 		_query = query;
 		_scroll->scrollToY(0);
-		restart();
+		if (_section == Section::Online) {
+			restartTelegram();
+		}
+		refreshView();
+	}
+}
+
+void Music::pickAndAddFolder() {
+	const auto start = QStandardPaths::writableLocation(
+		QStandardPaths::MusicLocation);
+	const auto chosen = QFileDialog::getExistingDirectory(
+		this,
+		TrNow("player_add_folder"),
+		start.isEmpty() ? QDir::homePath() : start);
+	if (chosen.isEmpty()) {
+		return;
+	}
+	if (Library::Instance().addFolder(chosen)) {
+		_controller->showToast(TrNow("player_folder_added"));
+	}
+}
+
+void Music::showSortMenu() {
+	_menu = base::make_unique_q<Ui::PopupMenu>(
+		this,
+		st::popupMenuWithIcons);
+	const auto current = Library::Instance().sort();
+	const auto add = [&](LibrarySort sort) {
+		_menu->addAction(
+			SortLabel(sort),
+			[=] { Library::Instance().setSort(sort); },
+			(sort == current) ? &st::mediaPlayerMenuCheck : nullptr);
+	};
+	add(LibrarySort::Title);
+	add(LibrarySort::Artist);
+	add(LibrarySort::Album);
+	add(LibrarySort::Newest);
+	add(LibrarySort::Duration);
+	_menu->popup(QCursor::pos());
+}
+
+void Music::playDisplayedTracks(bool shuffle) {
+	if (_section == Section::Online) {
+		const auto tgTracks = collectTelegramTracks();
+		if (tgTracks.empty()) {
+			return;
+		}
+		std::vector<QueueTrack> unified;
+		unified.reserve(tgTracks.size());
+		for (const auto &id : tgTracks) {
+			unified.push_back(Engine::Instance().trackFromTelegram(id));
+		}
+		Engine::Instance().playList(
+			std::move(unified),
+			0,
+			_detailTitle.isEmpty() ? TrNow("player_tab_online") : _detailTitle,
+			shuffle);
+		return;
+	}
+	if (_displayedLocalTracks.empty()) {
+		return;
+	}
+	Engine::Instance().playList(
+		_displayedLocalTracks,
+		0,
+		_detailTitle.isEmpty() ? TrNow("player_tab_tracks") : _detailTitle,
+		shuffle);
+}
+
+void Music::triggerRefresh() {
+	Library::Instance().rescan();
+	if (_section == Section::Online) {
+		restartTelegram();
 	}
 }
 
 PeerData *Music::searchPeer() const {
-	return (_section == Section::Saved)
+	return (_section == Section::Online && _onlineSub == OnlineSub::Saved)
 		? _session->user().get()
 		: _peer;
 }
 
-void Music::restart() {
+void Music::restartTelegram() {
 	_api.request(base::take(_requestId)).cancel();
 	_results.clear();
 	_resultsSet.clear();
@@ -533,12 +1445,11 @@ void Music::restart() {
 	_offsetPosition = {};
 	_offsetId = ServerMaxMsgId - 1;
 	_pages = 0;
-	_loaded = (_section == Section::Downloads);
-	loadMore();
-	refreshList();
+	_loaded = (_onlineSub == OnlineSub::Downloads);
+	loadMoreTelegram();
 }
 
-void Music::loadMore() {
+void Music::loadMoreTelegram() {
 	if (_loaded || _requestId) {
 		return;
 	} else if (const auto peer = searchPeer()) {
@@ -653,16 +1564,20 @@ void Music::addReceived(const std::vector<FullMsgId> &ids) {
 
 void Music::received() {
 	_requestId = 0;
-	refreshList();
-	if (_results.empty()) {
-		loadMore(); // Nothing to scroll to ask for the next part.
+	if (_section == Section::Online) {
+		refreshView();
+		if (_results.empty()) {
+			loadMoreTelegram();
+		}
 	}
 }
 
 void Music::failed() {
 	_requestId = 0;
 	_loaded = true;
-	refreshList();
+	if (_section == Section::Online) {
+		refreshView();
+	}
 }
 
 void Music::scheduleRefresh() {
@@ -671,11 +1586,11 @@ void Music::scheduleRefresh() {
 	}
 	InvokeQueued(this, [=] {
 		_refreshScheduled = false;
-		refreshList();
+		refreshView();
 	});
 }
 
-bool Music::matches(const AudioMsgId &track) const {
+bool Music::matchesTelegram(const AudioMsgId &track) const {
 	const auto peer = TrackPeer(track);
 	return MatchesQuery({
 		TrackTitle(track),
@@ -684,7 +1599,7 @@ bool Music::matches(const AudioMsgId &track) const {
 	}, _query);
 }
 
-std::vector<AudioMsgId> Music::collectDownloads() const {
+std::vector<AudioMsgId> Music::collectTelegramDownloads() const {
 	auto result = std::vector<AudioMsgId>();
 	for (const auto id : Core::App().downloadManager().loadedList()) {
 		if (!id->object) {
@@ -698,17 +1613,17 @@ std::vector<AudioMsgId> Music::collectDownloads() const {
 			continue;
 		}
 		const auto track = AudioMsgId(document, item->fullId());
-		if (_query.isEmpty() || matches(track)) {
+		if (_query.isEmpty() || matchesTelegram(track)) {
 			result.push_back(track);
 		}
 	}
-	ranges::reverse(result); // The last downloaded are the first.
+	ranges::reverse(result);
 	return result;
 }
 
-std::vector<AudioMsgId> Music::collectTracks() const {
-	if (_section == Section::Downloads) {
-		return collectDownloads();
+std::vector<AudioMsgId> Music::collectTelegramTracks() const {
+	if (_onlineSub == OnlineSub::Downloads) {
+		return collectTelegramDownloads();
 	}
 	auto &owner = _session->data();
 	auto result = std::vector<AudioMsgId>();
@@ -720,7 +1635,7 @@ std::vector<AudioMsgId> Music::collectTracks() const {
 				continue;
 			}
 			const auto track = TrackFromItem(owner.message(id));
-			if (track && matches(track)) {
+			if (track && matchesTelegram(track)) {
 				added.emplace(id);
 				result.push_back(track);
 			}
@@ -736,26 +1651,359 @@ std::vector<AudioMsgId> Music::collectTracks() const {
 	return result;
 }
 
-void Music::refreshList() {
-	_list->setTracks(collectTracks());
-	refreshPeers();
-	refreshTexts();
+std::vector<QueueTrack> Music::collectDisplayedLocalTracks() const {
+	const auto &lib = Library::Instance();
+	std::vector<QueueTrack> result;
+	if (_detailKind == DetailKind::Favorites) {
+		return lib.playlists().resolve(
+			lib.playlists().favorites(),
+			lib.tracks(),
+			_query);
+	}
+	if (_detailKind == DetailKind::Playlist) {
+		if (const auto *pl = lib.playlists().find(_detailKey)) {
+			return lib.playlists().resolve(pl->trackIds, lib.tracks(), _query);
+		}
+		return result;
+	}
+	if (_detailKind == DetailKind::Album) {
+		for (const auto &g : GroupAlbums(lib.tracks())) {
+			if (g.key == _detailKey) {
+				const auto filtered = SelectLibraryTracks(
+					g.tracks,
+					LibrarySort::Album,
+					_query);
+				for (const auto &t : filtered) {
+					result.push_back(t.toQueueTrack());
+				}
+				break;
+			}
+		}
+		return result;
+	}
+	if (_detailKind == DetailKind::Artist) {
+		for (const auto &g : GroupArtists(lib.tracks())) {
+			if (g.key == _detailKey) {
+				const auto filtered = SelectLibraryTracks(
+					g.tracks,
+					LibrarySort::Artist,
+					_query);
+				for (const auto &t : filtered) {
+					result.push_back(t.toQueueTrack());
+				}
+				break;
+			}
+		}
+		return result;
+	}
+	if (_detailKind == DetailKind::Folder) {
+		const auto home = QDir::homePath();
+		const auto music = QStandardPaths::writableLocation(
+			QStandardPaths::MusicLocation);
+		for (const auto &g : GroupFolders(lib.tracks(), home, music)) {
+			if (g.key == _detailKey) {
+				const auto filtered = SelectLibraryTracks(
+					g.tracks,
+					LibrarySort::Title,
+					_query);
+				for (const auto &t : filtered) {
+					result.push_back(t.toQueueTrack());
+				}
+				break;
+			}
+		}
+		return result;
+	}
+	// Root Tracks tab.
+	const auto sorted = SelectLibraryTracks(lib.tracks(), lib.sort(), _query);
+	result.reserve(sorted.size());
+	for (const auto &t : sorted) {
+		result.push_back(t.toQueueTrack());
+	}
+	return result;
+}
 
+void Music::fillLocalTrackMenu(not_null<Ui::PopupMenu*> menu, int index) {
+	if (_section == Section::Online) {
+		const auto &tg = _list->tracks();
+		if (index >= 0 && index < int(tg.size())) {
+			FillQueueTrackMenu(
+				menu,
+				_controller,
+				Engine::Instance().trackFromTelegram(tg[index]));
+			FillTrackMenu(menu, _controller, tg[index]);
+		}
+		return;
+	}
+	if (index < 0 || index >= int(_displayedLocalTracks.size())) {
+		return;
+	}
+	const auto track = _displayedLocalTracks[index];
+	FillQueueTrackMenu(menu, _controller, track);
+	if (_detailKind == DetailKind::Playlist) {
+		const auto pid = _detailKey;
+		const auto tid = track.id;
+		if (index > 0) {
+			menu->addAction(
+				TrNow("player_move_up"),
+				[=] { Library::Instance().moveTrackInPlaylist(pid, index, index - 1); },
+				&st::menuIconOrderNumber);
+		}
+		if (index + 1 < int(_displayedLocalTracks.size())) {
+			menu->addAction(
+				TrNow("player_move_down"),
+				[=] { Library::Instance().moveTrackInPlaylist(pid, index, index + 1); },
+				&st::menuIconOrderNumber);
+		}
+		menu->addAction(
+			TrNow("player_remove_from_playlist"),
+			[=] { Library::Instance().removeTrackFromPlaylist(pid, tid); },
+			&st::menuIconDelete);
+	}
+}
+
+void Music::refreshRailSelection() {
 	const auto selected = [&] {
 		switch (_section) {
-		case Section::Overview: return 1;
-		case Section::Saved: return 2;
-		case Section::Downloads: return 3;
+		case Section::Tracks: return 1;
+		case Section::Online: return 2;
+		case Section::Playlists: return 3;
+		case Section::Albums: return 4;
+		case Section::Artists: return 5;
+		case Section::Folders: return 6;
 		}
-		Unexpected("Section in Music::refreshList.");
+		return 1;
 	}();
 	for (auto i = 0, count = int(_rail.size()); i != count; ++i) {
 		_rail[i]->setSelected(i == selected);
 	}
 }
 
+void Music::refreshActionRow() {
+	const auto inDetail = (_detailKind != DetailKind::None);
+	const auto showTrackActions = (_section == Section::Tracks)
+		|| inDetail
+		|| (_section == Section::Online);
+	const auto hasTracks = (_section == Section::Online)
+		? !_list->tracks().empty()
+		: !_displayedLocalTracks.empty();
+
+	_backDetailBtn->setVisible(inDetail);
+	_playAllBtn->setVisible(showTrackActions && hasTracks);
+	_shuffleBtn->setVisible(showTrackActions && hasTracks);
+	_sortBtn->setVisible(_section == Section::Tracks && !inDetail && hasTracks);
+	_sortBtn->setText(SortLabel(Library::Instance().sort()));
+	_newPlaylistBtn->setVisible(_section == Section::Playlists && !inDetail);
+	_renamePlaylistBtn->setVisible(_detailKind == DetailKind::Playlist);
+	_deletePlaylistBtn->setVisible(_detailKind == DetailKind::Playlist);
+	_addFolderBtn->setVisible(
+		(_section == Section::Folders && !inDetail)
+		|| (_section == Section::Tracks && !inDetail && !hasTracks));
+
+	const auto bar = _actionBarWrap->entity();
+	const auto w = bar->width();
+	auto x = 0;
+	auto anyShown = false;
+	const auto gap = st::mzPlayerRowSkip;
+	for (auto *btn : {
+		_backDetailBtn,
+		_playAllBtn,
+		_shuffleBtn,
+		_sortBtn,
+		_newPlaylistBtn,
+		_renamePlaylistBtn,
+		_deletePlaylistBtn,
+		_addFolderBtn,
+	}) {
+		if (!btn->isHidden()) {
+			btn->moveToLeft(x, 0, w);
+			x += btn->width() + gap;
+			anyShown = true;
+		}
+	}
+	_actionBarWrap->toggle(anyShown, anim::type::instant);
+}
+
+void Music::refreshView() {
+	refreshRailSelection();
+
+	const auto isOnline = (_section == Section::Online);
+	_onlineBarWrap->toggle(isOnline, anim::type::instant);
+	if (isOnline) {
+		_onlineOverviewBtn->setSelected(
+			_onlineSub == OnlineSub::Overview && !_peer);
+		_onlineSavedBtn->setSelected(_onlineSub == OnlineSub::Saved);
+		_onlineDownloadsBtn->setSelected(_onlineSub == OnlineSub::Downloads);
+	}
+
+	_displayedLocalTracks.clear();
+	const auto inDetail = (_detailKind != DetailKind::None);
+	const auto &lib = Library::Instance();
+	const auto home = QDir::homePath();
+	const auto musicDir = QStandardPaths::writableLocation(
+		QStandardPaths::MusicLocation);
+
+	auto showAlbums = false;
+	auto showGroups = false;
+	auto showList = false;
+	auto emptyNow = false;
+	qint64 totalMs = 0;
+	int countForSummary = 0;
+
+	if (isOnline) {
+		const auto tg = collectTelegramTracks();
+		countForSummary = int(tg.size());
+		for (const auto &t : tg) {
+			if (const auto d = t.audio()) {
+				totalMs += std::max<qint64>(0, d->duration());
+			}
+		}
+		_list->setTracks(tg);
+		showList = !tg.empty();
+		emptyNow = tg.empty();
+	} else if (_section == Section::Tracks || inDetail) {
+		_displayedLocalTracks = collectDisplayedLocalTracks();
+		countForSummary = int(_displayedLocalTracks.size());
+		for (const auto &t : _displayedLocalTracks) {
+			totalMs += std::max<qint64>(0, t.durationMs);
+		}
+		const auto activeCur = Engine::Instance().currentTrack();
+		auto activeIdx = -1;
+		if (activeCur) {
+			for (auto i = 0; i < int(_displayedLocalTracks.size()); ++i) {
+				if (_displayedLocalTracks[i].id == activeCur->id) {
+					activeIdx = i;
+					break;
+				}
+			}
+		}
+		_list->setQueueTracks(_displayedLocalTracks, activeIdx);
+		showList = !_displayedLocalTracks.empty();
+		emptyNow = _displayedLocalTracks.empty();
+	} else if (_section == Section::Playlists) {
+		std::vector<GroupList::Entry> entries;
+		const auto favTracks = lib.playlists().resolve(
+			lib.playlists().favorites(),
+			lib.tracks(),
+			_query);
+		if (_query.isEmpty() || !favTracks.empty()) {
+			entries.push_back({
+				.key = u"__favorites__"_q,
+				.title = TrNow("player_favorites"),
+				.subtitle = TrNow("player_tracks_count").arg(int(favTracks.size())),
+				.icon = &st::menuIconFave,
+			});
+		}
+		for (const auto &pl : lib.playlists().playlists()) {
+			const auto resolved = lib.playlists().resolve(
+				pl.trackIds,
+				lib.tracks());
+			if (!_query.isEmpty()
+				&& !MatchesQuery({ pl.name }, _query)) {
+				continue;
+			}
+			entries.push_back({
+				.key = pl.id,
+				.title = pl.name,
+				.subtitle = TrNow("player_tracks_count").arg(int(resolved.size())),
+				.icon = &st::menuIconSoundAdd,
+				.customPlaylist = true,
+			});
+		}
+		countForSummary = int(entries.size());
+		_groups->setEntries(std::move(entries));
+		showGroups = (countForSummary > 0);
+		emptyNow = !showGroups;
+	} else if (_section == Section::Albums) {
+		auto albums = GroupAlbums(lib.tracks(), _query);
+		countForSummary = int(albums.size());
+		_albums->setAlbums(std::move(albums));
+		showAlbums = (countForSummary > 0);
+		emptyNow = !showAlbums;
+	} else if (_section == Section::Artists) {
+		const auto artists = GroupArtists(lib.tracks(), _query);
+		std::vector<GroupList::Entry> entries;
+		entries.reserve(artists.size());
+		for (const auto &a : artists) {
+			entries.push_back({
+				.key = a.key,
+				.title = a.title,
+				.subtitle = FormatSummaryLine(
+					int(a.tracks.size()),
+					a.totalDurationMs),
+				.coverTrackId = a.coverTrackId,
+				.icon = &st::menuIconProfile,
+			});
+		}
+		countForSummary = int(entries.size());
+		_groups->setEntries(std::move(entries));
+		showGroups = (countForSummary > 0);
+		emptyNow = !showGroups;
+	} else if (_section == Section::Folders) {
+		const auto groups = GroupFolders(lib.tracks(), home, musicDir, _query);
+		const auto dlFolder = lib.downloadsFolder();
+		std::vector<GroupList::Entry> entries;
+		entries.reserve(groups.size());
+		for (const auto &g : groups) {
+			const auto isDownload = (QDir::cleanPath(g.key).compare(
+				QDir::cleanPath(dlFolder),
+				Qt::CaseInsensitive) == 0);
+			entries.push_back({
+				.key = g.key,
+				.title = g.title,
+				.subtitle = g.subtitle,
+				.trailing = TrNow("player_tracks_count").arg(int(g.tracks.size())),
+				.icon = &st::menuIconShowInFolder,
+				.removableFolder = !isDownload,
+			});
+		}
+		countForSummary = int(entries.size());
+		_groups->setEntries(std::move(entries));
+		showGroups = (countForSummary > 0);
+		emptyNow = !showGroups;
+	}
+
+	_albumsWrap->toggle(showAlbums, anim::type::instant);
+	_groupsWrap->toggle(showGroups, anim::type::instant);
+	_list->setVisible(showList);
+	refreshPeers();
+	refreshActionRow();
+	refreshTexts();
+
+	if (showList) {
+		_summary->setText(FormatSummaryLine(countForSummary, totalMs));
+		_summary->show();
+	} else {
+		_summary->hide();
+	}
+	if (emptyNow) {
+		if (isOnline) {
+			_empty->entity()->setText(!_loaded
+				? TrNow("player_loading")
+				: _query.isEmpty()
+				? TrNow("player_no_music")
+				: TrNow("player_nothing_found"));
+		} else if (lib.scanning()) {
+			_empty->entity()->setText(TrNow("player_scanning"));
+		} else if (!_query.isEmpty()) {
+			_empty->entity()->setText(TrNow("player_nothing_found"));
+		} else if (_detailKind == DetailKind::Favorites) {
+			_empty->entity()->setText(TrNow("player_favorites_empty"));
+		} else if (_detailKind == DetailKind::Playlist) {
+			_empty->entity()->setText(TrNow("player_playlist_empty"));
+		} else {
+			_empty->entity()->setText(TrNow("player_local_empty"));
+		}
+	}
+	_empty->toggle(emptyNow, anim::type::instant);
+	if (_content->width() > 0) {
+		_content->resizeToWidth(_content->width());
+	}
+}
+
 void Music::refreshPeers() {
-	const auto shown = (_section == Section::Overview)
+	const auto shown = (_section == Section::Online)
+		&& (_onlineSub == OnlineSub::Overview)
 		&& !_peer
 		&& _query.isEmpty()
 		&& !_withMusic.empty();
@@ -766,31 +2014,113 @@ void Music::refreshPeers() {
 }
 
 void Music::refreshTexts() {
-	_heading->setText(!_query.isEmpty()
-		? TrNow("player_found")
-		: (_section == Section::Saved)
-		? TrNow("player_saved")
-		: (_section == Section::Downloads)
-		? TrNow("player_downloads")
-		: _peer
-		? PeerTitle(_peer)
-		: TrNow("player_recent"));
-	const auto empty = _list->tracks().empty();
-	if (empty) {
-		_empty->entity()->setText(!_loaded
-			? TrNow("player_loading")
-			: _query.isEmpty()
-			? TrNow("player_no_music")
-			: TrNow("player_nothing_found"));
+	if (_detailKind != DetailKind::None && !_detailTitle.isEmpty()) {
+		_heading->setText(_detailTitle);
+		return;
 	}
-	_empty->toggle(empty, anim::type::instant);
-	if (_content->width() > 0) {
-		_content->resizeToWidth(_content->width());
+	if (!_query.isEmpty()) {
+		_heading->setText(TrNow("player_found"));
+		return;
+	}
+	switch (_section) {
+	case Section::Tracks:
+		_heading->setText(TrNow("player_tab_tracks"));
+		break;
+	case Section::Online:
+		_heading->setText((_onlineSub == OnlineSub::Saved)
+			? TrNow("player_saved")
+			: (_onlineSub == OnlineSub::Downloads)
+			? TrNow("player_downloads")
+			: TrNow("player_recent"));
+		break;
+	case Section::Playlists:
+		_heading->setText(TrNow("player_tab_playlists"));
+		break;
+	case Section::Albums:
+		_heading->setText(TrNow("player_tab_albums"));
+		break;
+	case Section::Artists:
+		_heading->setText(TrNow("player_tab_artists"));
+		break;
+	case Section::Folders:
+		_heading->setText(TrNow("player_tab_folders"));
+		break;
 	}
 }
 
+void Music::dragEnterEvent(QDragEnterEvent *e) {
+	if (e->mimeData() && e->mimeData()->hasUrls()) {
+		for (const auto &url : e->mimeData()->urls()) {
+			if (url.isLocalFile()) {
+				const auto path = url.toLocalFile();
+				if (QFileInfo(path).isDir() || IsSupportedAudioFile(path)) {
+					e->acceptProposedAction();
+					return;
+				}
+			}
+		}
+	}
+	e->ignore();
+}
+
+void Music::dropEvent(QDropEvent *e) {
+	if (!e->mimeData() || !e->mimeData()->hasUrls()) {
+		return;
+	}
+	auto addedFolders = 0;
+	std::vector<QueueTrack> droppedFiles;
+	for (const auto &url : e->mimeData()->urls()) {
+		if (!url.isLocalFile()) {
+			continue;
+		}
+		const auto path = url.toLocalFile();
+		const auto fi = QFileInfo(path);
+		if (fi.isDir()) {
+			if (Library::Instance().addFolder(path)) {
+				++addedFolders;
+			}
+		} else if (fi.isFile() && IsSupportedAudioFile(path)) {
+			QueueTrack t;
+			t.source = TrackSource::Local;
+			t.id = MakeLocalTrackId(path);
+			t.localPath = path;
+			t.folderPath = fi.absolutePath();
+			t.sourceLabel = QFileInfo(t.folderPath).fileName();
+			t.format = AudioFormat(fi.fileName(), QString());
+			t.fileSize = fi.size();
+			droppedFiles.push_back(std::move(t));
+		}
+	}
+	if (addedFolders > 0) {
+		_controller->showToast(TrNow("player_folder_added"));
+	}
+	if (!droppedFiles.empty()) {
+		Engine::Instance().playList(
+			std::move(droppedFiles),
+			0,
+			TrNow("player_source_local"),
+			false);
+	}
+	e->acceptProposedAction();
+}
+
 void Music::keyPressEvent(QKeyEvent *e) {
-	if (e->key() == Qt::Key_Down && !_list->tracks().empty()) {
+	if ((e->modifiers() & Qt::ControlModifier) && e->key() == Qt::Key_F) {
+		_search->setFocusFast();
+		return;
+	}
+	if (e->key() == Qt::Key_Escape) {
+		if (!_query.isEmpty()) {
+			_search->clear();
+			applyQuery();
+		} else if (_detailKind != DetailKind::None) {
+			closeDetail();
+		} else {
+			_closeRequests.fire({});
+		}
+		return;
+	}
+	if (e->key() == Qt::Key_Down && _list->isVisible() && _list->itemCount() > 0) {
 		_list->setFocus();
 	} else {
 		e->ignore();
@@ -850,7 +2180,11 @@ void Music::updateLayout() {
 	const auto inner = std::max(
 		outer - left - padding.left() - padding.right(),
 		1);
-	const auto searchWidth = std::min(inner, st::mzMusicSearchWidth);
+	const auto rightBtnsW = (_refreshBtn ? _refreshBtn->width() : 0)
+		+ st::mzPlayerRowSkip;
+	const auto searchWidth = std::min(
+		std::max(inner - rightBtnsW, 120),
+		st::mzMusicSearchWidth);
 	const auto searchTop = top + padding.top();
 	_searchRect = style::rtlrect(
 		left + padding.left(),
@@ -866,6 +2200,15 @@ void Music::updateLayout() {
 		searchTop + (st::mzMusicSearchHeight - _search->height()) / 2,
 		outer);
 
+	auto rx = outer - padding.right();
+	if (_refreshBtn) {
+		rx -= _refreshBtn->width();
+		_refreshBtn->moveToLeft(
+			rx,
+			searchTop + (st::mzMusicSearchHeight - _refreshBtn->height()) / 2,
+			outer);
+	}
+
 	const auto scrollTop = searchTop
 		+ st::mzMusicSearchHeight
 		+ st::mzMusicSearchBottom;
@@ -878,6 +2221,7 @@ void Music::updateLayout() {
 
 	_list->setChatsShown(!narrow);
 	_content->resizeToWidth(outer - left);
+	refreshActionRow();
 }
 
 void Music::paintEvent(QPaintEvent *e) {
@@ -885,12 +2229,16 @@ void Music::paintEvent(QPaintEvent *e) {
 	p.fillRect(e->rect(), st::windowBg);
 	p.fillRect(
 		_railRect.intersected(e->rect()),
-		st::windowBgOver);
+		Material::Enabled()
+			? QBrush(Material::Color(Material::Colors().surfaceContainer))
+			: st::windowBgOver->b);
 
 	auto hq = PainterHighQualityEnabler(p);
 	const auto outline = st::mzMusicSearchOutline;
 	const auto half = outline / 2.;
-	p.setBrush(st::windowBgOver);
+	p.setBrush(Material::Enabled()
+		? QBrush(Material::Color(Material::Colors().surfaceHigh))
+		: st::windowBgOver->b);
 	if (_search->hasFocus() || Ui::InFocusChain(_search.data())) {
 		p.setPen(QPen(st::windowActiveTextFg->c, outline));
 	} else {

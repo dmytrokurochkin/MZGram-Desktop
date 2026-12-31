@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_loader_local.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
+#include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "ui/image/image_prepare.h"
 #include "ui/text/format_song_document_name.h"
@@ -119,6 +120,7 @@ void Engine::Shutdown() {
 		SingleEngine->saveStateNow();
 		SingleEngine.reset();
 	}
+	Library::Shutdown();
 }
 
 Engine::Engine()

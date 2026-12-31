@@ -523,7 +523,11 @@ void Panel::showMenu() {
 	_menu = base::make_unique_q<Ui::PopupMenu>(
 		this,
 		st::popupMenuWithIcons);
-	FillTrackMenu(_menu.get(), _controller, _track);
+	if (const auto unified = Engine::Instance().trackForAudioId(_track)) {
+		FillQueueTrackMenu(_menu.get(), _controller, *unified);
+	} else {
+		FillTrackMenu(_menu.get(), _controller, _track);
+	}
 	_menu->addAction(TrNow("player_close"), [] {
 		Instance()->stopAndClose();
 	}, &st::menuIconCancel);

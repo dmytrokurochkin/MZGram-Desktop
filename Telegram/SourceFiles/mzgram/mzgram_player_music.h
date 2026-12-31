@@ -9,9 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/object_ptr.h"
 #include "base/timer.h"
+#include "base/unique_qptr.h"
 #include "data/data_audio_msg_id.h"
 #include "data/data_messages.h"
 #include "mtproto/sender.h"
+#include "mzgram/mzgram_player_library_rules.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "ui/rp_widget.h"
 
@@ -25,6 +27,7 @@ class Session;
 namespace Ui {
 class FlatLabel;
 class InputField;
+class PopupMenu;
 class ScrollArea;
 class VerticalLayout;
 template <typename Widget>
@@ -39,16 +42,27 @@ namespace MZGram::Player {
 
 class TrackList;
 
-// Music of all the chats: the last added, by chat, Saved Messages, the
-// downloaded files, with a search in what is loaded and on the server.
+// Unified Music section: local library (Tracks, Playlists with Favorites,
+// Albums, Artists, Folders) + Online (Telegram chats, Saved Messages,
+// Downloaded, and YouTube Music in later stages).
 class Music final : public Ui::RpWidget {
 public:
+	enum class Section {
+		Tracks,
+		Online,
+		Playlists,
+		Albums,
+		Artists,
+		Folders,
+	};
+
 	Music(
 		QWidget *parent,
 		not_null<Window::SessionController*> controller);
 	~Music();
 
 	void setInnerFocus();
+	void selectSection(Section section);
 
 	[[nodiscard]] rpl::producer<> closeRequests() const {
 		return _closeRequests.events();
@@ -58,14 +72,29 @@ protected:
 	void resizeEvent(QResizeEvent *e) override;
 	void paintEvent(QPaintEvent *e) override;
 	void keyPressEvent(QKeyEvent *e) override;
+	void dragEnterEvent(QDragEnterEvent *e) override;
+	void dropEvent(QDropEvent *e) override;
 
 private:
-	class RailButton;
+	class ActionPill;
+	class AlbumGrid;
+	class GroupList;
 	class PeerGrid;
-	enum class Section {
+	class RailButton;
+
+	enum class OnlineSub {
 		Overview,
 		Saved,
 		Downloads,
+	};
+	enum class DetailKind {
+		None,
+		Favorites,
+		Playlist,
+		Album,
+		Artist,
+		Folder,
+		TelegramPeer,
 	};
 
 	void setupRail();
@@ -74,14 +103,22 @@ private:
 	void setupUpdates();
 
 	void openSection(Section section);
+	void openOnlineSub(OnlineSub sub);
 	void openPeer(not_null<PeerData*> peer);
+	void openDetail(DetailKind kind, const QString &key, const QString &title);
+	void closeDetail();
 	void queryChanged();
 	void applyQuery();
 
-	// The chat to search in; null for all of them.
+	void pickAndAddFolder();
+	void showSortMenu();
+	void playDisplayedTracks(bool shuffle);
+	void triggerRefresh();
+
+	// Telegram online search & pagination.
 	[[nodiscard]] PeerData *searchPeer() const;
-	void restart();
-	void loadMore();
+	void restartTelegram();
+	void loadMoreTelegram();
 	void requestGlobal();
 	void requestInPeer(not_null<PeerData*> peer);
 	void addReceived(const std::vector<FullMsgId> &ids);
@@ -89,12 +126,17 @@ private:
 	void failed();
 
 	void scheduleRefresh();
-	void refreshList();
+	void refreshView();
+	void refreshRailSelection();
+	void refreshActionRow();
 	void refreshPeers();
 	void refreshTexts();
-	[[nodiscard]] std::vector<AudioMsgId> collectTracks() const;
-	[[nodiscard]] std::vector<AudioMsgId> collectDownloads() const;
-	[[nodiscard]] bool matches(const AudioMsgId &track) const;
+
+	[[nodiscard]] std::vector<AudioMsgId> collectTelegramTracks() const;
+	[[nodiscard]] std::vector<AudioMsgId> collectTelegramDownloads() const;
+	[[nodiscard]] std::vector<QueueTrack> collectDisplayedLocalTracks() const;
+	[[nodiscard]] bool matchesTelegram(const AudioMsgId &track) const;
+	void fillLocalTrackMenu(not_null<Ui::PopupMenu*> menu, int index);
 	void updateLayout();
 
 	const not_null<Window::SessionController*> _controller;
@@ -103,21 +145,49 @@ private:
 
 	std::vector<not_null<RailButton*>> _rail;
 	object_ptr<Ui::InputField> _search;
+	ActionPill *_refreshBtn = nullptr;
 	const not_null<Ui::ScrollArea*> _scroll;
 	Ui::VerticalLayout *_content = nullptr;
+
+	// Online sub-tabs bar (Overview / Saved / Downloads).
+	Ui::SlideWrap<Ui::RpWidget> *_onlineBarWrap = nullptr;
+	ActionPill *_onlineOverviewBtn = nullptr;
+	ActionPill *_onlineSavedBtn = nullptr;
+	ActionPill *_onlineDownloadsBtn = nullptr;
+
+	// Detail header & action bar (Back / Play / Shuffle / Sort / Edit / Add).
+	Ui::SlideWrap<Ui::RpWidget> *_actionBarWrap = nullptr;
+	ActionPill *_backDetailBtn = nullptr;
+	ActionPill *_playAllBtn = nullptr;
+	ActionPill *_shuffleBtn = nullptr;
+	ActionPill *_sortBtn = nullptr;
+	ActionPill *_newPlaylistBtn = nullptr;
+	ActionPill *_renamePlaylistBtn = nullptr;
+	ActionPill *_deletePlaylistBtn = nullptr;
+	ActionPill *_addFolderBtn = nullptr;
+
 	Ui::SlideWrap<Ui::VerticalLayout> *_peersWrap = nullptr;
 	PeerGrid *_peers = nullptr;
 	Ui::FlatLabel *_heading = nullptr;
+	Ui::FlatLabel *_summary = nullptr;
+	Ui::SlideWrap<AlbumGrid> *_albumsWrap = nullptr;
+	AlbumGrid *_albums = nullptr;
+	Ui::SlideWrap<GroupList> *_groupsWrap = nullptr;
+	GroupList *_groups = nullptr;
 	TrackList *_list = nullptr;
 	Ui::SlideWrap<Ui::FlatLabel> *_empty = nullptr;
 
-	Section _section = Section::Overview;
+	Section _section = Section::Tracks;
+	OnlineSub _onlineSub = OnlineSub::Overview;
+	DetailKind _detailKind = DetailKind::None;
+	QString _detailKey;
+	QString _detailTitle;
 	PeerData *_peer = nullptr;
 	QString _query;
 	base::Timer _queryTimer;
 
-	// Everything received while Music is open, the search looks in it at
-	// once, before the server answers.
+	std::vector<QueueTrack> _displayedLocalTracks;
+
 	std::vector<FullMsgId> _known;
 	base::flat_set<FullMsgId> _knownSet;
 	std::vector<FullMsgId> _results;
@@ -136,6 +206,7 @@ private:
 	WidthClass _width = WidthClass::Wide;
 	QRect _railRect;
 	QRect _searchRect;
+	base::unique_qptr<Ui::PopupMenu> _menu;
 
 	rpl::event_stream<> _closeRequests;
 
