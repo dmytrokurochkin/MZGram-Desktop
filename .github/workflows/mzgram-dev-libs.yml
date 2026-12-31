@@ -1,0 +1,77 @@
+name: MZGram dev libraries
+
+# The Windows x64 libraries, already built, for a build on a developer PC.
+# Takes them from the cache "MZGram Windows" keeps, compiles nothing itself.
+# Needed again only when prepare.py or the Windows SDK version changes.
+
+on:
+  push:
+    paths:
+      - '.github/workflows/mzgram-dev-libs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  libraries:
+    name: Windows x64 libraries
+    runs-on: windows-latest
+    steps:
+      # The same folders as in mzgram-windows.yml: the path is a part of the
+      # cache version
+      - name: Prepare directories.
+        shell: pwsh
+        run: |
+          $drive = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 } | Sort-Object Free -Descending | Select-Object -First 1
+          $root = if ($drive.Name -eq 'C') { Join-Path $env:USERPROFILE 'TBuild' } else { "$($drive.Name):\TBuild" }
+          New-Item -ItemType Directory -Force (Join-Path $root 'Libraries') | Out-Null
+          New-Item -ItemType SymbolicLink -Path (Join-Path $env:GITHUB_WORKSPACE 'TBuild') -Target $root | Out-Null
+          "TBUILD=$env:GITHUB_WORKSPACE\TBuild" >> $env:GITHUB_ENV
+          "LibrariesPath=$env:GITHUB_WORKSPACE\TBuild\Libraries\win64" >> $env:GITHUB_ENV
+
+      - name: Clone.
+        uses: actions/checkout@v7
+        with:
+          path: ${{ env.TBUILD }}\source
+
+      - name: Cache key.
+        shell: bash
+        run: |
+          SDK="$(grep "SDK version" $TBUILD/source/docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "$(sha256sum $TBUILD/source/Telegram/build/prepare/prepare.py | awk '{ print $1 }')" >> CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+      - name: ThirdParty cache.
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: ${{ runner.OS }}-${{ runner.arch }}-third-party-${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Libraries cache.
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.LibrariesPath }}\*
+            !${{ env.LibrariesPath }}\cache_keys
+            ${{ env.LibrariesPath }}\cache_keys\*
+          key: ${{ runner.OS }}-x64-libs-debug-${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Pack.
+        shell: bash
+        run: |
+          cd "$TBUILD"
+          echo "$CACHE_KEY" > Libraries/mzgram-dev-libs.txt
+          tar --force-local -cf - Libraries ThirdParty | zstd -T0 -6 -o "$GITHUB_WORKSPACE/mzgram-dev-libs.tar.zst"
+          ls -l "$GITHUB_WORKSPACE/mzgram-dev-libs.tar.zst"
+
+      - name: Upload artifact.
+        uses: actions/upload-artifact@v7
+        with:
+          name: MZGram-dev-libs-x64
+          path: mzgram-dev-libs.tar.zst
+          compression-level: 0
+          retention-days: 7
