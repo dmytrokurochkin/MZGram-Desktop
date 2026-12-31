@@ -43,6 +43,10 @@ void ApplyControlTones();
 // styles are ready and before the first corner is cached.
 void ApplyDialogShape();
 
+// The contents of a dialog are a filled rectangle. Where it reaches into the
+// rounded corners the dialog itself, of the same color, is left to be seen.
+void KeepDialogCorners(not_null<QObject*> polished);
+
 // Boxes keep the side margins of Telegram's own rows, there are no cards.
 [[nodiscard]] bool IsInBox(const QWidget *widget);
 

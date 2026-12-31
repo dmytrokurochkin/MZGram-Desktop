@@ -128,6 +128,26 @@ void ApplyDialogShape() {
 	const_cast<style::ShortInfoCover&>(st::shortInfoCover).radius = radius;
 }
 
+void KeepDialogCorners(not_null<QObject*> polished) {
+	if (!Enabled() || !polished->isWidgetType()) {
+		return;
+	}
+	const auto box = dynamic_cast<Ui::BoxContent*>(polished.get());
+	if (!box) {
+		return;
+	}
+	box->geometryValue(
+	) | rpl::on_next([=](QRect geometry) {
+		const auto dialog = box->parentWidget();
+		const auto below = dialog
+			? (dialog->height() - geometry.y() - geometry.height())
+			: 0;
+		if (geometry.y() < st::boxRadius || below < st::boxRadius) {
+			box->setAttribute(Qt::WA_OpaquePaintEvent, false);
+		}
+	}, box->lifetime());
+}
+
 bool IsInBox(const QWidget *widget) {
 	for (auto p = widget; p != nullptr; p = p->parentWidget()) {
 		if (dynamic_cast<const Ui::BoxContent*>(p)) {

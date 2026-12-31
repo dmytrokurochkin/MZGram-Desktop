@@ -784,6 +784,10 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 		}
 	} break;
 
+	case QEvent::Polish: {
+		MZGram::Material::KeepDialogCorners(object);
+	} break;
+
 	case QEvent::FocusIn:
 	case QEvent::WindowActivate: {
 		enterGuardFocusChanged();
