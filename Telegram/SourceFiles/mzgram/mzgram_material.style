@@ -132,13 +132,15 @@ mzMaterialFiltersButtonIconsOnly: SideBarButton(windowFiltersButtonIconsOnly) {
 // Transparent InputField so it never punches a rectangular hole in the M3 compose pill.
 mzMaterialComposeField: InputField(historyComposeField) {
 	textBg: transparent;
-	textMargins: margins(14px, 11px, 14px, 10px);
+	textMargins: margins(0px, 4px, 0px, 4px);
 	border: 0px;
 	borderActive: 0px;
 	borderRadius: 0px;
 }
 mzMaterialComposeRadius: 20px;
 mzMaterialComposeMargin: margins(6px, 6px, 6px, 6px);
+mzMaterialComposeButtonLift: 4px;
+mzMaterialComposeButtonInset: 4px;
 mzMaterialBubbleRadius: 16px;
 mzMaterialReplyRadius: 8px;
 

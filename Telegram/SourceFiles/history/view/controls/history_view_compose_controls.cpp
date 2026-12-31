@@ -5515,17 +5515,27 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		&& !_commentsShown->isHidden();
 	const auto giftToUser = _giftToUser
 		&& !_giftToUser->isHidden();
+	// MZGram: account for M3 compose pill horizontal inset in field width.
+	const auto materialPill = !_backgroundRect && MZGram::Material::Enabled();
+	const auto pillInsetLeft = (materialPill && (_attachToggle || _sendAs))
+		? st::mzMaterialComposeButtonInset
+		: 0;
+	const auto pillInsetRight = materialPill
+		? st::mzMaterialComposeButtonInset
+		: 0;
 	const auto fieldWidth = size.width()
 		- (commentsShown
 			? (_commentsShown->width() + _st.commentsSkip)
 			: 0)
 		- ((_attachToggle || _sendAs) ? _st.padding.left() : _st.fieldLeft)
+		- pillInsetLeft
 		- (_botMenu
 			? (st::historyBotMenuSkip + _botMenu->width())
 			: 0)
 		- (_attachToggle ? _attachToggle->width() : 0)
 		- (_sendAs ? _sendAs->width() : 0)
 		- _st.padding.right()
+		- pillInsetRight
 		- _send->width()
 		- (_editStars ? _editStars->width() : 0)
 		- (_tabbedSelectorToggle->isHidden()
@@ -5563,14 +5573,19 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		}
 	}
 
-	const auto buttonsTop = size.height() - _st.attach.height;
+	// MZGram: align compose icons vertically inside the M3 pill.
+	const auto buttonsTop = size.height()
+		- _st.attach.height
+		- (materialPill ? st::mzMaterialComposeButtonLift : 0);
 
 	auto left = 0;
 	if (commentsShown) {
 		_commentsShown->moveToLeft(left, buttonsTop);
 		left += _commentsShown->width() + _st.commentsSkip;
 	}
-	left += (_attachToggle || _sendAs) ? _st.padding.left() : _st.fieldLeft;
+	left += (_attachToggle || _sendAs)
+		? (_st.padding.left() + pillInsetLeft)
+		: _st.fieldLeft;
 	if (_botMenu) {
 		const auto skip = st::historyBotMenuSkip;
 		_botMenu->moveToLeft(left + skip, buttonsTop + skip);
@@ -5608,7 +5623,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		_starsReaction->moveToRight(right, buttonsTop);
 		right += _starsReaction->width() + _st.starsSkip;
 	}
-	right += _st.padding.right();
+	right += _st.padding.right() + pillInsetRight;
 	_send->moveToRight(right, buttonsTop);
 	right += _send->width();
 	if (_editStars) {
