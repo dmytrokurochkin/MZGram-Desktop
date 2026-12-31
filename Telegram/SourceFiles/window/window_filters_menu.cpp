@@ -654,6 +654,10 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 		: container->add(std::move(prepared));
 	auto button = base::unique_qptr<Ui::SideBarButton>(std::move(added));
 	const auto raw = button.get();
+	if (MZGram::Material::Enabled()) {
+		// MZGram: a transparent button has to let the rail paint under it.
+		raw->setAttribute(Qt::WA_OpaquePaintEvent, false);
+	}
 	const auto nameText = id
 		? title.text.text
 		: tr::lng_filters_all(tr::now);
