@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/facade.h"
 #include "mtproto/mtproto_config.h"
 #include "mzgram/mzgram_options.h"
+#include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_upscale.h"
 #include "mzgram/mzgram_player_widgets.h"
 #include "storage/cache/storage_cache_database.h"
@@ -323,9 +324,40 @@ void ReadLyricsTag(const AVDictionary *tags, QString &result) {
 
 } // namespace
 
+[[nodiscard]] base::flat_map<
+		QString,
+		std::weak_ptr<TrackInfo>> &AllExternalInfos() {
+	static auto result = base::flat_map<
+		QString,
+		std::weak_ptr<TrackInfo>>();
+	return result;
+}
+
 std::shared_ptr<TrackInfo> TrackInfo::For(const AudioMsgId &track) {
 	const auto document = track.audio();
-	Assert(document != nullptr);
+	if (!document) {
+		const auto external = Engine::Instance().trackForAudioId(track);
+		const auto key = external ? external->id : QString::number(track.externalPlayId());
+		auto &extAll = AllExternalInfos();
+		for (auto i = begin(extAll); i != end(extAll);) {
+			if (i->second.expired()) {
+				i = extAll.erase(i);
+			} else {
+				++i;
+			}
+		}
+		if (const auto i = extAll.find(key); i != end(extAll)) {
+			if (auto result = i->second.lock()) {
+				return result;
+			}
+			extAll.erase(i);
+		}
+		auto result = std::make_shared<TrackInfo>(track);
+		result->_externalTrack = external;
+		extAll.emplace(key, result);
+		result->startExternal();
+		return result;
+	}
 
 	auto &all = AllInfos();
 	for (auto i = begin(all); i != end(all);) {
@@ -369,6 +401,43 @@ void TrackInfo::clear() {
 	_coverPreparing = _coverSearching = _coverDelayed = false;
 	_search = std::nullopt;
 	_progress.fire({});
+}
+
+void TrackInfo::startExternal() {
+	_tags = Tags::Ready;
+	base::options::lookup<bool>(
+		kOptionPlayerOnline
+	).changes() | rpl::on_next([=] {
+		_search = std::nullopt;
+		findLyrics();
+		findCover();
+	}, _trackLifetime);
+
+	const auto syncFromEngine = [=] {
+		if (const auto t = Engine::Instance().trackForAudioId(_track)) {
+			_externalTrack = t;
+		}
+		const auto cover = Engine::Instance().currentExternalCover();
+		if (!cover.isNull() && cover.width() >= _coverSide) {
+			_coverFound = true;
+			setCover(cover);
+		}
+		const auto rawLyrics = Engine::Instance().currentExternalLyrics();
+		if (!rawLyrics.isEmpty() && !_fileLyrics) {
+			if (auto parsed = ParseLyrics(rawLyrics)) {
+				_fileLyrics = std::make_shared<Lyrics>(std::move(*parsed));
+			}
+		}
+		findLyrics();
+		if (!_coverFound) {
+			findCover();
+		}
+	};
+	Engine::Instance().metadataChanges(
+	) | rpl::on_next([=] {
+		syncFromEngine();
+	}, _trackLifetime);
+	syncFromEngine();
 }
 
 void TrackInfo::start() {
@@ -458,9 +527,11 @@ void TrackInfo::setCover(QImage cover) {
 	}
 	_coverSide = side;
 	_original = cover;
-	if (const auto known = FindKnown(_track.audio()->id)) {
-		known->cover = cover;
-		known->coverSide = side;
+	if (const auto doc = _track.audio()) {
+		if (const auto known = FindKnown(doc->id)) {
+			known->cover = cover;
+			known->coverSide = side;
+		}
 	}
 	const auto id = ++_coverId;
 	if (side >= kLargeCover) {
@@ -604,11 +675,21 @@ void TrackInfo::tagsReady(TrackTags tags) {
 }
 
 void TrackInfo::findCover() {
-	const auto document = _track.audio();
-	const auto song = document->song();
 	if (_coverFound || _coverSearching) {
 		return;
 	}
+	const auto document = _track.audio();
+	if (!document) {
+		_coverSearching = true;
+		_coverDelayed = false;
+		if (_coverSide >= kLargeCover) {
+			finishCover();
+		} else {
+			findCoverOnline();
+		}
+		return;
+	}
+	const auto song = document->song();
 	_coverSearching = true;
 	_coverDelayed = false;
 	if (_coverSide >= kLargeCover) {
@@ -681,6 +762,10 @@ void TrackInfo::findCoverOnline() {
 		stopCover(); // The search may be turned on later.
 		return;
 	}
+	if (!_track.audio()) {
+		askCover();
+		return;
+	}
 	const auto guard = base::make_weak(&_guard);
 	_track.audio()->owner().cache().get(CoverKey(query), [=](
 			QByteArray &&value) {
@@ -731,10 +816,9 @@ void TrackInfo::askCover() {
 			const auto bytes = picture.bytes;
 			readCover(bytes, [=](QImage cover) {
 				if (!cover.isNull()) {
-					PutToCache(
-						&_track.audio()->session(),
-						CoverKey(query),
-						bytes);
+					if (const auto doc = _track.audio()) {
+						PutToCache(&doc->session(), CoverKey(query), bytes);
+					}
 				}
 				setCover(std::move(cover));
 				finishCover();
@@ -755,8 +839,10 @@ void TrackInfo::readCover(QByteArray bytes, Fn<void(QImage)> done) {
 
 void TrackInfo::finishCover() {
 	_coverFound = true;
-	if (const auto known = FindKnown(_track.audio()->id)) {
-		known->coverFound = true;
+	if (const auto doc = _track.audio()) {
+		if (const auto known = FindKnown(doc->id)) {
+			known->coverFound = true;
+		}
 	}
 	stopCover();
 }
@@ -767,13 +853,19 @@ void TrackInfo::stopCover() {
 }
 
 TrackQuery TrackInfo::query() const {
-	const auto document = _track.audio();
-	return document
-		? MakeTrackQuery(
+	if (const auto document = _track.audio()) {
+		return MakeTrackQuery(
 			TrackTitle(_track),
 			TrackArtist(_track),
-			int(document->duration() / 1000))
-		: TrackQuery();
+			int(document->duration() / 1000));
+	}
+	if (_externalTrack) {
+		return MakeTrackQuery(
+			_externalTrack->displayTitle(),
+			_externalTrack->displayArtist(),
+			int(_externalTrack->durationMs / 1000));
+	}
+	return TrackQuery();
 }
 
 void TrackInfo::findLyrics() {
@@ -809,6 +901,10 @@ void TrackInfo::findLyrics() {
 		: LyricsState::Loading, _fileLyrics);
 	const auto id = ++_searchId;
 	_search = Search{ .query = query, .id = id };
+	if (!_track.audio()) {
+		startSearch();
+		return;
+	}
 	const auto guard = base::make_weak(&_guard);
 	_track.audio()->owner().cache().get(LyricsKey(query), [=](
 			QByteArray &&value) {
@@ -933,10 +1029,12 @@ void TrackInfo::checkSearch() {
 		return;
 	}
 	if (best >= 0) {
-		PutToCache(
-			&_track.audio()->session(),
-			LyricsKey(search->query),
-			QByteArray(1, char(best)) + search->bytes[best]);
+		if (const auto doc = _track.audio()) {
+			PutToCache(
+				&doc->session(),
+				LyricsKey(search->query),
+				QByteArray(1, char(best)) + search->bytes[best]);
+		}
 	}
 	known[search->query.key()] = (best < 0)
 		? nullptr
@@ -1017,7 +1115,11 @@ void Preloader::setTracks(std::vector<AudioMsgId> tracks) {
 	// The files go away with their session.
 	auto sessions = base::flat_set<not_null<Main::Session*>>();
 	for (const auto &track : _tracks) {
-		const auto session = &track.audio()->session();
+		const auto doc = track.audio();
+		if (!doc) {
+			continue;
+		}
+		const auto session = &doc->session();
 		if (sessions.emplace(session).second) {
 			session->account().sessionChanges(
 			) | rpl::on_next([=] {
@@ -1031,7 +1133,7 @@ void Preloader::setTracks(std::vector<AudioMsgId> tracks) {
 void Preloader::enqueue() {
 	_waiting.clear();
 	for (const auto &track : _tracks) {
-		if (!_done.contains(track.audio()->id)) {
+		if (const auto doc = track.audio(); doc && !_done.contains(doc->id)) {
 			_waiting.push_back(track);
 		}
 	}

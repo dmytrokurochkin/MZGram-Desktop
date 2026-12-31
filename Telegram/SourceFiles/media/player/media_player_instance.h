@@ -112,6 +112,12 @@ public:
 	void play(
 		const AudioMsgId &audioId,
 		std::optional<PlaylistContext> context = {});
+	// MZGram: play an external song (local file or HTTP stream) on the Song slot.
+	AudioMsgId playExternalSong(
+		std::shared_ptr<Streaming::Document> shared,
+		crl::time startPosition = 0,
+		bool startPaused = false,
+		crl::time durationOverride = 0);
 	void playPause(
 		const AudioMsgId &audioId,
 		std::optional<PlaylistContext> context = {});
@@ -258,10 +264,14 @@ private:
 	void setupShortcuts();
 	void playStreamed(
 		const AudioMsgId &audioId,
-		std::shared_ptr<Streaming::Document> shared);
+		std::shared_ptr<Streaming::Document> shared,
+		crl::time startPosition = -1,
+		bool startPaused = false,
+		crl::time durationOverride = 0);
 	Streaming::PlaybackOptions streamingOptions(
 		const AudioMsgId &audioId,
-		crl::time position = -1);
+		crl::time position = -1,
+		crl::time durationOverride = 0);
 	[[nodiscard]] crl::time streamedDuration(
 		not_null<Streamed*> streamed) const;
 	void seekStreamed(

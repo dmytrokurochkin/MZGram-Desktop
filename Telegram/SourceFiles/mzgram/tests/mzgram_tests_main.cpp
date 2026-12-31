@@ -15,7 +15,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_local_pins_rules.h"
 #include "mzgram/mzgram_material_rules.h"
 #include "mzgram/mzgram_peer_id.h"
+#include "mzgram/mzgram_player_ffmpeg.h"
 #include "mzgram/mzgram_player_lyrics.h"
+#include "mzgram/mzgram_player_queue_rules.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_scheme.h"
 #include "mzgram/mzgram_player_upscale.h"
@@ -4725,6 +4727,266 @@ void TestPlayerIsWired() {
 	Check(problems.isEmpty(), "player: wired into the window", problems.join(u", "_q).toStdString().c_str());
 }
 
+void TestPlayerQueueOperations() {
+	using namespace MZGram::Player;
+	auto mk = [](TrackSource src, const QString &id, const QString &title) {
+		QueueTrack t;
+		t.source = src;
+		t.id = id;
+		t.title = title;
+		t.artist = u"Artist"_q;
+		t.durationMs = 180000;
+		return t;
+	};
+	QueueModel q;
+	const auto tLocal = mk(TrackSource::Local, MakeLocalTrackId(u"/music/a.flac"_q), u"Local A"_q);
+	const auto tTg = mk(TrackSource::Telegram, MakeTelegramTrackId(100, 10, 500), u"Chat Song"_q);
+	const auto tYt = mk(TrackSource::YouTube, MakeYouTubeTrackId(u"dQw4w9WgXcQ"_q), u"Online Track"_q);
+
+	q.setQueue({ tLocal, tTg }, 0, u"Mixed"_q, 42);
+	Check(q.size() == 2 && q.currentIndex() == 0 && q.current()->id == tLocal.id,
+		"player queue: initial mixed set", "wrong initial state");
+
+	// Play next inserts right after current (index 1).
+	const auto nextPos = q.playNext(tYt);
+	Check(nextPos == 1 && q.size() == 3 && q.at(1)->id == tYt.id && q.at(2)->id == tTg.id,
+		"player queue: playNext inserts after current", "wrong playNext order");
+
+	// Add to queue appends at end.
+	const auto tExtra = mk(TrackSource::Local, MakeLocalTrackId(u"/music/b.mp3"_q), u"Local B"_q);
+	q.addToQueue(tExtra);
+	Check(q.size() == 4 && q.at(3)->id == tExtra.id,
+		"player queue: addToQueue appends to end", "wrong append");
+
+	// Move current track from 0 -> 2 keeps current pointing to Local A.
+	Check(q.move(0, 2) && q.currentIndex() == 2 && q.current()->id == tLocal.id,
+		"player queue: move keeps current track", "current drifted after move");
+
+	// Remove track before current decrements currentIndex.
+	const auto r1 = q.removeAt(0);
+	Check(r1.removed && !r1.currentChanged && q.currentIndex() == 1 && q.current()->id == tLocal.id,
+		"player queue: remove before current keeps track", "wrong index after remove");
+
+	// Remove current track updates currentChanged.
+	const auto r2 = q.removeAt(1);
+	Check(r2.removed && r2.currentChanged && q.size() == 2 && q.currentIndex() == 1,
+		"player queue: remove current advances cleanly", "wrong remove current");
+
+	// Clear up next keeps only current.
+	q.clearUpNext();
+	Check(q.size() == 1 && q.currentIndex() == 0,
+		"player queue: clearUpNext keeps current only", "wrong clearUpNext");
+}
+
+void TestPlayerQueueOrderAndRepeat() {
+	using namespace MZGram::Player;
+	QueueModel q;
+	std::vector<QueueTrack> list;
+	for (auto i = 0; i < 4; ++i) {
+		QueueTrack t;
+		t.source = TrackSource::Local;
+		t.id = u"local:%1"_q.arg(i);
+		t.title = u"Track %1"_q.arg(i);
+		list.push_back(t);
+	}
+	q.setQueue(list, 0, {}, 12345);
+
+	// Default order & Repeat None / One / All.
+	Check(q.nextIndex(QueueRepeat::None, QueueOrder::Default, false) == 1,
+		"player queue: default next", "expected 1");
+	Check(!q.previousIndex(QueueRepeat::None, QueueOrder::Default).has_value(),
+		"player queue: default prev at start is empty", "expected none");
+	Check(q.previousIndex(QueueRepeat::All, QueueOrder::Default) == 3,
+		"player queue: repeat all wraps backward", "expected 3");
+	Check(q.nextIndex(QueueRepeat::One, QueueOrder::Default, false) == 0,
+		"player queue: repeat one auto repeats current", "expected 0");
+	Check(q.nextIndex(QueueRepeat::One, QueueOrder::Default, true) == 1,
+		"player queue: repeat one manual advances", "expected 1");
+
+	// Reverse order.
+	q.setCurrentIndex(2);
+	Check(q.nextIndex(QueueRepeat::None, QueueOrder::Reverse, false) == 1,
+		"player queue: reverse next goes backward", "expected 1");
+	Check(q.previousIndex(QueueRepeat::None, QueueOrder::Reverse) == 3,
+		"player queue: reverse prev goes forward", "expected 3");
+
+	// Shuffle order: current starts at cursor 0, next follows shuffleOrder,
+	// prev goes back through history, and playNext truly plays next.
+	q.setQueue(list, 0, {}, 777);
+	const auto sNext = q.nextIndex(QueueRepeat::None, QueueOrder::Shuffle, false);
+	Check(sNext.has_value() && *sNext != 0,
+		"player queue: shuffle picks next", "expected non-zero next");
+	q.advanceTo(*sNext);
+	const auto sPrev = q.previousIndex(QueueRepeat::None, QueueOrder::Shuffle);
+	Check(sPrev == 0, "player queue: shuffle previous returns to history", "expected 0");
+
+	QueueTrack injected;
+	injected.source = TrackSource::YouTube;
+	injected.id = MakeYouTubeTrackId(u"abc12345678"_q);
+	injected.title = u"Injected"_q;
+	const auto insIdx = q.playNext(injected);
+	const auto afterIns = q.nextIndex(QueueRepeat::None, QueueOrder::Shuffle, false);
+	Check(afterIns == insIdx,
+		"player queue: playNext plays immediately next in shuffle mode",
+		"playNext ignored in shuffle");
+}
+
+void TestPlayerQueuePersistence() {
+	using namespace MZGram::Player;
+	QueueModel q;
+	QueueTrack t1;
+	t1.source = TrackSource::Local;
+	t1.id = MakeLocalTrackId(u"C:/Music/01 - Song.flac"_q);
+	t1.localPath = u"C:/Music/01 - Song.flac"_q;
+	t1.title = u"Song"_q;
+	t1.artist = u"Band"_q;
+	t1.album = u"Album"_q;
+	t1.durationMs = 245000;
+	t1.fileSize = 31457280;
+
+	QueueTrack t2;
+	t2.source = TrackSource::Telegram;
+	t2.peerId = 123456789LL;
+	t2.msgId = 42;
+	t2.docId = 9876543210LL;
+	t2.id = MakeTelegramTrackId(t2.peerId, t2.msgId, t2.docId);
+	t2.title = u"Chat Song"_q;
+	t2.artist = u"Channel"_q;
+	t2.sourceLabel = u"Music Channel"_q;
+
+	QueueTrack t3;
+	t3.source = TrackSource::YouTube;
+	t3.videoId = u"dQw4w9WgXcQ"_q;
+	t3.id = MakeYouTubeTrackId(t3.videoId);
+	t3.title = u"Online Song"_q;
+	t3.coverUrl = u"https://lh3.googleusercontent.com/test=w1080-h1080"_q;
+
+	q.setQueue({ t1, t2, t3 }, 1, u"My Mix"_q);
+	const auto raw = q.serialize(73500);
+	const auto restored = QueueModel::Deserialize(raw);
+	Check(restored.has_value()
+		&& restored->tracks.size() == 3
+		&& restored->currentIndex == 1
+		&& restored->positionMs == 73500
+		&& restored->sourceName == u"My Mix"_q
+		&& restored->tracks[0].localPath == t1.localPath
+		&& restored->tracks[1].peerId == t2.peerId
+		&& restored->tracks[1].msgId == t2.msgId
+		&& restored->tracks[2].videoId == t3.videoId
+		&& restored->tracks[2].coverUrl == t3.coverUrl,
+		"player queue: serialize and deserialize mixed queue",
+		"round-trip mismatch");
+
+	Check(!QueueModel::Deserialize(QByteArray("{broken")).has_value()
+		&& !QueueModel::Deserialize(QByteArray("{\"v\":99,\"tracks\":[]}")).has_value(),
+		"player queue: rejects invalid serialized data",
+		"accepted bad json");
+}
+
+void TestPlayerHttpRangeAndErrorGuard() {
+	using namespace MZGram::Player;
+	const auto r1 = ComputeHttpRange(0, 262144, 1000000);
+	const auto r2 = ComputeHttpRange(900000, 262144, 1000000);
+	Check(r1 == ByteRange{ 0, 262143 } && r2 == ByteRange{ 900000, 999999 },
+		"player http: range clamping", "wrong byte range");
+	Check(ParseContentRangeTotal("bytes 0-131071/4567890") == 4567890
+		&& ParseContentRangeTotal("bytes */12345") == 12345
+		&& ParseContentRangeTotal("invalid") == -1,
+		"player http: Content-Range total parsing", "wrong content range parse");
+	Check(ShouldSkipAfterError(0, 3)
+		&& ShouldSkipAfterError(1, 3)
+		&& !ShouldSkipAfterError(2, 3)
+		&& !ShouldSkipAfterError(5, 100)
+		&& !ShouldSkipAfterError(0, 1),
+		"player error guard: avoids infinite skip loop", "wrong skip guard");
+
+	const auto parsed = ParseArtistTitleFromFileName(
+		u"03. Pantera - Cemetery Gates.mp3"_q);
+	Check(parsed.artist == u"Pantera"_q && parsed.title == u"Cemetery Gates"_q,
+		"player filename: splits track prefix, artist and title",
+		(parsed.artist + u" / "_q + parsed.title).toStdString().c_str());
+}
+
+void TestPlayerAudioFormatsDecodeAndSeek() {
+	using namespace MZGram::Player;
+	// Every format listed in SupportedAudioExtensions must have a decoder.
+	QStringList missingDecoders;
+	for (const auto &ext : SupportedAudioExtensions()) {
+		if (!HasDecoderForFormat(ext)) {
+			missingDecoders.push_back(ext);
+		}
+	}
+	Check(missingDecoders.isEmpty(),
+		"player ffmpeg: decoders present for all 8 formats",
+		missingDecoders.join(u", "_q).toStdString().c_str());
+
+	QTemporaryDir tmp;
+	Check(tmp.isValid(), "player ffmpeg: temp dir", "cannot create temp dir");
+
+	QStringList testedFormats;
+	QStringList problems;
+	for (const auto &ext : SupportedAudioExtensions()) {
+		const auto filePath = tmp.filePath(u"tone."_q + ext);
+		if (!GenerateToneFile(filePath, ext, 800)) {
+			// Some encoders (e.g. libmp3lame) may not be built into FFmpeg;
+			// skip generation only when that specific encoder is absent.
+			continue;
+		}
+		testedFormats.push_back(ext);
+		const auto probe = ProbeAudioFile(filePath, true);
+		if (!probe.ok || probe.durationMs < 400 || probe.sampleRate <= 0) {
+			problems.push_back(ext + u": probe failed"_q);
+			continue;
+		}
+		const auto check = VerifyAudioDecodeAndSeek(filePath, 300);
+		if (!check.opened
+			|| check.decodedFrames <= 0
+			|| !check.seekSucceeded
+			|| check.framesAfterSeek <= 0
+			|| !check.reachedEof) {
+			problems.push_back(ext + u": decode/seek/eof failed"_q);
+		}
+	}
+	Check(!testedFormats.isEmpty() && problems.isEmpty(),
+		"player ffmpeg: generated tones decode, seek and reach EOF",
+		(u"tested=["_q + testedFormats.join(u","_q) + u"] "_q + problems.join(u"; "_q)).toStdString().c_str());
+
+	// Missing and corrupted files fail cleanly without crashing.
+	const auto corruptPath = tmp.filePath(u"corrupt.mp3"_q);
+	{
+		QFile f(corruptPath);
+		f.open(QIODevice::WriteOnly);
+		f.write("not valid audio data at all 1234567890");
+	}
+	const auto badProbe = ProbeAudioFile(corruptPath, true);
+	const auto missingProbe = ProbeAudioFile(tmp.filePath(u"missing.flac"_q), true);
+	Check(!badProbe.ok && !missingProbe.ok,
+		"player ffmpeg: corrupt and missing files fail cleanly",
+		"expected failure");
+}
+
+void TestPlayerEngineIsWired() {
+	auto problems = QStringList();
+	if (!ReadSource("data/data_audio_msg_id.h").contains(u"ForExternalSong"_q)) {
+		problems.push_back(u"ForExternalSong"_q);
+	}
+	if (!ReadSource("media/streaming/media_streaming_player.cpp").contains(u"ForExternalSong"_q)) {
+		problems.push_back(u"streaming song type"_q);
+	}
+	if (!ReadSource("media/player/media_player_instance.cpp").contains(u"playExternalSong"_q)) {
+		problems.push_back(u"playExternalSong"_q);
+	}
+	if (!ReadSource("media/system_media_controls_manager.cpp").contains(u"EngineSystemMediaInfo"_q)) {
+		problems.push_back(u"system media controls"_q);
+	}
+	if (!ReadSource("mainwidget.cpp").contains(u"external song open errors"_q)) {
+		problems.push_back(u"mainwidget error guard"_q);
+	}
+	Check(problems.isEmpty(),
+		"player engine: wired into Media::Player and SMTC/MPRIS",
+		problems.join(u", "_q).toStdString().c_str());
+}
+
 int main() {
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
@@ -4755,6 +5017,12 @@ int main() {
 		TestPlayerLyrics,
 		TestPlayerUpscale,
 		TestPlayerIsWired,
+		TestPlayerQueueOperations,
+		TestPlayerQueueOrderAndRepeat,
+		TestPlayerQueuePersistence,
+		TestPlayerHttpRangeAndErrorGuard,
+		TestPlayerAudioFormatsDecodeAndSeek,
+		TestPlayerEngineIsWired,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

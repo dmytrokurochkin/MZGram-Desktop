@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_types.h"
 #include "mtproto/sender.h"
 #include "mzgram/mzgram_player_lyrics.h"
+#include "mzgram/mzgram_player_queue_rules.h"
 
 #include <array>
 
@@ -116,6 +117,7 @@ private:
 	};
 
 	void start();
+	void startExternal();
 	void clear();
 	void checkThumbnail();
 	void setCover(QImage cover);
@@ -148,6 +150,7 @@ private:
 	[[nodiscard]] TrackQuery query() const;
 
 	AudioMsgId _track;
+	std::optional<QueueTrack> _externalTrack;
 	std::shared_ptr<Data::DocumentMedia> _media;
 	std::unique_ptr<::Media::Streaming::Loader> _loader;
 	std::unique_ptr<MTP::Sender> _api;

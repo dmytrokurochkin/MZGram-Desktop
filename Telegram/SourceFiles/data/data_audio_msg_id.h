@@ -26,6 +26,8 @@ public:
 
 	[[nodiscard]] static uint32 CreateExternalPlayId();
 	[[nodiscard]] static AudioMsgId ForVideo();
+	// MZGram: external song (local file or HTTP stream) without DocumentData.
+	[[nodiscard]] static AudioMsgId ForExternalSong();
 
 	[[nodiscard]] Type type() const;
 	[[nodiscard]] DocumentData *audio() const;

@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_instance.h"
 #include "media/streaming/media_streaming_player.h"
 #include "media/system_media_controls_video.h"
+#include "mzgram/mzgram_player_engine.h" // MZGram: external track OS media metadata.
 #include "ui/text/format_song_document_name.h"
 
 namespace Media {
@@ -88,7 +89,15 @@ bool SystemMediaControlsManager::Supported() {
 }
 
 float64 SystemMediaControlsManager::lookupPlaybackRate() const {
-	return (_streamed && _streamed->valid()) ? _streamed->speed() : 1.;
+	if (_streamed && _streamed->valid()) {
+		return _streamed->speed();
+	}
+	// MZGram: external songs have no DocumentData _streamed mirror.
+	if (_lastAudioMsgId.type() == AudioMsgId::Type::Song
+		&& !_lastAudioMsgId.audio()) {
+		return Core::App().settings().audioPlaybackSpeed();
+	}
+	return 1.;
 }
 
 void SystemMediaControlsManager::applyAudioPlaybackSpeed(float64 speed) {
@@ -99,9 +108,10 @@ void SystemMediaControlsManager::applyAudioPlaybackSpeed(float64 speed) {
 		return;
 	}
 	const auto document = current.audio();
-	const auto music = document
-		&& !document->isVoiceMessage()
-		&& !document->isVideoMessage();
+	const auto music = (current.type() == AudioMsgId::Type::Song)
+		|| (document
+			&& !document->isVoiceMessage()
+			&& !document->isVideoMessage());
 	auto &settings = Core::App().settings();
 	const auto saved = music
 		? settings.audioPlaybackSpeed()
@@ -127,11 +137,56 @@ void SystemMediaControlsManager::applyPlayerTrack(AudioMsgId::Type audioType) {
 	}
 	if ((_lastAudioMsgId.contextId() == current.contextId())
 		&& (_lastAudioMsgId.audio() == current.audio())
-		&& (_lastAudioMsgId.type() == current.type())) {
+		&& (_lastAudioMsgId.type() == current.type())
+		&& (_lastAudioMsgId.audio() != nullptr
+			|| _lastAudioMsgId.externalPlayId() == current.externalPlayId())) {
 		return;
 	}
 	_lifetimeDownload.destroy();
 	const auto document = current.audio();
+
+	// MZGram: external song (local file or YouTube) metadata for SMTC/MPRIS.
+	if (!document) {
+		if (audioType != AudioMsgId::Type::Song) {
+			return;
+		}
+		_streamed = nullptr;
+		_cachedMediaView = nullptr;
+		const auto applyExternal = [=] {
+			const auto info = MZGram::Player::EngineSystemMediaInfo();
+			_controls->setArtist(info.artist);
+			_controls->setTitle(info.title);
+			if (_controls->seekingSupported()) {
+				const auto state = mediaPlayer->getState(audioType);
+				const auto duration = (state.length > 0)
+					? state.length
+					: info.durationMs;
+				_controls->setDuration(duration);
+				_controls->setPosition(state.position);
+				SetPlaybackRateRange(
+					_controls.get(),
+					current.changeablePlaybackSpeed()
+						&& Media::Audio::SupportsSpeedControl());
+				_controls->setPlaybackRate(
+					Core::App().settings().audioPlaybackSpeed());
+			}
+			if (!info.cover.isNull()) {
+				_controls->setThumbnail(info.cover);
+			} else {
+				_controls->clearThumbnail();
+			}
+			_controls->updateDisplay();
+		};
+		applyExternal();
+		MZGram::Player::EngineMetadataChanges(
+		) | rpl::on_next([=] {
+			if (!_videoDelegate && !_lastAudioMsgId.audio()) {
+				applyExternal();
+			}
+		}, _lifetimeDownload);
+		_lastAudioMsgId = current;
+		return;
+	}
 
 	const auto &[title, performer] = (audioType
 			== AudioMsgId::Type::Voice)

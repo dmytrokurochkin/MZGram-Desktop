@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_instance.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_player_controls.h"
+#include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_track_info.h"
 #include "ui/effects/ripple_animation.h"
@@ -89,12 +90,10 @@ void PaintNoCover(
 		p.drawRoundedRect(rect, radius, radius);
 	}
 	if (scheme) {
-		const auto side = rect.width() / 2.;
-		PaintGlyph(p, Glyph::Note, QRectF(
-			rect.x() + side / 2.,
-			rect.y() + side / 2.,
-			side,
-			side), ToColor(scheme->onPrimaryContainer));
+		st::mzPlayerLogoSmall.paintInCenter(
+			p,
+			rect,
+			ToColor(scheme->onPrimaryContainer));
 		return;
 	}
 	st::mzPlayerLogoSmall.paintInCenter(p, rect);
@@ -103,6 +102,10 @@ void PaintNoCover(
 } // namespace
 
 bool SameTrack(const AudioMsgId &a, const AudioMsgId &b) {
+	if (!a.audio() && !b.audio()) {
+		return (a.externalPlayId() != 0)
+			&& (a.externalPlayId() == b.externalPlayId());
+	}
 	return (a.audio() == b.audio()) && (a.contextId() == b.contextId());
 }
 
@@ -126,25 +129,38 @@ QString PeerTitle(not_null<PeerData*> peer) {
 }
 
 QString TrackTitle(const AudioMsgId &track) {
-	const auto document = track.audio();
-	return document
-		? Ui::Text::FormatSongNameFor(document).composedName().title
-		: QString();
+	if (const auto document = track.audio()) {
+		return Ui::Text::FormatSongNameFor(document).composedName().title;
+	}
+	if (const auto external = Engine::Instance().trackForAudioId(track)) {
+		return external->displayTitle();
+	}
+	return QString();
 }
 
 QString TrackArtist(const AudioMsgId &track) {
-	const auto document = track.audio();
-	return document
-		? Ui::Text::FormatSongNameFor(document).composedName().performer
-		: QString();
+	if (const auto document = track.audio()) {
+		return Ui::Text::FormatSongNameFor(document).composedName().performer;
+	}
+	if (const auto external = Engine::Instance().trackForAudioId(track)) {
+		return external->displayArtist();
+	}
+	return QString();
 }
 
 QString TrackDuration(const AudioMsgId &track) {
-	const auto document = track.audio();
-	const auto duration = document ? document->duration() : crl::time();
-	return (duration > 0)
-		? Ui::FormatDurationText(duration / 1000)
-		: QString();
+	if (const auto document = track.audio()) {
+		const auto duration = document->duration();
+		return (duration > 0)
+			? Ui::FormatDurationText(duration / 1000)
+			: QString();
+	}
+	if (const auto external = Engine::Instance().trackForAudioId(track)) {
+		return (external->durationMs > 0)
+			? Ui::FormatDurationText(external->durationMs / 1000)
+			: QString();
+	}
+	return QString();
 }
 
 QString JoinWithDot(const QString &a, const QString &b) {
@@ -174,6 +190,22 @@ void FillTrackMenu(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<Window::SessionController*> controller,
 		const AudioMsgId &track) {
+	if (track.audio()) {
+		menu->addAction(
+			TrNow("player_play_next"),
+			[=] {
+				Engine::Instance().playNext(
+					Engine::Instance().trackFromTelegram(track));
+			},
+			&st::menuIconForward);
+		menu->addAction(
+			TrNow("player_add_to_queue"),
+			[=] {
+				Engine::Instance().addToQueue(
+					Engine::Instance().trackFromTelegram(track));
+			},
+			&st::menuIconAddToFolder);
+	}
 	const auto item = TrackItem(track);
 	if (!item) {
 		return;
@@ -354,6 +386,15 @@ void CoverCache::paint(
 		const Scheme *scheme) {
 	const auto document = track.audio();
 	if (!document) {
+		const auto externalCover = Engine::Instance().currentExternalCover();
+		if (!externalCover.isNull()) {
+			const auto rounded = PrepareCover(
+				externalCover,
+				rect.width(),
+				radius);
+			p.drawImage(rect.topLeft(), rounded);
+			return;
+		}
 		PaintNoCover(p, rect, radius, scheme);
 		return;
 	}
@@ -407,6 +448,32 @@ void CoverCache::paint(
 	} else {
 		p.drawImage(rect.topLeft(), entry.image);
 	}
+}
+
+void CoverCache::paintQueueTrack(
+		QPainter &p,
+		const QueueTrack &track,
+		QRect rect,
+		int radius,
+		const Scheme *scheme) {
+	if (track.isTelegram()) {
+		const auto tg = Engine::Instance().telegramAudioId(track);
+		if (tg) {
+			paint(p, tg, rect, radius, scheme);
+			return;
+		}
+	}
+	if (const auto cur = Engine::Instance().currentTrack();
+		cur && cur->id == track.id) {
+		const auto cover = Engine::Instance().currentExternalCover();
+		if (!cover.isNull()) {
+			p.drawImage(
+				rect.topLeft(),
+				PrepareCover(cover, rect.width(), radius));
+			return;
+		}
+	}
+	PaintNoCover(p, rect, radius, scheme);
 }
 
 SeekLine::SeekLine(QWidget *parent) : ContinuousSlider(parent) {
@@ -573,15 +640,21 @@ MetaButton::MetaButton(QWidget *parent)
 void MetaButton::setTrack(const AudioMsgId &track) {
 	_track = track;
 	const auto peer = TrackPeer(track);
+	const auto source = peer
+		? PeerTitle(peer)
+		: [&] {
+			if (const auto ext = Engine::Instance().trackForAudioId(track)) {
+				return ext->sourceLabel;
+			}
+			return QString();
+		}();
 	_title.setText(
 		st::semiboldTextStyle,
 		TrackTitle(track),
 		Ui::NameTextOptions());
 	_subtitle.setText(
 		st::mzPlayerSmallTextStyle,
-		JoinWithDot(
-			TrackArtist(track),
-			peer ? PeerTitle(peer) : QString()),
+		JoinWithDot(TrackArtist(track), source),
 		Ui::NameTextOptions());
 	accessibilityNameChanged();
 	update();
@@ -655,7 +728,12 @@ TrackList::TrackList(QWidget *parent, Descriptor &&descriptor)
 : RpWidget(parent)
 , _controller(descriptor.controller)
 , _play(std::move(descriptor.play))
+, _playIndex(std::move(descriptor.playIndex))
+, _moveRow(std::move(descriptor.moveRow))
+, _removeRow(std::move(descriptor.removeRow))
+, _clearQueue(std::move(descriptor.clearQueue))
 , _chats(descriptor.chats)
+, _queueMode(descriptor.queueMode)
 , _covers([=] { update(); })
 , _current(::Media::Player::instance()->current(AudioMsgId::Type::Song))
 , _preloader(std::make_unique<Preloader>())
@@ -671,21 +749,35 @@ TrackList::TrackList(QWidget *parent, Descriptor &&descriptor)
 			AudioMsgId::Type::Song);
 		update();
 	}, lifetime());
+	Engine::Instance().metadataChanges(
+	) | rpl::on_next([=] {
+		if (_useQueueTracks) {
+			_rows.clear();
+			update();
+		}
+	}, lifetime());
 }
 
 TrackList::~TrackList() = default;
 
 void TrackList::setTracks(std::vector<AudioMsgId> tracks) {
 	_tracksLifetime.destroy();
+	_useQueueTracks = false;
+	_queueTracks.clear();
+	_activeQueueIndex = -1;
 	_tracks = std::move(tracks);
 	_rows.clear();
-	_selected = _pressed = -1;
+	_selected = _pressed = _dragging = _dropTarget = -1;
 	setCursor(style::cur_default);
 
 	// The files go away with their session.
 	auto sessions = base::flat_set<not_null<Main::Session*>>();
 	for (const auto &track : _tracks) {
-		const auto session = &track.audio()->session();
+		const auto doc = track.audio();
+		if (!doc) {
+			continue;
+		}
+		const auto session = &doc->session();
 		if (sessions.emplace(session).second) {
 			session->account().sessionChanges(
 			) | rpl::on_next([=] {
@@ -701,11 +793,29 @@ void TrackList::setTracks(std::vector<AudioMsgId> tracks) {
 	update();
 }
 
+void TrackList::setQueueTracks(std::vector<QueueTrack> tracks, int activeIndex) {
+	_tracksLifetime.destroy();
+	_useQueueTracks = true;
+	_tracks.clear();
+	_queueTracks = std::move(tracks);
+	_activeQueueIndex = activeIndex;
+	_rows.clear();
+	_selected = _pressed = _dragging = _dropTarget = -1;
+	setCursor(style::cur_default);
+	updateAccessibleName();
+	if (width() > 0) {
+		resizeToWidth(width());
+	}
+	update();
+}
+
 void TrackList::clearTracks() {
 	_tracks.clear();
+	_queueTracks.clear();
+	_activeQueueIndex = -1;
 	_rows.clear();
 	_current = AudioMsgId();
-	_selected = _pressed = -1;
+	_selected = _pressed = _dragging = _dropTarget = -1;
 	_menu = nullptr;
 	if (width() > 0) {
 		resizeToWidth(width());
@@ -726,6 +836,9 @@ void TrackList::setScheme(not_null<const Scheme*> scheme) {
 }
 
 int TrackList::indexOf(const AudioMsgId &track) const {
+	if (_useQueueTracks) {
+		return _activeQueueIndex;
+	}
 	const auto i = ranges::find_if(_tracks, [&](const AudioMsgId &other) {
 		return SameTrack(track, other);
 	});
@@ -741,23 +854,27 @@ int TrackList::rowTop(int index) const {
 }
 
 int TrackList::resizeGetHeight(int newWidth) {
-	return int(_tracks.size()) * rowHeight();
+	return itemCount() * rowHeight();
 }
 
 void TrackList::visibleTopBottomUpdated(int visibleTop, int visibleBottom) {
 	_visibleTop = visibleTop;
 	_visibleBottom = visibleBottom;
-	_preloadTimer.callOnce(kPrepareDelay);
+	if (!_useQueueTracks) {
+		_preloadTimer.callOnce(kPrepareDelay);
+	}
 	checkEdges();
 }
 
 void TrackList::showEvent(QShowEvent *e) {
-	_preloadTimer.callOnce(kPrepareDelay);
+	if (!_useQueueTracks) {
+		_preloadTimer.callOnce(kPrepareDelay);
+	}
 }
 
 // Once the list stops: a long one is not asked about while it scrolls by.
 void TrackList::preloadVisible() {
-	if (!isVisible()) {
+	if (!isVisible() || _useQueueTracks) {
 		return;
 	}
 	const auto shown = VisibleRows(
@@ -776,20 +893,21 @@ void TrackList::preloadVisible() {
 	}
 	// The rows that have only the logo are the first.
 	ranges::stable_partition(tracks, [](const AudioMsgId &track) {
-		return !track.audio()->isSongWithCover();
+		return !track.audio() || !track.audio()->isSongWithCover();
 	});
 	_preloader->setTracks(std::move(tracks));
 }
 
 void TrackList::checkEdges() {
+	const auto count = itemCount();
 	const auto shown = VisibleRows(
 		_visibleTop,
 		_visibleBottom,
 		rowHeight(),
-		int(_tracks.size()));
+		count);
 	if (shown.till > shown.from
 		&& (shown.from < kPreloadRows
-			|| shown.till + kPreloadRows > int(_tracks.size()))) {
+			|| shown.till + kPreloadRows > count)) {
 		_edgeReached.fire({});
 	}
 }
@@ -801,22 +919,41 @@ TrackList::Row &TrackList::row(int index) {
 	} else if (_rows.size() >= kKeepRows) {
 		_rows.clear();
 	}
-	const auto &track = _tracks[index];
-	const auto peer = TrackPeer(track);
 	auto result = Row();
-	result.title.setText(
-		st::semiboldTextStyle,
-		TrackTitle(track),
-		Ui::NameTextOptions());
-	result.artist.setText(
-		st::mzPlayerSmallTextStyle,
-		TrackArtist(track),
-		Ui::NameTextOptions());
-	result.chat.setText(
-		st::mzPlayerSmallTextStyle,
-		peer ? PeerTitle(peer) : QString(),
-		Ui::NameTextOptions());
-	result.duration = TrackDuration(track);
+	if (_useQueueTracks) {
+		const auto &track = _queueTracks[index];
+		result.title.setText(
+			st::semiboldTextStyle,
+			track.displayTitle(),
+			Ui::NameTextOptions());
+		result.artist.setText(
+			st::mzPlayerSmallTextStyle,
+			track.displayArtist(),
+			Ui::NameTextOptions());
+		result.chat.setText(
+			st::mzPlayerSmallTextStyle,
+			track.sourceLabel,
+			Ui::NameTextOptions());
+		result.duration = (track.durationMs > 0)
+			? Ui::FormatDurationText(track.durationMs / 1000)
+			: QString();
+	} else {
+		const auto &track = _tracks[index];
+		const auto peer = TrackPeer(track);
+		result.title.setText(
+			st::semiboldTextStyle,
+			TrackTitle(track),
+			Ui::NameTextOptions());
+		result.artist.setText(
+			st::mzPlayerSmallTextStyle,
+			TrackArtist(track),
+			Ui::NameTextOptions());
+		result.chat.setText(
+			st::mzPlayerSmallTextStyle,
+			peer ? PeerTitle(peer) : QString(),
+			Ui::NameTextOptions());
+		result.duration = TrackDuration(track);
+	}
 	result.durationWidth = st::mzPlayerSmallFont->width(result.duration);
 	return _rows.emplace(index, std::move(result)).first->second;
 }
@@ -824,23 +961,36 @@ TrackList::Row &TrackList::row(int index) {
 void TrackList::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto clip = e->rect();
+	const auto count = itemCount();
 	const auto shown = VisibleRows(
 		clip.top(),
 		clip.top() + clip.height(),
 		rowHeight(),
-		int(_tracks.size()));
+		count);
 	for (auto i = shown.from; i != shown.till; ++i) {
 		p.save();
 		p.translate(0, rowTop(i));
 		paintRow(p, i);
 		p.restore();
 	}
+	if (_dragging >= 0 && _dropTarget >= 0 && _dropTarget != _dragging) {
+		const auto lineY = (_dropTarget > _dragging)
+			? rowTop(_dropTarget + 1) - st::lineWidth * 2
+			: rowTop(_dropTarget);
+		p.fillRect(
+			st::mzPlayerRowPadding,
+			lineY,
+			width() - 2 * st::mzPlayerRowPadding,
+			st::lineWidth * 2,
+			_scheme ? ToColor(_scheme->primary) : st::windowActiveTextFg->c);
+	}
 }
 
 void TrackList::paintRow(QPainter &p, int index) {
-	const auto &track = _tracks[index];
 	auto &data = row(index);
-	const auto current = SameTrack(track, _current);
+	const auto current = _useQueueTracks
+		? (index == _activeQueueIndex)
+		: SameTrack(_tracks[index], _current);
 	const auto selected = (_menu || _pressed >= 0)
 		? (index == ((_pressed >= 0) ? _pressed : _selected))
 		: (index == _selected);
@@ -873,17 +1023,20 @@ void TrackList::paintRow(QPainter &p, int index) {
 	const auto padding = st::mzPlayerRowPadding;
 	const auto skip = st::mzPlayerRowSkip;
 	const auto cover = st::mzPlayerRowCover;
-	_covers.paint(
-		p,
-		track,
-		style::rtlrect(
-			padding,
-			(rowHeight() - cover) / 2,
-			cover,
-			cover,
-			outerw),
-		s ? st::mzPlayerRowCoverRadius : st::mzPlayerCoverRadius,
-		s);
+	const auto coverRect = style::rtlrect(
+		padding,
+		(rowHeight() - cover) / 2,
+		cover,
+		cover,
+		outerw);
+	const auto coverRadius = s
+		? st::mzPlayerRowCoverRadius
+		: st::mzPlayerCoverRadius;
+	if (_useQueueTracks) {
+		_covers.paintQueueTrack(p, _queueTracks[index], coverRect, coverRadius, s);
+	} else {
+		_covers.paint(p, _tracks[index], coverRect, coverRadius, s);
+	}
 
 	const auto &font = st::mzPlayerSmallFont;
 	p.setFont(font);
@@ -933,7 +1086,7 @@ int TrackList::rowAt(QPoint position) const {
 	const auto index = position.y() / rowHeight();
 	return (rect().contains(position)
 		&& index >= 0
-		&& index < int(_tracks.size()))
+		&& index < itemCount())
 		? index
 		: -1;
 }
@@ -945,11 +1098,18 @@ void TrackList::updateRow(int index) {
 }
 
 void TrackList::updateAccessibleName() {
-	setAccessibleName((_selected >= 0)
-		? (TrackTitle(_tracks[_selected])
-			+ u", "_q
-			+ TrackArtist(_tracks[_selected]))
-		: TrNow("player_queue"));
+	if (_selected >= 0 && _selected < itemCount()) {
+		if (_useQueueTracks) {
+			const auto &t = _queueTracks[_selected];
+			setAccessibleName(t.displayTitle() + u", "_q + t.displayArtist());
+		} else {
+			setAccessibleName(TrackTitle(_tracks[_selected])
+				+ u", "_q
+				+ TrackArtist(_tracks[_selected]));
+		}
+	} else {
+		setAccessibleName(TrNow("player_queue"));
+	}
 }
 
 void TrackList::setSelected(int index) {
@@ -962,6 +1122,27 @@ void TrackList::setSelected(int index) {
 
 void TrackList::mouseMoveEvent(QMouseEvent *e) {
 	const auto index = rowAt(e->pos());
+	if (_queueMode
+		&& _moveRow
+		&& _pressed >= 0
+		&& (e->buttons() & Qt::LeftButton)) {
+		if (_dragging < 0
+			&& (e->pos() - _pressPos).manhattanLength() >= 6) {
+			_dragging = _pressed;
+		}
+		if (_dragging >= 0) {
+			const auto clamped = std::clamp(
+				e->pos().y() / rowHeight(),
+				0,
+				std::max(itemCount() - 1, 0));
+			if (_dropTarget != clamped) {
+				_dropTarget = clamped;
+				update();
+			}
+			setCursor(style::cur_sizeall);
+			return;
+		}
+	}
 	setSelected(index);
 	setCursor((index >= 0) ? style::cur_pointer : style::cur_default);
 }
@@ -969,6 +1150,9 @@ void TrackList::mouseMoveEvent(QMouseEvent *e) {
 void TrackList::mousePressEvent(QMouseEvent *e) {
 	if (e->button() == Qt::LeftButton) {
 		_pressed = rowAt(e->pos());
+		_pressPos = e->pos();
+		_dragging = -1;
+		_dropTarget = -1;
 		setSelected(_pressed);
 	}
 }
@@ -977,12 +1161,27 @@ void TrackList::mouseReleaseEvent(QMouseEvent *e) {
 	if (e->button() != Qt::LeftButton) {
 		return;
 	}
+	const auto dragging = std::exchange(_dragging, -1);
+	const auto dropTarget = std::exchange(_dropTarget, -1);
 	const auto pressed = std::exchange(_pressed, -1);
 	const auto index = rowAt(e->pos());
 	setSelected(index);
+	setCursor((index >= 0) ? style::cur_pointer : style::cur_default);
+	if (dragging >= 0) {
+		update();
+		if (dropTarget >= 0 && dropTarget != dragging && _moveRow) {
+			_moveRow(dragging, dropTarget);
+		}
+		return;
+	}
 	if (index >= 0 && index == pressed) {
-		const auto track = _tracks[index];
-		_play(track);
+		if (_useQueueTracks) {
+			if (_playIndex) {
+				_playIndex(index);
+			}
+		} else if (_play) {
+			_play(_tracks[index]);
+		}
 	}
 }
 
@@ -1000,7 +1199,7 @@ void TrackList::focusOutEvent(QFocusEvent *e) {
 }
 
 void TrackList::keyPressEvent(QKeyEvent *e) {
-	const auto count = int(_tracks.size());
+	const auto count = itemCount();
 	const auto key = e->key();
 	const auto select = [&](int index) {
 		if (count > 0) {
@@ -1027,8 +1226,13 @@ void TrackList::keyPressEvent(QKeyEvent *e) {
 	} else if ((key == Qt::Key_Return
 		|| key == Qt::Key_Enter
 		|| key == Qt::Key_Space) && _selected >= 0) {
-		const auto track = _tracks[_selected];
-		_play(track);
+		if (_useQueueTracks) {
+			if (_playIndex) {
+				_playIndex(_selected);
+			}
+		} else if (_play) {
+			_play(_tracks[_selected]);
+		}
 	} else {
 		e->ignore();
 	}
@@ -1038,18 +1242,37 @@ void TrackList::contextMenuEvent(QContextMenuEvent *e) {
 	const auto index = (e->reason() == QContextMenuEvent::Mouse)
 		? rowAt(e->pos())
 		: _selected;
-	if (index < 0) {
-		return;
-	}
-	const auto track = _tracks[index];
-	if (!TrackItem(track)) {
+	if (index < 0 || index >= itemCount()) {
 		return;
 	}
 	setSelected(index);
 	_menu = base::make_unique_q<Ui::PopupMenu>(
 		this,
 		st::popupMenuWithIcons);
-	FillTrackMenu(_menu.get(), _controller, track);
+	if (_queueMode) {
+		if (_removeRow) {
+			_menu->addAction(
+				TrNow("player_remove_from_queue"),
+				[=] { _removeRow(index); },
+				&st::menuIconDelete);
+		}
+		if (_clearQueue && itemCount() > 1) {
+			_menu->addAction(
+				TrNow("player_clear_queue"),
+				[=] { _clearQueue(); },
+				&st::menuIconClear);
+		}
+		if (_useQueueTracks) {
+			const auto tg = Engine::Instance().telegramAudioId(_queueTracks[index]);
+			if (tg) {
+				FillTrackMenu(_menu.get(), _controller, tg);
+			}
+		} else {
+			FillTrackMenu(_menu.get(), _controller, _tracks[index]);
+		}
+	} else if (!_useQueueTracks) {
+		FillTrackMenu(_menu.get(), _controller, _tracks[index]);
+	}
 	if (_menu->empty()) {
 		_menu = nullptr;
 		return;

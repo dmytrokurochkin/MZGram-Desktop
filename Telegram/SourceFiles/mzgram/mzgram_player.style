@@ -98,6 +98,7 @@ mzPlayerMetaCover: 46px;
 mzPlayerCoverRadius: 6px;
 mzPlayerRadius: 8px;
 mzPlayerLogoSmall: icon {{ "mzgram_qr_logo-28x28", windowFgActive }};
+mzPlayerLogoLarge: icon {{ "mzgram_qr_logo-128x128", windowFgActive }};
 
 // The open player: the header.
 mzPlayerHeader: 60px;

@@ -286,6 +286,9 @@ bool Player::fileReady(int headerSize, Stream &&video, Stream &&audio) {
 				_options.audioId.audio(),
 				_options.audioId.contextId(),
 				AudioMsgId::CreateExternalPlayId());
+		} else if (_options.audioId.type() == AudioMsgId::Type::Song) {
+			// MZGram: keep Song type for external local/online audio streams.
+			_audioId = AudioMsgId::ForExternalSong();
 		} else {
 			_audioId = AudioMsgId::ForVideo();
 		}

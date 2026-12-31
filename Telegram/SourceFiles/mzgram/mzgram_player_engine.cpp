@@ -1,0 +1,946 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#include "mzgram/mzgram_player_engine.h"
+
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "data/data_document.h"
+#include "data/data_media_types.h"
+#include "data/data_peer.h"
+#include "data/data_session.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "main/main_account.h"
+#include "main/main_session.h"
+#include "media/audio/media_audio.h"
+#include "media/media_common.h"
+#include "media/player/media_player_instance.h"
+#include "media/streaming/media_streaming_document.h"
+#include "media/streaming/media_streaming_loader_local.h"
+#include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_player_ffmpeg.h"
+#include "mzgram/mzgram_player_rules.h"
+#include "ui/image/image_prepare.h"
+#include "ui/text/format_song_document_name.h"
+
+#include <crl/crl_async.h>
+#include <crl/crl_on_main.h>
+
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QSaveFile>
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkReply>
+#include <QtNetwork/QNetworkRequest>
+
+namespace MZGram::Player {
+namespace {
+
+constexpr auto kSong = AudioMsgId::Type::Song;
+constexpr auto kSaveDelay = crl::time(1500);
+constexpr auto kPeriodicSaveInterval = crl::time(10000);
+constexpr auto kMaxCoverDim = 1000;
+
+std::unique_ptr<Engine> SingleEngine;
+
+[[nodiscard]] QueueRepeat ToQueueRepeat(::Media::RepeatMode mode) {
+	switch (mode) {
+	case ::Media::RepeatMode::None: return QueueRepeat::None;
+	case ::Media::RepeatMode::One: return QueueRepeat::One;
+	case ::Media::RepeatMode::All: return QueueRepeat::All;
+	}
+	return QueueRepeat::None;
+}
+
+[[nodiscard]] QueueOrder ToQueueOrder(::Media::OrderMode mode) {
+	switch (mode) {
+	case ::Media::OrderMode::Default: return QueueOrder::Default;
+	case ::Media::OrderMode::Shuffle: return QueueOrder::Shuffle;
+	case ::Media::OrderMode::Reverse: return QueueOrder::Reverse;
+	}
+	return QueueOrder::Default;
+}
+
+[[nodiscard]] QImage DecodeSquareCover(const QByteArray &bytes) {
+	if (bytes.isEmpty()) {
+		return QImage();
+	}
+	auto img = Images::Read({ .content = bytes }).image;
+	const auto side = std::min(img.width(), img.height());
+	if (side <= 0) {
+		return QImage();
+	}
+	if (img.width() != img.height()) {
+		img = img.copy(
+			(img.width() - side) / 2,
+			(img.height() - side) / 2,
+			side,
+			side);
+	}
+	if (side > kMaxCoverDim) {
+		img = img.scaled(
+			kMaxCoverDim,
+			kMaxCoverDim,
+			Qt::IgnoreAspectRatio,
+			Qt::SmoothTransformation);
+	}
+	img.setDevicePixelRatio(1.);
+	return std::move(img).convertToFormat(
+		QImage::Format_ARGB32_Premultiplied);
+}
+
+[[nodiscard]] std::shared_ptr<QNetworkAccessManager> SharedCoverNetwork() {
+	static auto weak = std::weak_ptr<QNetworkAccessManager>();
+	auto result = weak.lock();
+	if (!result) {
+		result = std::make_shared<QNetworkAccessManager>();
+		weak = result;
+	}
+	return result;
+}
+
+} // namespace
+
+Engine &Engine::Instance() {
+	if (!SingleEngine) {
+		SingleEngine = std::make_unique<Engine>();
+	}
+	return *SingleEngine;
+}
+
+void Engine::Shutdown() {
+	if (SingleEngine) {
+		SingleEngine->saveStateNow();
+		SingleEngine.reset();
+	}
+}
+
+Engine::Engine()
+: _saveTimer([=] { saveStateNow(); }) {
+}
+
+Engine::~Engine() = default;
+
+void Engine::ensureSubscribed() {
+	if (_subscribed || !Core::IsAppLaunched()) {
+		return;
+	}
+	_subscribed = true;
+	Core::App().settings().playerOrderModeChanges(
+	) | rpl::on_next([=](::Media::OrderMode mode) {
+		if (mode == ::Media::OrderMode::Shuffle && _customQueueActive) {
+			_queue.reshuffle(uint32_t(crl::now() & 0xFFFFFFFFu));
+			_queueChanges.fire({});
+		}
+	}, _lifetime);
+
+	::Media::Player::instance()->updatedNotifier(
+	) | rpl::on_next([=](const ::Media::Player::TrackState &state) {
+		if (state.id.type() != kSong) {
+			return;
+		}
+		if (state.state == ::Media::Player::State::Playing) {
+			_consecutiveErrors = 0;
+			const auto now = crl::now();
+			if (_customQueueActive
+				&& (now - _lastPeriodicSave >= kPeriodicSaveInterval)) {
+				_lastPeriodicSave = now;
+				scheduleSave();
+			}
+		} else if (::Media::Player::IsPaused(state.state)
+			&& _customQueueActive) {
+			scheduleSave();
+		}
+	}, _lifetime);
+}
+
+QueueTrack Engine::trackFromTelegram(const AudioMsgId &track) {
+	QueueTrack result;
+	const auto doc = track.audio();
+	if (!doc) {
+		if (const auto existing = trackForAudioId(track)) {
+			return *existing;
+		}
+		return result;
+	}
+	const auto contextId = track.contextId();
+	result.source = TrackSource::Telegram;
+	result.peerId = qint64(contextId.peer.value);
+	result.msgId = qint64(contextId.msg.bare);
+	result.docId = qint64(doc->id);
+	result.id = MakeTelegramTrackId(result.peerId, result.msgId, result.docId);
+	const auto composed = Ui::Text::FormatSongNameFor(doc).composedName();
+	result.title = composed.title;
+	result.artist = composed.performer;
+	result.durationMs = std::max<qint64>(0, doc->duration());
+	result.fileSize = doc->size;
+	result.format = AudioFormat(doc->filename(), doc->mimeString());
+	if (const auto item = contextId ? doc->owner().message(contextId) : nullptr) {
+		const auto peer = item->history()->peer;
+		result.sourceLabel = peer->isSelf()
+			? TrNow("player_saved")
+			: peer->name();
+	}
+	rememberTelegram(result.id, track);
+	return result;
+}
+
+AudioMsgId Engine::telegramAudioId(const QueueTrack &track) const {
+	if (!track.isTelegram()) {
+		return AudioMsgId();
+	}
+	return resolveTelegramTrack(track);
+}
+
+void Engine::rememberTelegram(const QString &id, const AudioMsgId &audioId) {
+	const auto doc = audioId.audio();
+	if (!doc || id.isEmpty()) {
+		return;
+	}
+	subscribeSession(&doc->session());
+	_telegramTracks[id] = audioId;
+}
+
+void Engine::subscribeSession(not_null<Main::Session*> session) {
+	if (!_primarySession) {
+		_primarySession = session.get();
+	}
+	if (!_sessions.emplace(session).second) {
+		return;
+	}
+	session->account().sessionChanges(
+	) | rpl::on_next([=] {
+		for (auto it = _telegramTracks.begin(); it != _telegramTracks.end();) {
+			const auto doc = it->second.audio();
+			if (!doc || &doc->session() == session.get()) {
+				it = _telegramTracks.erase(it);
+			} else {
+				++it;
+			}
+		}
+		_sessions.remove(session);
+		if (_primarySession == session.get()) {
+			_primarySession = _sessions.empty()
+				? nullptr
+				: (*_sessions.begin()).get();
+		}
+	}, _lifetime);
+}
+
+AudioMsgId Engine::resolveTelegramTrack(const QueueTrack &track) const {
+	if (const auto it = _telegramTracks.find(track.id);
+		it != _telegramTracks.end()) {
+		return it->second;
+	}
+	if (!_primarySession || track.peerId == 0 || track.msgId == 0) {
+		return AudioMsgId();
+	}
+	const auto fullId = FullMsgId(
+		PeerId(uint64(track.peerId)),
+		MsgId(track.msgId));
+	const auto item = _primarySession->data().message(fullId);
+	const auto media = item ? item->media() : nullptr;
+	const auto doc = media ? media->document() : nullptr;
+	if (doc && doc->isSong()) {
+		return AudioMsgId(doc, fullId);
+	}
+	return AudioMsgId();
+}
+
+void Engine::playTrack(QueueTrack track, const QString &sourceName) {
+	if (!track.valid()) {
+		return;
+	}
+	playList({ std::move(track) }, 0, sourceName, false);
+}
+
+void Engine::playList(
+		std::vector<QueueTrack> tracks,
+		int startIndex,
+		const QString &sourceName,
+		bool shuffle) {
+	ensureSubscribed();
+	if (tracks.empty()) {
+		return;
+	}
+	if (shuffle) {
+		Core::App().settings().setPlayerOrderMode(::Media::OrderMode::Shuffle);
+		Core::App().saveSettingsDelayed();
+	}
+	_customQueueActive = true;
+	_consecutiveErrors = 0;
+	_queue.setQueue(
+		std::move(tracks),
+		startIndex,
+		sourceName,
+		uint32_t(crl::now() & 0xFFFFFFFFu));
+	startCurrentTrack(0, false);
+	_queueChanges.fire({});
+	scheduleSave();
+}
+
+void Engine::playQueueIndex(int index) {
+	ensureSubscribed();
+	if (!_customQueueActive) {
+		promoteChatQueueIfNeeded();
+	}
+	if (!_queue.setCurrentIndex(index)) {
+		return;
+	}
+	_consecutiveErrors = 0;
+	startCurrentTrack(0, false);
+	_queueChanges.fire({});
+	scheduleSave();
+}
+
+void Engine::promoteChatQueueIfNeeded() {
+	if (_customQueueActive && !_queue.empty()) {
+		return;
+	}
+	const auto instance = ::Media::Player::instance();
+	const auto current = instance->current(kSong);
+	if (!current) {
+		return;
+	}
+	const auto chatQueue = instance->queue(kSong);
+	auto tracks = std::vector<QueueTrack>();
+	tracks.reserve(chatQueue.tracks.size());
+	auto currentIndex = 0;
+	for (const auto &audioId : chatQueue.tracks) {
+		auto t = trackFromTelegram(audioId);
+		if (!t.valid()) {
+			continue;
+		}
+		if (audioId.audio() == current.audio()
+			&& audioId.contextId() == current.contextId()) {
+			currentIndex = int(tracks.size());
+		}
+		tracks.push_back(std::move(t));
+	}
+	if (!tracks.empty()) {
+		const auto label = tracks[currentIndex].sourceLabel;
+		_queue.setQueue(
+			std::move(tracks),
+			currentIndex,
+			label,
+			uint32_t(crl::now() & 0xFFFFFFFFu));
+		_customQueueActive = true;
+	}
+}
+
+void Engine::playNext(QueueTrack track) {
+	ensureSubscribed();
+	if (!track.valid()) {
+		return;
+	}
+	promoteChatQueueIfNeeded();
+	const auto wasEmpty = _queue.empty();
+	_customQueueActive = true;
+	_queue.playNext(std::move(track));
+	if (wasEmpty) {
+		startCurrentTrack(0, false);
+	}
+	_queueChanges.fire({});
+	scheduleSave();
+}
+
+void Engine::addToQueue(QueueTrack track) {
+	ensureSubscribed();
+	if (!track.valid()) {
+		return;
+	}
+	promoteChatQueueIfNeeded();
+	const auto wasEmpty = _queue.empty();
+	_customQueueActive = true;
+	_queue.addToQueue(std::move(track));
+	if (wasEmpty) {
+		startCurrentTrack(0, false);
+	}
+	_queueChanges.fire({});
+	scheduleSave();
+}
+
+void Engine::removeFromQueue(int index) {
+	ensureSubscribed();
+	promoteChatQueueIfNeeded();
+	const auto result = _queue.removeAt(index);
+	if (!result.removed) {
+		return;
+	}
+	if (result.currentChanged) {
+		if (result.newCurrentIndex >= 0) {
+			startCurrentTrack(0, false);
+		} else {
+			_customQueueActive = false;
+			_activeExternalId = AudioMsgId();
+			_activeExternalTrack = std::nullopt;
+			_activeExternalCover = QImage();
+			_activeExternalLyrics.clear();
+			::Media::Player::instance()->stop(kSong);
+		}
+	}
+	_queueChanges.fire({});
+	scheduleSave();
+}
+
+void Engine::moveInQueue(int fromIndex, int toIndex) {
+	ensureSubscribed();
+	promoteChatQueueIfNeeded();
+	if (_queue.move(fromIndex, toIndex)) {
+		_queueChanges.fire({});
+		scheduleSave();
+	}
+}
+
+void Engine::clearQueue() {
+	_queue.clear();
+	_customQueueActive = false;
+	_activeExternalId = AudioMsgId();
+	_activeExternalTrack = std::nullopt;
+	_activeExternalCover = QImage();
+	_activeExternalLyrics.clear();
+	::Media::Player::instance()->stopAndClose();
+	_queueChanges.fire({});
+	saveStateNow();
+}
+
+void Engine::clearUpNext() {
+	promoteChatQueueIfNeeded();
+	_queue.clearUpNext();
+	_queueChanges.fire({});
+	scheduleSave();
+}
+
+std::optional<QueueTrack> Engine::currentTrack() const {
+	if (_customQueueActive) {
+		if (const auto *cur = _queue.current()) {
+			return *cur;
+		}
+	}
+	if (_activeExternalTrack) {
+		return _activeExternalTrack;
+	}
+	const auto current = ::Media::Player::instance()->current(kSong);
+	if (current.audio()) {
+		return const_cast<Engine*>(this)->trackFromTelegram(current);
+	}
+	return std::nullopt;
+}
+
+std::optional<QueueTrack> Engine::trackForAudioId(
+		const AudioMsgId &id) const {
+	if (!id) {
+		return std::nullopt;
+	}
+	if (!id.audio()) {
+		if (_activeExternalTrack
+			&& id.externalPlayId() != 0
+			&& id.externalPlayId() == _activeExternalId.externalPlayId()) {
+			return _activeExternalTrack;
+		}
+		if (_activeExternalTrack && id.type() == kSong) {
+			return _activeExternalTrack;
+		}
+		return std::nullopt;
+	}
+	return const_cast<Engine*>(this)->trackFromTelegram(id);
+}
+
+ExternalSystemMediaInfo Engine::systemMediaInfo() const {
+	ExternalSystemMediaInfo info;
+	if (const auto track = currentTrack()) {
+		info.title = track->displayTitle();
+		info.artist = track->displayArtist();
+		info.durationMs = track->durationMs;
+		info.cover = _activeExternalCover;
+	}
+	return info;
+}
+
+QueueRepeat Engine::currentRepeat() const {
+	return ToQueueRepeat(Core::App().settings().playerRepeatMode());
+}
+
+QueueOrder Engine::currentOrder() const {
+	return ToQueueOrder(Core::App().settings().playerOrderMode());
+}
+
+bool Engine::nextAvailable() const {
+	if (!_customQueueActive || _queue.empty()) {
+		return false;
+	}
+	return _queue.hasNext(currentRepeat(), currentOrder());
+}
+
+bool Engine::previousAvailable() const {
+	if (!_customQueueActive || _queue.empty()) {
+		return false;
+	}
+	return _queue.hasPrevious(currentRepeat(), currentOrder());
+}
+
+bool Engine::next(bool autonext) {
+	if (!_customQueueActive || _queue.empty()) {
+		return false;
+	}
+	const auto target = _queue.nextIndex(
+		currentRepeat(),
+		currentOrder(),
+		!autonext);
+	if (!target) {
+		if (_radioAutoExtend) {
+			if (const auto *last = _queue.current();
+				last && last->isYouTube()) {
+				_radioAutoExtend(*last);
+			}
+		}
+		return false;
+	}
+	_queue.advanceTo(*target);
+	startCurrentTrack(0, false);
+	_queueChanges.fire({});
+	scheduleSave();
+	return true;
+}
+
+bool Engine::previous() {
+	if (!_customQueueActive || _queue.empty()) {
+		return false;
+	}
+	const auto target = _queue.previousIndex(currentRepeat(), currentOrder());
+	if (!target) {
+		return false;
+	}
+	_queue.advanceTo(*target);
+	startCurrentTrack(0, false);
+	_queueChanges.fire({});
+	scheduleSave();
+	return true;
+}
+
+void Engine::onTelegramPlayDirect(const AudioMsgId &id) {
+	if (_internalTransition || id.type() != kSong || !id.audio()) {
+		return;
+	}
+	// User explicitly started a track from a Telegram chat: release any
+	// previous custom queue so chat playback follows the chat normally.
+	_activeExternalId = AudioMsgId();
+	_activeExternalTrack = std::nullopt;
+	_activeExternalCover = QImage();
+	_activeExternalLyrics.clear();
+	if (_customQueueActive) {
+		_customQueueActive = false;
+		_queue.clear();
+		_queueChanges.fire({});
+	}
+}
+
+void Engine::onExternalStreamingError() {
+	const auto title = _activeExternalTrack
+		? _activeExternalTrack->displayTitle()
+		: QString();
+	const auto msg = title.isEmpty()
+		? TrNow("player_file_unavailable")
+		: TrNow("player_track_unavailable").arg(title);
+	_errors.fire_copy(msg);
+
+	++_consecutiveErrors;
+	if (_customQueueActive
+		&& ShouldSkipAfterError(_consecutiveErrors, _queue.size())) {
+		if (next(true)) {
+			return;
+		}
+	}
+	// Stop cleanly without infinite looping.
+	::Media::Player::instance()->stop(kSong);
+}
+
+void Engine::onSongStopped() {
+	if (_customQueueActive) {
+		scheduleSave();
+	}
+}
+
+void Engine::setYouTubeLoaderFactory(YouTubeLoaderFactory factory) {
+	_youtubeLoaderFactory = std::move(factory);
+}
+
+void Engine::setRadioAutoExtend(Fn<void(const QueueTrack &lastTrack)> callback) {
+	_radioAutoExtend = std::move(callback);
+}
+
+void Engine::startCurrentTrack(crl::time startPosition, bool startPaused) {
+	const auto *cur = _queue.current();
+	if (!cur) {
+		return;
+	}
+	const auto track = *cur;
+	++_youtubeRequestToken;
+
+	if (track.isTelegram()) {
+		startTelegramTrack(track, startPosition, startPaused);
+		return;
+	}
+	if (!track.localPath.isEmpty() && QFileInfo::exists(track.localPath)) {
+		startLocalTrack(track, track.localPath, startPosition, startPaused);
+		return;
+	}
+	if (track.isYouTube()) {
+		startYouTubeTrack(track, startPosition, startPaused);
+		return;
+	}
+	// Missing local file.
+	_activeExternalTrack = track;
+	onExternalStreamingError();
+}
+
+void Engine::startLocalTrack(
+		const QueueTrack &track,
+		const QString &filePath,
+		crl::time startPosition,
+		bool startPaused) {
+	const auto info = QFileInfo(filePath);
+	if (!info.exists() || !info.isFile() || info.size() <= 0) {
+		_activeExternalTrack = track;
+		onExternalStreamingError();
+		return;
+	}
+	auto loader = ::Media::Streaming::MakeFileLoader(filePath);
+	auto document = std::make_shared<::Media::Streaming::Document>(
+		std::move(loader));
+
+	_activeExternalTrack = track;
+	_activeExternalCover = QImage();
+	_activeExternalLyrics.clear();
+
+	_internalTransition = true;
+	const auto guard = gsl::finally([&] { _internalTransition = false; });
+	_activeExternalId = ::Media::Player::instance()->playExternalSong(
+		std::move(document),
+		startPosition,
+		startPaused,
+		track.durationMs);
+	_metadataChanges.fire({});
+	probeExternalMetadataAsync(_activeExternalId, track);
+}
+
+void Engine::startYouTubeTrack(
+		const QueueTrack &track,
+		crl::time startPosition,
+		bool startPaused) {
+	_activeExternalTrack = track;
+	_activeExternalCover = QImage();
+	_activeExternalLyrics.clear();
+	if (!_youtubeLoaderFactory) {
+		onExternalStreamingError();
+		return;
+	}
+	const auto token = _youtubeRequestToken;
+	const auto weak = base::make_weak(this);
+	_youtubeLoaderFactory(
+		track,
+		[=](std::unique_ptr<::Media::Streaming::Loader> loader, crl::time dur) {
+			crl::on_main(weak, [=, loader = std::move(loader)]() mutable {
+				if (token != _youtubeRequestToken || !loader) {
+					return;
+				}
+				auto document = std::make_shared<::Media::Streaming::Document>(
+					std::move(loader));
+				const auto useDuration = (dur > 0) ? dur : track.durationMs;
+				_internalTransition = true;
+				const auto guard = gsl::finally([&] {
+					_internalTransition = false;
+				});
+				_activeExternalId = ::Media::Player::instance()->playExternalSong(
+					std::move(document),
+					startPosition,
+					startPaused,
+					useDuration);
+				_metadataChanges.fire({});
+				probeExternalMetadataAsync(_activeExternalId, track);
+			});
+		},
+		[=](QString error) {
+			crl::on_main(weak, [=] {
+				if (token != _youtubeRequestToken) {
+					return;
+				}
+				if (!error.isEmpty()) {
+					_errors.fire_copy(error);
+				}
+				onExternalStreamingError();
+			});
+		});
+}
+
+void Engine::startTelegramTrack(
+		const QueueTrack &track,
+		crl::time startPosition,
+		bool startPaused) {
+	const auto audioId = resolveTelegramTrack(track);
+	if (!audioId) {
+		_activeExternalTrack = track;
+		onExternalStreamingError();
+		return;
+	}
+	_activeExternalId = AudioMsgId();
+	_activeExternalTrack = std::nullopt;
+	_activeExternalCover = QImage();
+	_activeExternalLyrics.clear();
+
+	_internalTransition = true;
+	const auto guard = gsl::finally([&] { _internalTransition = false; });
+	::Media::Player::instance()->play(audioId);
+	if (startPosition > 0 && track.durationMs > 0) {
+		::Media::Player::instance()->finishSeeking(
+			kSong,
+			double(startPosition) / double(track.durationMs),
+			startPosition);
+	}
+	if (startPaused) {
+		::Media::Player::instance()->pause(kSong);
+	}
+}
+
+void Engine::probeExternalMetadataAsync(
+		const AudioMsgId &id,
+		const QueueTrack &track) {
+	const auto weak = base::make_weak(this);
+	if (!track.localPath.isEmpty() && QFileInfo::exists(track.localPath)) {
+		const auto path = track.localPath;
+		crl::async([=] {
+			const auto probe = ProbeAudioFile(path, true);
+			auto cover = DecodeSquareCover(probe.coverBytes);
+			if (cover.isNull()) {
+				const auto folderCover = FindFolderCoverPath(path);
+				if (!folderCover.isEmpty()) {
+					QFile f(folderCover);
+					if (f.open(QIODevice::ReadOnly)) {
+						cover = DecodeSquareCover(f.readAll());
+					}
+				}
+			}
+			crl::on_main(weak, [=, cover = std::move(cover)]() mutable {
+				if (id != _activeExternalId || !_activeExternalTrack) {
+					return;
+				}
+				if (probe.ok) {
+					if (_activeExternalTrack->title.isEmpty()
+						&& !probe.title.isEmpty()) {
+						_activeExternalTrack->title = probe.title;
+					}
+					if (_activeExternalTrack->artist.isEmpty()
+						&& !probe.artist.isEmpty()) {
+						_activeExternalTrack->artist = probe.artist;
+					}
+					if (_activeExternalTrack->album.isEmpty()
+						&& !probe.album.isEmpty()) {
+						_activeExternalTrack->album = probe.album;
+					}
+					if (_activeExternalTrack->genre.isEmpty()
+						&& !probe.genre.isEmpty()) {
+						_activeExternalTrack->genre = probe.genre;
+					}
+					if (_activeExternalTrack->durationMs <= 0
+						&& probe.durationMs > 0) {
+						_activeExternalTrack->durationMs = probe.durationMs;
+					}
+					if (_activeExternalTrack->format.isEmpty()
+						&& !probe.format.isEmpty()) {
+						_activeExternalTrack->format = probe.format;
+					}
+					_activeExternalLyrics = probe.lyrics;
+					_queue.updateTrack(*_activeExternalTrack);
+				}
+				if (!cover.isNull()) {
+					_activeExternalCover = std::move(cover);
+				}
+				_metadataChanges.fire({});
+			});
+		});
+		return;
+	}
+	if (!track.coverUrl.isEmpty()) {
+		const auto net = SharedCoverNetwork();
+		QNetworkRequest req{ QUrl(track.coverUrl) };
+		req.setTransferTimeout(12000);
+		auto *reply = net->get(req);
+		QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
+			const auto guard = gsl::finally([&] { reply->deleteLater(); });
+			if (reply->error() != QNetworkReply::NoError) {
+				return;
+			}
+			const auto bytes = reply->readAll();
+			crl::async([=] {
+				auto cover = DecodeSquareCover(bytes);
+				crl::on_main(weak, [=, cover = std::move(cover)]() mutable {
+					if (id != _activeExternalId || cover.isNull()) {
+						return;
+					}
+					_activeExternalCover = std::move(cover);
+					_metadataChanges.fire({});
+				});
+			});
+		});
+	}
+}
+
+void Engine::updateTrackMetadata(const QueueTrack &updated) {
+	auto changed = _queue.updateTrack(updated);
+	if (_activeExternalTrack && _activeExternalTrack->id == updated.id) {
+		if (!updated.localPath.isEmpty()) {
+			_activeExternalTrack->localPath = updated.localPath;
+		}
+		if (!updated.title.isEmpty()) {
+			_activeExternalTrack->title = updated.title;
+		}
+		if (!updated.artist.isEmpty()) {
+			_activeExternalTrack->artist = updated.artist;
+		}
+		if (!updated.album.isEmpty()) {
+			_activeExternalTrack->album = updated.album;
+		}
+		if (!updated.coverUrl.isEmpty()) {
+			_activeExternalTrack->coverUrl = updated.coverUrl;
+		}
+		changed = true;
+	}
+	if (changed) {
+		_metadataChanges.fire({});
+		_queueChanges.fire({});
+	}
+}
+
+crl::time Engine::currentPlaybackPositionMs() const {
+	const auto state = ::Media::Player::instance()->getState(kSong);
+	if (!state.id || state.frequency <= 0 || state.position <= 0) {
+		return 0;
+	}
+	return crl::time((state.position * 1000) / state.frequency);
+}
+
+QString Engine::stateFilePath() const {
+	return cWorkingDir() + u"tdata/mzgram_player_queue.json"_q;
+}
+
+void Engine::scheduleSave() {
+	if (!_saveTimer.isActive()) {
+		_saveTimer.callOnce(kSaveDelay);
+	}
+}
+
+void Engine::saveStateNow() {
+	_saveTimer.cancel();
+	const auto path = stateFilePath();
+	if (!_customQueueActive || _queue.empty()) {
+		QFile::remove(path);
+		return;
+	}
+	const auto bytes = _queue.serialize(currentPlaybackPositionMs());
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	QSaveFile file(path);
+	if (file.open(QIODevice::WriteOnly)) {
+		file.write(bytes);
+		file.commit();
+	}
+}
+
+void Engine::restoreSavedQueue(not_null<Main::Session*> session) {
+	ensureSubscribed();
+	subscribeSession(session);
+	if (_restoredOnce || !qEnvironmentVariableIsEmpty("MZGRAM_SCENES")) {
+		return;
+	}
+	_restoredOnce = true;
+
+	QFile file(stateFilePath());
+	if (!file.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto restored = QueueModel::Deserialize(file.readAll());
+	if (!restored || restored->tracks.empty()) {
+		return;
+	}
+	// Only restore if the current track is actually playable right now
+	// (local file exists or Telegram message resolves); start paused.
+	_queue.setQueue(
+		restored->tracks,
+		restored->currentIndex,
+		restored->sourceName);
+	const auto *cur = _queue.current();
+	if (!cur) {
+		_queue.clear();
+		return;
+	}
+	if (cur->isLocal() && !QFileInfo::exists(cur->localPath)) {
+		_queue.clear();
+		return;
+	}
+	if (cur->isTelegram() && !resolveTelegramTrack(*cur)) {
+		_queue.clear();
+		return;
+	}
+	_customQueueActive = true;
+	startCurrentTrack(restored->positionMs, true);
+	_queueChanges.fire({});
+}
+
+bool EngineHandlesSongQueue() {
+	return SingleEngine && SingleEngine->handlesSongQueue();
+}
+
+bool EngineNextAvailable() {
+	return SingleEngine && SingleEngine->nextAvailable();
+}
+
+bool EnginePreviousAvailable() {
+	return SingleEngine && SingleEngine->previousAvailable();
+}
+
+bool EngineNext(bool autonext) {
+	return SingleEngine && SingleEngine->next(autonext);
+}
+
+bool EnginePrevious() {
+	return SingleEngine && SingleEngine->previous();
+}
+
+void EngineOnTelegramPlayDirect(const AudioMsgId &id) {
+	if (SingleEngine) {
+		SingleEngine->onTelegramPlayDirect(id);
+	}
+}
+
+void EngineOnExternalStreamingError() {
+	if (SingleEngine) {
+		SingleEngine->onExternalStreamingError();
+	}
+}
+
+void EngineOnSongStopped() {
+	if (SingleEngine) {
+		SingleEngine->onSongStopped();
+	}
+}
+
+void EngineShutdown() {
+	Engine::Shutdown();
+}
+
+ExternalSystemMediaInfo EngineSystemMediaInfo() {
+	return SingleEngine
+		? SingleEngine->systemMediaInfo()
+		: ExternalSystemMediaInfo{};
+}
+
+rpl::producer<> EngineMetadataChanges() {
+	return Engine::Instance().metadataChanges();
+}
+
+} // namespace MZGram::Player

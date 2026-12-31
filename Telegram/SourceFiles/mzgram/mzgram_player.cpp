@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_instance.h"
 #include "mzgram/mzgram_player_bar.h"
+#include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_music.h"
 #include "mzgram/mzgram_player_panel.h"
 #include "ui/painter.h"
@@ -92,6 +93,14 @@ Controller::Controller(
 		closePlayer();
 		toggleBar(false, anim::type::normal);
 	}, _lifetime);
+
+	Engine::Instance().errors(
+	) | rpl::on_next([=](const QString &error) {
+		if (!error.isEmpty()) {
+			_controller->showToast(error);
+		}
+	}, _lifetime);
+	Engine::Instance().restoreSavedQueue(&_controller->session());
 
 	if (SongIsActive()) {
 		toggleBar(true, anim::type::instant);

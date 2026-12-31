@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unique_qptr.h"
 #include "data/data_audio_msg_id.h"
 #include "media/player/media_player_button.h"
+#include "mzgram/mzgram_player_queue_rules.h"
 #include "ui/effects/animations.h"
 #include "ui/text/text.h"
 #include "ui/widgets/buttons.h"
@@ -98,6 +99,12 @@ public:
 	void paint(
 		QPainter &p,
 		const AudioMsgId &track,
+		QRect rect,
+		int radius,
+		const Scheme *scheme = nullptr);
+	void paintQueueTrack(
+		QPainter &p,
+		const QueueTrack &track,
 		QRect rect,
 		int radius,
 		const Scheme *scheme = nullptr);
@@ -195,14 +202,29 @@ public:
 	struct Descriptor {
 		not_null<Window::SessionController*> controller;
 		bool chats = false; // The column with the chat's name.
+		bool queueMode = false; // Enables drag-reorder and queue menu items.
 		Fn<void(AudioMsgId)> play;
+		Fn<void(int)> playIndex;
+		Fn<void(int, int)> moveRow;
+		Fn<void(int)> removeRow;
+		Fn<void()> clearQueue;
 	};
 	TrackList(QWidget *parent, Descriptor &&descriptor);
 	~TrackList();
 
 	void setTracks(std::vector<AudioMsgId> tracks);
+	void setQueueTracks(std::vector<QueueTrack> tracks, int activeIndex = -1);
 	[[nodiscard]] const std::vector<AudioMsgId> &tracks() const {
 		return _tracks;
+	}
+	[[nodiscard]] const std::vector<QueueTrack> &queueTracks() const {
+		return _queueTracks;
+	}
+	[[nodiscard]] bool usesQueueTracks() const {
+		return _useQueueTracks;
+	}
+	[[nodiscard]] int itemCount() const {
+		return _useQueueTracks ? int(_queueTracks.size()) : int(_tracks.size());
 	}
 	void setChatsShown(bool shown);
 	// The colors of the cover instead of the ones of the theme. Its owner
@@ -261,16 +283,27 @@ private:
 
 	const not_null<Window::SessionController*> _controller;
 	const Fn<void(AudioMsgId)> _play;
+	const Fn<void(int)> _playIndex;
+	const Fn<void(int, int)> _moveRow;
+	const Fn<void(int)> _removeRow;
+	const Fn<void()> _clearQueue;
 	const Scheme *_scheme = nullptr;
 	bool _chats = false;
+	bool _queueMode = false;
+	bool _useQueueTracks = false;
 	CoverCache _covers;
 
 	std::vector<AudioMsgId> _tracks;
+	std::vector<QueueTrack> _queueTracks;
+	int _activeQueueIndex = -1;
 	rpl::lifetime _tracksLifetime;
 	base::flat_map<int, Row> _rows;
 	AudioMsgId _current;
 	int _selected = -1;
 	int _pressed = -1;
+	QPoint _pressPos;
+	int _dragging = -1;
+	int _dropTarget = -1;
 	int _visibleTop = 0;
 	int _visibleBottom = 0;
 	const std::unique_ptr<Preloader> _preloader;

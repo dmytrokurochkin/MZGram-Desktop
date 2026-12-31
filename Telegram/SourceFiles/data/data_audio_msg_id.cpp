@@ -49,6 +49,15 @@ AudioMsgId AudioMsgId::ForVideo() {
 	return result;
 }
 
+// MZGram: external song (local file or HTTP stream) without DocumentData.
+AudioMsgId AudioMsgId::ForExternalSong() {
+	auto result = AudioMsgId();
+	result._externalPlayId = CreateExternalPlayId();
+	result._type = Type::Song;
+	result._changeablePlaybackSpeed = true;
+	return result;
+}
+
 void AudioMsgId::setTypeFromAudio() {
 	if (_audio->isVoiceMessage() || _audio->isVideoMessage()) {
 		_type = Type::Voice;

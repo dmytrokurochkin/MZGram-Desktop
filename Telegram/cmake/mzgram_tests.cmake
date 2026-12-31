@@ -38,8 +38,12 @@ PRIVATE
     mzgram/mzgram_local_pins_rules.h
     mzgram/mzgram_material_rules.cpp
     mzgram/mzgram_material_rules.h
+    mzgram/mzgram_player_ffmpeg.cpp
+    mzgram/mzgram_player_ffmpeg.h
     mzgram/mzgram_player_lyrics.cpp
     mzgram/mzgram_player_lyrics.h
+    mzgram/mzgram_player_queue_rules.cpp
+    mzgram/mzgram_player_queue_rules.h
     mzgram/mzgram_player_rules.cpp
     mzgram/mzgram_player_rules.h
     mzgram/mzgram_player_scheme.cpp
@@ -77,7 +81,9 @@ PRIVATE
 target_link_libraries(mzgram_tests
 PRIVATE
     desktop-app::lib_base
+    desktop-app::external_qt_static_plugins
     desktop-app::external_qt
+    desktop-app::external_ffmpeg
 )
 
 set_target_properties(mzgram_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})

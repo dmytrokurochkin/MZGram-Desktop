@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/view/media_view_playback_progress.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_track_info.h"
 #include "mzgram/mzgram_player_widgets.h"
 #include "ui/painter.h"
@@ -94,6 +95,18 @@ Bar::Bar(
 		kSong
 	) | rpl::on_next([=] {
 		refreshNearby();
+	}, lifetime());
+	Engine::Instance().queueChanges(
+	) | rpl::on_next([=] {
+		refreshNearby();
+	}, lifetime());
+	Engine::Instance().metadataChanges(
+	) | rpl::on_next([=] {
+		if (_track && !_track.audio()) {
+			_meta->setTrack(_track);
+			refreshClock();
+			updateLayout();
+		}
 	}, lifetime());
 	Instance()->updatedNotifier(
 	) | rpl::on_next([=](const TrackState &state) {
@@ -301,13 +314,17 @@ void Bar::refreshTrack() {
 	_seekPosition = -1;
 	_meta->setTrack(track);
 	_sessionLifetime.destroy();
-	track.audio()->session().account().sessionChanges(
-	) | rpl::on_next([=] {
-		_track = AudioMsgId(); // The file goes away with its session.
-		_meta->setTrack(_track);
-	}, _sessionLifetime);
+	if (const auto doc = track.audio()) {
+		doc->session().account().sessionChanges(
+		) | rpl::on_next([=] {
+			_track = AudioMsgId(); // The file goes away with its session.
+			_meta->setTrack(_track);
+		}, _sessionLifetime);
+	}
 	_info = TrackInfo::For(track);
-	_info->setUrgent();
+	if (_info) {
+		_info->setUrgent();
+	}
 	_speedController->reloadFromLookup();
 	refreshNearby();
 	updateVisibility();
@@ -329,6 +346,9 @@ void Bar::refreshNearby() {
 }
 
 void Bar::preloadNearby() {
+	if (Engine::Instance().hasCustomQueue()) {
+		return;
+	}
 	const auto tracks = Instance()->queue(kSong).tracks;
 	const auto current = Instance()->current(kSong);
 	const auto i = ranges::find_if(tracks, [&](const AudioMsgId &track) {
@@ -353,11 +373,11 @@ void Bar::preloadNearby() {
 }
 
 void Bar::refreshState(const TrackState &state) {
-	const auto document = state.id.audio();
-	if (state.id.type() != kSong || !document) {
+	if (state.id.type() != kSong || !state.id) {
 		return;
 	}
-	const auto loading = document->loading();
+	const auto document = state.id.audio();
+	const auto loading = document && document->loading();
 	if (loading) {
 		_progress->updateLoadingState(document->progress());
 	} else {

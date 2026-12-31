@@ -45,6 +45,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_proxy_data.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
+#include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_settings.h"
 #include "settings/sections/settings_active_sessions.h"
 #include "settings/sections/settings_advanced.h"
@@ -797,6 +798,32 @@ void StartDemoSong() {
 	::Media::Player::instance()->play(AudioMsgId(doc, FullMsgId(peer, kAudioMsgId)));
 }
 
+void StartMixedDemoQueue() {
+	constexpr auto kAudioMsgId = MsgId(106);
+	const auto peer = peerFromUser(UserId(kDirectChat));
+	const auto doc = Session().data().document(DocumentId(106));
+	const auto localPath = EnsureSilentTrackFile();
+	auto &engine = MZGram::Player::Engine::Instance();
+	std::vector<MZGram::Player::QueueTrack> tracks;
+	MZGram::Player::QueueTrack localTrack;
+	localTrack.source = MZGram::Player::TrackSource::Local;
+	localTrack.id = MZGram::Player::MakeLocalTrackId(localPath);
+	localTrack.localPath = localPath;
+	localTrack.title = u"Local Morning Breeze"_q;
+	localTrack.artist = u"Acoustic Duo"_q;
+	localTrack.album = u"Home Sessions"_q;
+	localTrack.sourceLabel = u"Music"_q;
+	localTrack.format = u"WAV"_q;
+	localTrack.durationMs = 3000;
+	tracks.push_back(std::move(localTrack));
+	if (doc) {
+		doc->setLocation(Core::FileLocation(localPath));
+		tracks.push_back(engine.trackFromTelegram(
+			AudioMsgId(doc, FullMsgId(peer, kAudioMsgId))));
+	}
+	engine.playList(std::move(tracks), 0, u"Mixed Queue"_q, false);
+}
+
 void ContextMenu(const QStringList &types, QPoint shift) {
 	auto widget = (QWidget*)nullptr;
 	for (const auto &type : types) {
@@ -967,6 +994,27 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		.cleanup = [] {
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			::Media::Player::instance()->stopAndClose();
+		},
+	});
+	pages.push_back({
+		.name = u"player_queue"_q,
+		.size = wide,
+		.open = [] {
+			StartMixedDemoQueue();
+		},
+		.afterSettle = [] {
+			// Verify seamless transition from local file -> Telegram chat song -> local file.
+			const auto inst = ::Media::Player::instance();
+			const auto movedNext = inst->next(AudioMsgId::Type::Song);
+			const auto movedPrev = inst->previous(AudioMsgId::Type::Song);
+			if (!movedNext || !movedPrev) {
+				LOG(("TEST_RESULT: FAIL player_queue next/prev failed"));
+			}
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Engine::Instance().clearQueue();
 		},
 	});
 	pages.push_back({

@@ -1931,6 +1931,12 @@ PRIVATE
     mzgram/mzgram_player_bar.h
     mzgram/mzgram_player_controls.cpp
     mzgram/mzgram_player_controls.h
+    mzgram/mzgram_player_engine.cpp
+    mzgram/mzgram_player_engine.h
+    mzgram/mzgram_player_ffmpeg.cpp
+    mzgram/mzgram_player_ffmpeg.h
+    mzgram/mzgram_player_http_loader.cpp
+    mzgram/mzgram_player_http_loader.h
     mzgram/mzgram_player_lyrics.cpp
     mzgram/mzgram_player_lyrics.h
     mzgram/mzgram_player_lyrics_view.cpp
@@ -1939,6 +1945,8 @@ PRIVATE
     mzgram/mzgram_player_music.h
     mzgram/mzgram_player_panel.cpp
     mzgram/mzgram_player_panel.h
+    mzgram/mzgram_player_queue_rules.cpp
+    mzgram/mzgram_player_queue_rules.h
     mzgram/mzgram_player_rules.cpp
     mzgram/mzgram_player_rules.h
     mzgram/mzgram_player_scheme.cpp

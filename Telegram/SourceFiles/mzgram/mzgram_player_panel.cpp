@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_controls.h"
+#include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_lyrics_view.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_track_info.h"
@@ -172,16 +173,19 @@ public:
 		resize(st::mzPlayerFromWidth, st::mzPlayerHeaderButton);
 	}
 
-	void setChat(const QString &name) {
+	void setSource(const QString &label, const QString &name, bool clickable) {
+		_label = label;
 		_name = name;
-		setAccessibleName(TrNow("player_from_chat").arg(name));
+		_clickable = clickable;
+		setPointerCursor(clickable);
+		setAccessibleName(label.isEmpty() ? name : (label + u": "_q + name));
 		update();
 	}
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
 		auto p = QPainter(this);
-		if (isOver()) {
+		if (_clickable && isOver()) {
 			auto hq = PainterHighQualityEnabler(p);
 			p.setPen(Qt::NoPen);
 			p.setBrush(ToColor(_scheme->onSurface, 0.08));
@@ -196,7 +200,7 @@ protected:
 		p.setFont(small);
 		p.drawText(
 			QRect(padding, top, inner, small->height),
-			small->elided(TrNow("player_from_label"), inner),
+			small->elided(_label.isEmpty() ? TrNow("player_from_label") : _label, inner),
 			style::al_center);
 		p.setPen(ToColor(_scheme->onSurface));
 		p.setFont(font);
@@ -211,7 +215,9 @@ protected:
 
 private:
 	const not_null<const Scheme*> _scheme;
+	QString _label;
 	QString _name;
+	bool _clickable = true;
 
 };
 
@@ -258,9 +264,6 @@ void Panel::About::setTrack(const AudioMsgId &track) {
 		delete row.value.get();
 	}
 	const auto document = track.audio();
-	if (!document) {
-		return;
-	}
 	const auto add = [&](const char *key, const QString &value) {
 		if (value.isEmpty()) {
 			return;
@@ -280,6 +283,26 @@ void Panel::About::setTrack(const AudioMsgId &track) {
 		_rows.push_back({ label, text });
 		colorize(_rows.back());
 	};
+	if (!document) {
+		if (const auto ext = Engine::Instance().trackForAudioId(track)) {
+			const auto sourceText = ext->isYouTube()
+				? QString::fromLatin1("YouTube Music")
+				: TrNow("player_source_local");
+			add("player_about_source", sourceText);
+			add("player_about_album", ext->album);
+			const auto size = (ext->fileSize > 0)
+				? Ui::FormatSizeText(ext->fileSize)
+				: QString();
+			add("player_about_format", QStringList{ ext->format, size }.filter(
+				QRegularExpression(u"."_q)).join(u", "_q));
+			add("player_about_duration", TrackDuration(track));
+			add("player_about_file", ext->localPath);
+		}
+		if (width() > 0) {
+			resizeToWidth(width());
+		}
+		return;
+	}
 	const auto item = TrackItem(track);
 	const auto real = item && ::Media::Player::IsRealPlaybackContext(item);
 	const auto format = AudioFormat(
@@ -288,6 +311,7 @@ void Panel::About::setTrack(const AudioMsgId &track) {
 	const auto size = (document->size > 0)
 		? Ui::FormatSizeText(document->size)
 		: QString();
+	add("player_about_source", QString::fromLatin1("Telegram"));
 	add("player_about_file", document->filename());
 	add("player_about_format", QStringList{ format, size }.filter(
 		QRegularExpression(u"."_q)).join(u", "_q));
@@ -440,10 +464,17 @@ Panel::Panel(
 	}, lifetime());
 	rpl::merge(
 		Instance()->playlistChanges(kSong),
+		Engine::Instance().queueChanges(),
 		Core::App().settings().playerOrderModeValue() | rpl::to_empty
 	) | rpl::on_next([=] {
 		refreshQueue();
 		refreshNearby();
+	}, lifetime());
+	Engine::Instance().metadataChanges(
+	) | rpl::on_next([=] {
+		if (_track && !_track.audio()) {
+			refreshTrack();
+		}
 	}, lifetime());
 
 	refreshScheme(anim::type::instant);
@@ -742,10 +773,23 @@ void Panel::setupQueue() {
 	_queue = inner->add(
 		object_ptr<TrackList>(inner, TrackList::Descriptor{
 			.controller = _controller,
+			.queueMode = true,
 			.play = [](AudioMsgId track) {
 				Instance()->playPause(
 					track,
 					Instance()->playlistContext(kSong));
+			},
+			.playIndex = [](int index) {
+				Engine::Instance().playQueueIndex(index);
+			},
+			.moveRow = [](int from, int to) {
+				Engine::Instance().moveInQueue(from, to);
+			},
+			.removeRow = [](int index) {
+				Engine::Instance().removeFromQueue(index);
+			},
+			.clearQueue = [] {
+				Engine::Instance().clearUpNext();
 			},
 		}),
 		st::mzPlayerListPadding);
@@ -784,12 +828,14 @@ void Panel::refreshTrack() {
 	_track = track;
 	_seekPosition = -1;
 	_sessionLifetime.destroy();
-	track.audio()->session().account().sessionChanges(
-	) | rpl::on_next([=] {
-		_track = AudioMsgId(); // The file goes away with its session.
-		_menu = nullptr;
-		update();
-	}, _sessionLifetime);
+	if (const auto doc = track.audio()) {
+		doc->session().account().sessionChanges(
+		) | rpl::on_next([=] {
+			_track = AudioMsgId(); // The file goes away with its session.
+			_menu = nullptr;
+			update();
+		}, _sessionLifetime);
+	}
 
 	const auto title = TrackTitle(track);
 	const auto artist = TrackArtist(track);
@@ -801,8 +847,21 @@ void Panel::refreshTrack() {
 	setAccessibleName(artist.isEmpty() ? title : (title + u", "_q + artist));
 
 	const auto chat = ChatName(track);
-	_from->setChat(chat);
-	_from->setVisible(!chat.isEmpty());
+	if (!chat.isEmpty()) {
+		_from->setSource(TrNow("player_from_label"), chat, true);
+		_from->setVisible(true);
+	} else if (const auto ext = Engine::Instance().trackForAudioId(track)) {
+		const auto label = ext->isYouTube()
+			? QString::fromLatin1("YouTube Music")
+			: TrNow("player_source_local");
+		const auto name = !ext->sourceLabel.isEmpty()
+			? ext->sourceLabel
+			: TrNow("player_music");
+		_from->setSource(label, name, false);
+		_from->setVisible(true);
+	} else {
+		_from->setVisible(false);
+	}
 	_total = TrackDuration(track);
 	_about->setTrack(track);
 	_speedController->reloadFromLookup();
@@ -834,11 +893,11 @@ void Panel::refreshInfo() {
 }
 
 void Panel::refreshState(const TrackState &state) {
-	const auto document = state.id.audio();
-	if (state.id.type() != kSong || !document) {
+	if (state.id.type() != kSong || !state.id) {
 		return;
 	}
-	const auto loading = document->loading();
+	const auto document = state.id.audio();
+	const auto loading = document && document->loading();
 	if (loading) {
 		_progress->updateLoadingState(document->progress());
 	} else {
@@ -894,6 +953,21 @@ void Panel::refreshState(const TrackState &state) {
 }
 
 void Panel::refreshQueue() {
+	if (Engine::Instance().hasCustomQueue()) {
+		const auto &model = Engine::Instance().queue();
+		const auto &tracks = model.tracks();
+		const auto source = model.sourceName();
+		_queueFrom = source.isEmpty()
+			? TrNow("player_queue")
+			: TrNow("player_playing_from").arg(source);
+		_queueCount = TrNow("player_tracks_count").arg(int(tracks.size()));
+		_queueHeader->update();
+		_queue->setQueueTracks(tracks, model.currentIndex());
+		if (!_queueScrolled) {
+			scrollToCurrent();
+		}
+		return;
+	}
 	auto queue = Instance()->queue(kSong);
 	if (queue.tracks.empty()) {
 		return;
@@ -1481,15 +1555,14 @@ void Panel::paintCover(QPainter &p) {
 		const auto radius = mix(
 			st::mzPlayerCoverBigRadius,
 			st::mzPlayerCoverSmallRadius);
-		const auto glyph = rect.width() * 0.4;
 		p.setPen(Qt::NoPen);
 		p.setBrush(ToColor(_scheme.primaryContainer));
 		p.drawRoundedRect(rect, radius, radius);
-		PaintGlyph(p, Glyph::Note, QRectF(
-			rect.center().x() - glyph / 2.,
-			rect.center().y() - glyph / 2.,
-			glyph,
-			glyph), ToColor(_scheme.onPrimaryContainer));
+		const auto iconColor = ToColor(_scheme.onPrimaryContainer);
+		const auto &logo = (rect.width() >= st::mzPlayerLogoLarge.width() * 1.4)
+			? st::mzPlayerLogoLarge
+			: st::mzPlayerLogoSmall;
+		logo.paintInCenter(p, rect.toAlignedRect(), iconColor);
 	}
 	if (shown < 1. && !_coverBigWas.isNull()) {
 		paint(_coverBigWas, _cover.isNull() ? (1. - shown) : 1.);

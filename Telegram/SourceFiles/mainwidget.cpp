@@ -993,7 +993,9 @@ void MainWidget::handleAudioUpdate(const Media::Player::TrackState &state) {
 		} else if (!ttlSeconds) {
 			createPlayer();
 		}
-	} else if (state.state == State::StoppedAtStart) {
+	} else if (state.state == State::StoppedAtStart
+		&& (state.id.audio() || state.id.type() != AudioMsgId::Type::Song)) {
+		// MZGram: external song open errors are handled by Player::Engine.
 		Media::Player::instance()->stopAndClose();
 	}
 

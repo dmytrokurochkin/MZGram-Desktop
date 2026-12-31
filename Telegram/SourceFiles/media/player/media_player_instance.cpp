@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_instance.h"
 #include "media/streaming/media_streaming_player.h"
 #include "media/view/media_view_playback_progress.h"
+#include "mzgram/mzgram_player_engine.h" // MZGram: unified queue & external song playback.
 #include "storage/storage_account.h"
 #include "window/window_controller.h"
 
@@ -72,9 +73,11 @@ base::options::toggle OptionDisableAutoplayNext({
 		return 1.;
 	}
 	const auto document = audioId.audio();
-	return (document
-		&& !document->isVoiceMessage()
-		&& !document->isVideoMessage())
+	// MZGram: external songs have no DocumentData, still use song speed.
+	return ((audioId.type() == AudioMsgId::Type::Song)
+		|| (document
+			&& !document->isVoiceMessage()
+			&& !document->isVideoMessage()))
 		? Core::App().settings().audioPlaybackSpeed()
 		: Core::App().settings().voicePlaybackSpeed();
 }
@@ -122,6 +125,7 @@ void start(not_null<Audio::Instance*> instance) {
 }
 
 void finish(not_null<Audio::Instance*> instance) {
+	MZGram::Player::EngineShutdown(); // MZGram: persist queue before shutdown.
 	delete base::take(SingleInstance);
 
 	Capture::Finish();
@@ -379,9 +383,11 @@ void Instance::clearStreamed(not_null<Data*> data, bool savePosition) {
 	}
 	data->streamed->clearing = true;
 	if (savePosition) {
-		SaveLastPlaybackPosition(
-			data->current.audio(),
-			data->streamed->instance.player().prepareLegacyState());
+		if (const auto document = data->current.audio()) { // MZGram: null for external songs.
+			SaveLastPlaybackPosition(
+				document,
+				data->streamed->instance.player().prepareLegacyState());
+		}
 	}
 	data->streamed->instance.stop();
 	data->isPlaying = false;
@@ -877,6 +883,9 @@ MsgId Instance::computeCurrentUniversalId(not_null<const Data*> data) const {
 }
 
 bool Instance::previousAvailable(AudioMsgId::Type type) const {
+	if (type == AudioMsgId::Type::Song && MZGram::Player::EngineHandlesSongQueue()) {
+		return MZGram::Player::EnginePreviousAvailable(); // MZGram
+	}
 	const auto data = getData(type);
 	Assert(data != nullptr);
 
@@ -896,6 +905,9 @@ bool Instance::previousAvailable(AudioMsgId::Type type) const {
 }
 
 bool Instance::nextAvailable(AudioMsgId::Type type) const {
+	if (type == AudioMsgId::Type::Song && MZGram::Player::EngineHandlesSongQueue()) {
+		return MZGram::Player::EngineNextAvailable(); // MZGram
+	}
 	const auto data = getData(type);
 	Assert(data != nullptr);
 
@@ -985,6 +997,9 @@ void Instance::play(
 	}
 	_pendingContext = context;
 	_pendingContextFor = audioId;
+	if (audioId.type() == AudioMsgId::Type::Song) {
+		MZGram::Player::EngineOnTelegramPlayDirect(audioId); // MZGram
+	}
 	if (document->isAudioFile()
 		|| document->isVoiceMessage()
 		|| document->isVideoMessage()) {
@@ -1006,6 +1021,28 @@ void Instance::play(
 	_playerStartedPlay.fire_copy({audioId.type()});
 }
 
+// MZGram: play an external song (local file or HTTP stream) on the Song slot.
+AudioMsgId Instance::playExternalSong(
+		std::shared_ptr<Streaming::Document> shared,
+		crl::time startPosition,
+		bool startPaused,
+		crl::time durationOverride) {
+	if (!shared) {
+		return AudioMsgId();
+	}
+	const auto audioId = AudioMsgId::ForExternalSong();
+	playStreamed(
+		audioId,
+		std::move(shared),
+		std::max(startPosition, crl::time(0)),
+		startPaused,
+		durationOverride);
+	if (!startPaused) {
+		_playerStartedPlay.fire_copy(AudioMsgId::Type::Song);
+	}
+	return audioId;
+}
+
 void Instance::playPause(
 		const AudioMsgId &audioId,
 		std::optional<PlaylistContext> context) {
@@ -1020,13 +1057,21 @@ void Instance::playPause(
 
 void Instance::playStreamed(
 		const AudioMsgId &audioId,
-		std::shared_ptr<Streaming::Document> shared) {
-	Expects(audioId.audio() != nullptr);
+		std::shared_ptr<Streaming::Document> shared,
+		crl::time startPosition,
+		bool startPaused,
+		crl::time durationOverride) {
+	Expects(audioId.audio() != nullptr || audioId.externalPlayId() != 0);
 
 	const auto data = getData(audioId.type());
 	Assert(data != nullptr);
 
 	clearStreamed(data, data->current.audio() != audioId.audio());
+	if (!audioId.audio()) {
+		data->current = audioId; // MZGram: ensure trackChanged fires for external song.
+		setHistory(data, nullptr, nullptr);
+		_trackChanged.fire_copy(data->type);
+	}
 	data->streamed = std::make_unique<Streamed>(
 		audioId,
 		std::move(shared));
@@ -1039,14 +1084,19 @@ void Instance::playStreamed(
 		handleStreamingError(data, std::move(error));
 	}, data->streamed->lifetime);
 
-	data->streamed->instance.play(streamingOptions(audioId));
+	data->streamed->instance.play(
+		streamingOptions(audioId, startPosition, durationOverride));
+	if (startPaused && data->streamed->instance.active()) {
+		data->streamed->instance.pause();
+	}
 
 	emitUpdate(audioId.type());
 }
 
 Streaming::PlaybackOptions Instance::streamingOptions(
 		const AudioMsgId &audioId,
-		crl::time position) {
+		crl::time position,
+		crl::time durationOverride) {
 	const auto document = audioId.audio();
 	auto result = Streaming::PlaybackOptions();
 	result.mode = (document && document->isVideoMessage())
@@ -1054,6 +1104,9 @@ Streaming::PlaybackOptions Instance::streamingOptions(
 		: Streaming::Mode::Audio;
 	result.speed = LookupPlaybackSpeed(audioId);
 	result.audioId = audioId;
+	if (durationOverride > 0) {
+		result.durationOverride = durationOverride;
+	}
 	if (position >= 0) {
 		result.position = position;
 	} else if (document) {
@@ -1084,6 +1137,7 @@ void Instance::stop(AudioMsgId::Type type, bool asFinished) {
 		}
 		if (type == AudioMsgId::Type::Song) {
 			_listenTracker->finalize();
+			MZGram::Player::EngineOnSongStopped(); // MZGram
 		}
 		data->resumeOnCallEnd = false;
 		data->resumeOnVoiceEnd = false;
@@ -1321,6 +1375,9 @@ void Instance::resumeSongAfterVoice(bool force) {
 }
 
 bool Instance::next(AudioMsgId::Type type) {
+	if (type == AudioMsgId::Type::Song && MZGram::Player::EngineHandlesSongQueue()) {
+		return MZGram::Player::EngineNext(false); // MZGram
+	}
 	if (const auto data = getData(type)) {
 		return moveInPlaylist(data, 1, false);
 	}
@@ -1328,6 +1385,9 @@ bool Instance::next(AudioMsgId::Type type) {
 }
 
 bool Instance::previous(AudioMsgId::Type type) {
+	if (type == AudioMsgId::Type::Song && MZGram::Player::EngineHandlesSongQueue()) {
+		return MZGram::Player::EnginePrevious(); // MZGram
+	}
 	if (const auto data = getData(type)) {
 		return moveInPlaylist(data, -1, false);
 	}
@@ -1573,9 +1633,19 @@ void Instance::emitUpdate(AudioMsgId::Type type, CheckCallback check) {
 		_updatedNotifier.fire_copy({state});
 		if (data->isPlaying && state.state == State::StoppedAtEnd) {
 			if (repeat(data) == RepeatMode::One) {
-				play(data->current);
+				if (type == AudioMsgId::Type::Song
+					&& MZGram::Player::EngineHandlesSongQueue()) {
+					MZGram::Player::EngineNext(true); // MZGram
+				} else {
+					play(data->current);
+				}
 			} else if (OptionDisableAutoplayNext.value()) {
 				finished = true;
+			} else if (type == AudioMsgId::Type::Song
+				&& MZGram::Player::EngineHandlesSongQueue()) {
+				if (!MZGram::Player::EngineNext(true)) { // MZGram
+					finished = true;
+				}
 			} else if (!moveInPlaylist(data, 1, true)) {
 				finished = true;
 			}
@@ -1702,6 +1772,15 @@ void Instance::handleStreamingError(
 
 	const auto document = data->streamed->id.audio();
 	const auto contextId = data->streamed->id.contextId();
+	if (!document) {
+		// MZGram: external track error (missing/corrupted file or stream error).
+		emitUpdate(data->type);
+		if (data->streamed && data->streamed->instance.player().failed()) {
+			clearStreamed(data);
+		}
+		MZGram::Player::EngineOnExternalStreamingError();
+		return;
+	}
 	if (error == Streaming::Error::NotStreamable
 		&& !document->isVideoMessage()) {
 		DocumentSaveClickHandler::SaveAndTrack(
