@@ -1,0 +1,693 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#include "mzgram/mzgram_player_downloads.h"
+
+#include "core/core_settings.h"
+#include "mzgram/mzgram_options.h"
+#include "mzgram/mzgram_player_engine.h"
+#include "mzgram/mzgram_player_library.h"
+#include "mzgram/mzgram_player_youtube.h"
+#include "mzgram/mzgram_player_youtube_rules.h"
+
+#include <crl/crl_async.h>
+#include <crl/crl_on_main.h>
+
+#include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QSaveFile>
+#include <QtCore/QUrl>
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkReply>
+#include <QtNetwork/QNetworkRequest>
+
+#include <algorithm>
+
+namespace MZGram::Player {
+namespace {
+
+constexpr auto kMaxCoverBytes = 2 * 1024 * 1024;
+constexpr auto kDownloadTimeoutMs = 30000;
+
+std::unique_ptr<DownloadManager> SingleDownloads;
+
+[[nodiscard]] bool IsActiveStatus(DownloadStatus status) {
+	return status == DownloadStatus::Resolving
+		|| status == DownloadStatus::Downloading
+		|| status == DownloadStatus::Tagging;
+}
+
+} // namespace
+
+DownloadManager &DownloadManager::Instance() {
+	if (!SingleDownloads) {
+		SingleDownloads = std::make_unique<DownloadManager>();
+	}
+	return *SingleDownloads;
+}
+
+void DownloadManager::Shutdown() {
+	SingleDownloads.reset();
+}
+
+DownloadManager::DownloadManager() = default;
+
+DownloadManager::~DownloadManager() {
+	for (auto &[id, tr] : _active) {
+		tr->canceled = true;
+		if (tr->audioReply) {
+			tr->audioReply->abort();
+			tr->audioReply->deleteLater();
+			tr->audioReply = nullptr;
+		}
+		if (tr->coverReply) {
+			tr->coverReply->abort();
+			tr->coverReply->deleteLater();
+			tr->coverReply = nullptr;
+		}
+		if (tr->file) {
+			tr->file->close();
+			tr->file.reset();
+		}
+		if (!tr->partPath.isEmpty()) {
+			QFile::remove(tr->partPath);
+		}
+	}
+	_active.clear();
+}
+
+QString DownloadManager::registryPath() const {
+	return cWorkingDir() + u"tdata/mzgram_yt_downloads.json"_q;
+}
+
+void DownloadManager::ensureLoaded() {
+	if (_loaded || _demoMode) {
+		return;
+	}
+	_loaded = true;
+	loadRegistry();
+}
+
+void DownloadManager::loadRegistry() {
+	QFile f(registryPath());
+	if (!f.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	_registry.parse(f.readAll());
+}
+
+void DownloadManager::saveRegistry() const {
+	if (_demoMode) {
+		return;
+	}
+	const auto path = registryPath();
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	QSaveFile f(path);
+	if (f.open(QIODevice::WriteOnly)) {
+		f.write(_registry.serialize());
+		f.commit();
+	}
+}
+
+QString DownloadManager::downloadedPath(const QString &videoId) {
+	if (videoId.isEmpty()) {
+		return QString();
+	}
+	ensureLoaded();
+	return _registry.findPath(videoId, /*checkDisk=*/true);
+}
+
+bool DownloadManager::isDownloaded(const QString &videoId) {
+	return !downloadedPath(videoId).isEmpty();
+}
+
+bool DownloadManager::isDownloadedPath(const QString &filePath) {
+	if (filePath.isEmpty()) {
+		return false;
+	}
+	ensureLoaded();
+	return !_registry.findVideoIdByPath(filePath).isEmpty();
+}
+
+bool DownloadManager::deleteDownloadedFile(const QString &filePath) {
+	if (filePath.isEmpty()) {
+		return false;
+	}
+	ensureLoaded();
+	const auto removed = !QFileInfo::exists(filePath) || QFile::remove(filePath);
+	if (!removed) {
+		return false;
+	}
+	const auto vid = _registry.findVideoIdByPath(filePath);
+	_registry.unregisterFilePath(filePath);
+	saveRegistry();
+	if (!vid.isEmpty()) {
+		_items.erase(
+			std::remove_if(_items.begin(), _items.end(), [&](const DownloadItem &it) {
+				return it.videoId == vid && it.status == DownloadStatus::Done;
+			}),
+			_items.end());
+	}
+	Library::Instance().rescan();
+	_changes.fire({});
+	return true;
+}
+
+DownloadItem *DownloadManager::findItem(const QString &videoId) {
+	for (auto &item : _items) {
+		if (item.videoId == videoId) {
+			return &item;
+		}
+	}
+	return nullptr;
+}
+
+int DownloadManager::activeCount() const {
+	auto count = 0;
+	for (const auto &item : _items) {
+		if (IsActiveStatus(item.status)) {
+			++count;
+		}
+	}
+	return count;
+}
+
+EnqueueDownloadResult DownloadManager::enqueue(const QueueTrack &track) {
+	ensureLoaded();
+	const auto videoId = track.videoId.trimmed();
+	if (!track.isYouTube() || videoId.size() != 11) {
+		return EnqueueDownloadResult::Invalid;
+	}
+	if (!downloadedPath(videoId).isEmpty()) {
+		return EnqueueDownloadResult::AlreadyDownloaded;
+	}
+	if (!MZGram::PlayerYouTube()) {
+		return EnqueueDownloadResult::Disabled;
+	}
+	if (auto *existing = findItem(videoId)) {
+		if (existing->status == DownloadStatus::Queued
+			|| IsActiveStatus(existing->status)) {
+			return EnqueueDownloadResult::AlreadyQueued;
+		}
+		existing->status = DownloadStatus::Queued;
+		existing->progress = 0;
+		existing->receivedBytes = 0;
+		existing->totalBytes = 0;
+		existing->error.clear();
+		existing->savedPath.clear();
+	} else {
+		_items.insert(_items.begin(), DownloadItem{
+			.videoId = videoId,
+			.title = track.displayTitle(),
+			.artist = track.displayArtist(),
+			.album = track.album,
+			.durationSec = int(track.durationMs / 1000),
+			.coverUrl = track.coverUrl,
+			.status = DownloadStatus::Queued,
+		});
+	}
+	_changes.fire({});
+	pumpQueue();
+	return EnqueueDownloadResult::Started;
+}
+
+DownloadManager::BatchResult DownloadManager::enqueueBatch(
+		const std::vector<QueueTrack> &tracks) {
+	auto result = BatchResult();
+	for (const auto &track : tracks) {
+		if (!track.isYouTube()) {
+			continue;
+		}
+		switch (enqueue(track)) {
+		case EnqueueDownloadResult::Started:
+			++result.started;
+			break;
+		case EnqueueDownloadResult::AlreadyDownloaded:
+			++result.alreadyDownloaded;
+			break;
+		case EnqueueDownloadResult::AlreadyQueued:
+			++result.alreadyQueued;
+			break;
+		case EnqueueDownloadResult::Disabled:
+			result.disabled = true;
+			return result;
+		case EnqueueDownloadResult::Invalid:
+			break;
+		}
+	}
+	return result;
+}
+
+void DownloadManager::cancel(const QString &videoId) {
+	if (_active.contains(videoId)) {
+		abortTransfer(videoId, DownloadStatus::Canceled, QString());
+		pumpQueue();
+		return;
+	}
+	if (auto *item = findItem(videoId)) {
+		if (item->status == DownloadStatus::Queued) {
+			item->status = DownloadStatus::Canceled;
+			item->progress = 0;
+			_changes.fire({});
+		}
+	}
+}
+
+void DownloadManager::retry(const QString &videoId) {
+	if (!MZGram::PlayerYouTube()) {
+		return;
+	}
+	if (auto *item = findItem(videoId)) {
+		if (item->status == DownloadStatus::Failed
+			|| item->status == DownloadStatus::Canceled) {
+			item->status = DownloadStatus::Queued;
+			item->progress = 0;
+			item->receivedBytes = 0;
+			item->totalBytes = 0;
+			item->error.clear();
+			_changes.fire({});
+			pumpQueue();
+		}
+	}
+}
+
+void DownloadManager::removeFinished(const QString &videoId) {
+	_items.erase(
+		std::remove_if(_items.begin(), _items.end(), [&](const DownloadItem &it) {
+			return it.videoId == videoId
+				&& (it.status == DownloadStatus::Done
+					|| it.status == DownloadStatus::Failed
+					|| it.status == DownloadStatus::Canceled);
+		}),
+		_items.end());
+	_changes.fire({});
+}
+
+void DownloadManager::clearFinished() {
+	_items.erase(
+		std::remove_if(_items.begin(), _items.end(), [](const DownloadItem &it) {
+			return it.status == DownloadStatus::Done
+				|| it.status == DownloadStatus::Failed
+				|| it.status == DownloadStatus::Canceled;
+		}),
+		_items.end());
+	_changes.fire({});
+}
+
+void DownloadManager::setDemoDownloads(std::vector<DownloadItem> items) {
+	_demoMode = true;
+	_items = std::move(items);
+	_changes.fire({});
+}
+
+void DownloadManager::clearDemoDownloads() {
+	if (!_demoMode) {
+		return;
+	}
+	_demoMode = false;
+	_items.clear();
+	_loaded = false;
+	ensureLoaded();
+	_changes.fire({});
+}
+
+void DownloadManager::pumpQueue() {
+	if (_demoMode || !MZGram::PlayerYouTube()) {
+		return;
+	}
+	auto running = activeCount();
+	if (running >= kMaxConcurrent) {
+		return;
+	}
+	// Pick oldest queued items first (tail of _items since new items prepend).
+	for (auto i = int(_items.size()) - 1; i >= 0 && running < kMaxConcurrent; --i) {
+		if (_items[i].status == DownloadStatus::Queued) {
+			const auto vid = _items[i].videoId;
+			startItem(vid);
+			++running;
+		}
+	}
+}
+
+void DownloadManager::startItem(const QString &videoId) {
+	auto *item = findItem(videoId);
+	if (!item) {
+		return;
+	}
+	item->status = DownloadStatus::Resolving;
+	item->progress = 0;
+	item->error.clear();
+	_changes.fire({});
+
+	YouTubeClient::Instance().resolveStream(
+		videoId,
+		/*preferMp4=*/true,
+		/*forceFresh=*/false,
+		crl::guard(this, [=](YouTubeStream stream) {
+			auto *it = findItem(videoId);
+			if (!it || it->status != DownloadStatus::Resolving) {
+				pumpQueue();
+				return;
+			}
+			const auto ext = stream.mimeType.contains(u"webm"_q, Qt::CaseInsensitive)
+				? u"webm"_q
+				: u"m4a"_q;
+			startTransfer(
+				videoId,
+				stream.url,
+				stream.userAgent,
+				ext,
+				stream.contentLength);
+		}),
+		crl::guard(this, [=](QString error) {
+			finishWithError(videoId, error);
+		}));
+}
+
+void DownloadManager::startTransfer(
+		const QString &videoId,
+		const QString &streamUrl,
+		const QString &userAgent,
+		const QString &ext,
+		qint64 expectedBytes) {
+	auto *item = findItem(videoId);
+	if (!item || item->status != DownloadStatus::Resolving) {
+		return;
+	}
+	if (!_network) {
+		_network = std::make_shared<QNetworkAccessManager>();
+	}
+	const auto folder = Library::Instance().downloadsFolder();
+	if (!QDir().mkpath(folder)) {
+		finishWithError(videoId, u"Cannot create downloads folder"_q);
+		return;
+	}
+
+	const auto finalPath = BuildUniqueDownloadPath(
+		folder,
+		item->artist,
+		item->title,
+		ext,
+		videoId,
+		_registry.records());
+	const auto partPath = folder
+		+ u"/.mzdl_"_q
+		+ videoId
+		+ u"_"_q
+		+ QString::number(++_tempCounter)
+		+ u".part"_q;
+
+	auto transfer = std::make_unique<ActiveTransfer>();
+	transfer->videoId = videoId;
+	transfer->partPath = partPath;
+	transfer->finalPath = finalPath;
+	transfer->ext = ext;
+	transfer->userAgent = userAgent;
+	transfer->expectedBytes = expectedBytes;
+	transfer->file = std::make_unique<QFile>(partPath);
+	if (!transfer->file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		finishWithError(videoId, u"Cannot open temporary file"_q);
+		return;
+	}
+
+	item->status = DownloadStatus::Downloading;
+	item->totalBytes = std::max<qint64>(0, expectedBytes);
+	item->receivedBytes = 0;
+	item->progress = 0;
+	_changes.fire({});
+
+	auto req = QNetworkRequest(QUrl(streamUrl));
+	req.setAttribute(
+		QNetworkRequest::RedirectPolicyAttribute,
+		QNetworkRequest::NoLessSafeRedirectPolicy);
+	req.setTransferTimeout(kDownloadTimeoutMs);
+	if (!userAgent.isEmpty()) {
+		req.setRawHeader("User-Agent", userAgent.toUtf8());
+	}
+	auto *reply = _network->get(req);
+	transfer->audioReply = reply;
+
+	// Fetch cover art in parallel for m4a/mp3 tagging.
+	if (!item->coverUrl.isEmpty() && ext == u"m4a"_q) {
+		transfer->coverDone = false;
+		auto coverReq = QNetworkRequest(QUrl(UpgradeYouTubeThumbnailUrl(item->coverUrl)));
+		coverReq.setAttribute(
+			QNetworkRequest::RedirectPolicyAttribute,
+			QNetworkRequest::NoLessSafeRedirectPolicy);
+		coverReq.setTransferTimeout(15000);
+		auto *coverReply = _network->get(coverReq);
+		transfer->coverReply = coverReply;
+		QObject::connect(
+			coverReply,
+			&QNetworkReply::finished,
+			coverReply,
+			crl::guard(this, [=, this] {
+				const auto guard = base::make_weak(this);
+				auto bytes = QByteArray();
+				if (coverReply->error() == QNetworkReply::NoError) {
+					const auto data = coverReply->readAll();
+					if (data.size() > 16 && data.size() <= kMaxCoverBytes) {
+						bytes = data;
+					}
+				}
+				coverReply->deleteLater();
+				if (!guard) {
+					return;
+				}
+				const auto it = _active.find(videoId);
+				if (it != _active.end()) {
+					it->second->coverReply = nullptr;
+					it->second->coverBytes = std::move(bytes);
+					it->second->coverDone = true;
+					maybeFinalizeTransfer(videoId);
+				}
+			}));
+	}
+
+	auto *rawTransfer = transfer.get();
+	_active.emplace(videoId, std::move(transfer));
+
+	QObject::connect(
+		reply,
+		&QNetworkReply::readyRead,
+		reply,
+		crl::guard(this, [=, this] {
+			const auto it = _active.find(videoId);
+			if (it == _active.end() || it->second->canceled || it->second->writeFailed) {
+				return;
+			}
+			const auto chunk = reply->readAll();
+			if (chunk.isEmpty()) {
+				return;
+			}
+			if (!it->second->file
+				|| it->second->file->write(chunk) != chunk.size()) {
+				it->second->writeFailed = true;
+				abortTransfer(
+					videoId,
+					DownloadStatus::Failed,
+					u"Disk write failed (out of space?)"_q);
+				pumpQueue();
+				return;
+			}
+			if (auto *di = findItem(videoId)) {
+				di->receivedBytes += chunk.size();
+				const auto headerLen = reply->header(
+					QNetworkRequest::ContentLengthHeader).toLongLong();
+				if (headerLen > 0) {
+					di->totalBytes = headerLen;
+					it->second->expectedBytes = headerLen;
+				}
+				if (di->totalBytes > 0) {
+					di->progress = std::clamp(
+						int((di->receivedBytes * 100) / di->totalBytes),
+						0,
+						99);
+				}
+				_changes.fire({});
+			}
+		}));
+
+	QObject::connect(
+		reply,
+		&QNetworkReply::finished,
+		reply,
+		crl::guard(this, [=, this] {
+			const auto status = reply->attribute(
+				QNetworkRequest::HttpStatusCodeAttribute).toInt();
+			const auto err = reply->error();
+			const auto errStr = reply->errorString();
+			const auto headerLen = reply->header(
+				QNetworkRequest::ContentLengthHeader).toLongLong();
+			const auto tail = reply->readAll();
+			reply->deleteLater();
+
+			const auto it = _active.find(videoId);
+			if (it == _active.end()) {
+				return;
+			}
+			it->second->audioReply = nullptr;
+			if (it->second->canceled || it->second->writeFailed) {
+				return;
+			}
+			if (!tail.isEmpty() && it->second->file) {
+				if (it->second->file->write(tail) != tail.size()) {
+					it->second->writeFailed = true;
+					abortTransfer(
+						videoId,
+						DownloadStatus::Failed,
+						u"Disk write failed"_q);
+					pumpQueue();
+					return;
+				}
+			}
+			if (it->second->file) {
+				it->second->file->flush();
+				it->second->file->close();
+			}
+			if (err != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+				abortTransfer(
+					videoId,
+					DownloadStatus::Failed,
+					errStr.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : errStr);
+				pumpQueue();
+				return;
+			}
+			if (headerLen > 0) {
+				it->second->expectedBytes = headerLen;
+			}
+			it->second->audioDone = true;
+			maybeFinalizeTransfer(videoId);
+		}));
+	Q_UNUSED(rawTransfer);
+}
+
+void DownloadManager::maybeFinalizeTransfer(const QString &videoId) {
+	const auto it = _active.find(videoId);
+	if (it == _active.end()) {
+		return;
+	}
+	auto &tr = *it->second;
+	if (!tr.audioDone || !tr.coverDone || tr.canceled || tr.writeFailed) {
+		return;
+	}
+	auto *di = findItem(videoId);
+	if (!di) {
+		abortTransfer(videoId, DownloadStatus::Canceled, QString());
+		pumpQueue();
+		return;
+	}
+	di->status = DownloadStatus::Tagging;
+	di->progress = 99;
+	_changes.fire({});
+
+	const auto partPath = tr.partPath;
+	const auto finalPath = tr.finalPath;
+	const auto expectedBytes = tr.expectedBytes;
+	const auto tags = AudioTagData{
+		.title = di->title,
+		.artist = di->artist,
+		.album = di->album,
+		.coverBytes = tr.coverBytes,
+	};
+	const auto record = DownloadedRecord{
+		.videoId = videoId,
+		.filePath = finalPath,
+		.title = di->title,
+		.artist = di->artist,
+		.album = di->album,
+		.durationSec = di->durationSec,
+		.addedAtMs = QDateTime::currentMSecsSinceEpoch(),
+	};
+
+	// Transfer ownership of temp cleanup to background finalizer.
+	tr.partPath.clear();
+	_active.erase(it);
+
+	const auto weak = base::make_weak(this);
+	crl::async([=] {
+		auto err = QString();
+		const auto ok = FinalizeAtomicDownload(
+			partPath,
+			finalPath,
+			expectedBytes,
+			tags,
+			&err);
+		crl::on_main([=] {
+			if (!weak) {
+				return;
+			}
+			if (!ok) {
+				finishWithError(videoId, err);
+				return;
+			}
+			_registry.registerRecord(record);
+			saveRegistry();
+			if (auto *item = findItem(videoId)) {
+				item->status = DownloadStatus::Done;
+				item->progress = 100;
+				item->savedPath = finalPath;
+				item->error.clear();
+			}
+			Library::Instance().rescan();
+			_changes.fire({});
+			pumpQueue();
+		});
+	});
+}
+
+void DownloadManager::abortTransfer(
+		const QString &videoId,
+		DownloadStatus nextStatus,
+		const QString &error) {
+	if (const auto it = _active.find(videoId); it != _active.end()) {
+		auto tr = std::move(it->second);
+		_active.erase(it);
+		tr->canceled = true;
+		if (tr->audioReply) {
+			tr->audioReply->abort();
+			tr->audioReply->deleteLater();
+			tr->audioReply = nullptr;
+		}
+		if (tr->coverReply) {
+			tr->coverReply->abort();
+			tr->coverReply->deleteLater();
+			tr->coverReply = nullptr;
+		}
+		if (tr->file) {
+			tr->file->close();
+			tr->file.reset();
+		}
+		if (!tr->partPath.isEmpty()) {
+			QFile::remove(tr->partPath);
+		}
+	}
+	if (auto *item = findItem(videoId)) {
+		item->status = nextStatus;
+		item->error = error;
+		if (nextStatus != DownloadStatus::Done) {
+			item->progress = 0;
+		}
+	}
+	_changes.fire({});
+}
+
+void DownloadManager::finishWithError(
+		const QString &videoId,
+		const QString &error) {
+	if (auto *item = findItem(videoId)) {
+		item->status = DownloadStatus::Failed;
+		item->error = error;
+		item->progress = 0;
+	}
+	_changes.fire({});
+	pumpQueue();
+}
+
+} // namespace MZGram::Player

@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mzgram/mzgram_player_widgets.h"
 
+#include "api/api_sending.h"
+#include "apiwrap.h"
+#include "boxes/share_box.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/file_utilities.h"
@@ -14,9 +17,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
 #include "data/data_peer.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
+#include "data/data_thread.h"
+#include "data/data_user.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "history/history_item_helpers.h"
 #include "history/view/media/history_view_save_document_action.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
@@ -27,11 +34,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_instance.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_player_controls.h"
+#include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_track_info.h"
+#include "storage/localimageloader.h"
+#include "storage/storage_media_prepare.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/chat/attach/attach_prepare.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/image/image.h"
 #include "ui/image/image_prepare.h"
@@ -40,6 +51,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/format_song_document_name.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_options.h"
+#include "ui/toast/toast.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
@@ -48,11 +60,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/tooltip.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 #include "styles/style_media_player.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_mzgram_player.h"
 #include "styles/style_widgets.h"
+
+#include <QtCore/QFileInfo>
+#include <QtGui/QGuiApplication>
 
 #include <array>
 
@@ -373,6 +389,151 @@ void ShowDeletePlaylistBox(
 	}));
 }
 
+void TriggerDownloadTrack(
+		not_null<Window::SessionController*> controller,
+		const QueueTrack &track) {
+	switch (DownloadManager::Instance().enqueue(track)) {
+	case EnqueueDownloadResult::Started:
+		controller->showToast(TrNow("player_download_started"));
+		break;
+	case EnqueueDownloadResult::AlreadyDownloaded:
+		controller->showToast(TrNow("player_already_downloaded"));
+		break;
+	case EnqueueDownloadResult::AlreadyQueued:
+		controller->showToast(TrNow("player_download_in_queue"));
+		break;
+	case EnqueueDownloadResult::Disabled:
+		controller->showToast(TrNow("player_yt_disabled"));
+		break;
+	case EnqueueDownloadResult::Invalid:
+		break;
+	}
+}
+
+void TriggerDownloadTracks(
+		not_null<Window::SessionController*> controller,
+		const std::vector<QueueTrack> &tracks) {
+	const auto res = DownloadManager::Instance().enqueueBatch(tracks);
+	if (res.disabled) {
+		controller->showToast(TrNow("player_yt_disabled"));
+	} else if (res.started > 0) {
+		controller->showToast(TrNow("player_downloads_started").arg(res.started));
+	} else if (res.alreadyDownloaded > 0) {
+		controller->showToast(TrNow("player_already_downloaded"));
+	} else if (res.alreadyQueued > 0) {
+		controller->showToast(TrNow("player_download_in_queue"));
+	}
+}
+
+void ForwardLocalFileToTelegram(
+		not_null<Window::SessionController*> controller,
+		const QString &filePath) {
+	if (filePath.isEmpty() || !QFileInfo::exists(filePath)) {
+		return;
+	}
+	const auto show = controller->uiShow();
+	const auto box = std::make_shared<base::weak_qptr<Ui::BoxContent>>();
+	const auto sending = std::make_shared<bool>(false);
+	const auto countMessages = [](const TextWithTags &comment) {
+		return comment.empty() ? 1 : 2;
+	};
+	auto submitCallback = [=](
+			std::vector<not_null<::Data::Thread*>> &&result,
+			Fn<bool()> checkPaid,
+			TextWithTags &&comment,
+			Api::SendOptions options,
+			::Data::ForwardOptions) {
+		if (*sending || result.empty()) {
+			return;
+		}
+		const auto error = GetErrorForSending(
+			result,
+			{ .text = &comment, .messagesCount = countMessages(comment) });
+		if (error.error) {
+			if (const auto weak = *box) {
+				weak->getDelegate()->show(
+					MakeSendErrorBox(error, result.size() > 1));
+			}
+			return;
+		} else if (!checkPaid()) {
+			return;
+		}
+		*sending = true;
+		auto &session = show->session();
+		auto &api = session.api();
+		for (const auto &thread : result) {
+			auto action = Api::SendAction(thread, options);
+			action.clearDraft = false;
+			if (!comment.empty()) {
+				auto message = Api::MessageToSend(action);
+				message.textWithTags = comment;
+				api.sendMessage(std::move(message));
+			}
+			auto list = Storage::PrepareMediaList(
+				QStringList{ filePath },
+				st::sendMediaPreviewSize,
+				session.premium());
+			if (!list.files.empty()) {
+				api.sendFiles(
+					std::move(list),
+					SendMediaType::File,
+					nullptr,
+					std::move(action));
+			}
+		}
+		if (*box) {
+			(*box)->closeBox();
+		}
+		show->showToast(TrNow("player_sent_to_chat"));
+	};
+	auto filterCallback = [](not_null<::Data::Thread*> thread) {
+		if (const auto user = thread->peer()->asUser()) {
+			if (user->canSendIgnoreMoneyRestrictions()) {
+				return true;
+			}
+		}
+		return ::Data::CanSend(thread, ChatRestriction::SendOther);
+	};
+	*box = show->show(
+		Box<ShareBox>(ShareBox::Descriptor{
+			.session = &show->session(),
+			.countMessagesCallback = countMessages,
+			.submitCallback = std::move(submitCallback),
+			.filterCallback = std::move(filterCallback),
+			.titleOverride = Tr("player_forward_to_telegram"),
+			.moneyRestrictionError = ShareMessageMoneyRestrictionError(),
+		}),
+		Ui::LayerOption::KeepOther,
+		anim::type::normal);
+}
+
+void ShowDeleteDownloadedTrackBox(
+		not_null<Window::SessionController*> controller,
+		const QString &filePath,
+		const QString &trackTitle,
+		Fn<void()> done) {
+	if (filePath.isEmpty()) {
+		return;
+	}
+	controller->show(Ui::MakeConfirmBox({
+		.text = TrNow("player_delete_file_confirm").arg(trackTitle),
+		.confirmed = [=](Fn<void()> close) {
+			const auto ok = DownloadManager::Instance().deleteDownloadedFile(
+				filePath);
+			close();
+			if (ok) {
+				controller->showToast(TrNow("player_file_deleted"));
+				if (done) {
+					done();
+				}
+			}
+		},
+		.confirmText = Tr("player_delete_from_pc"),
+		.cancelText = Tr("button_cancel"),
+		.confirmStyle = &st::attentionBoxButton,
+	}));
+}
+
 void FillQueueTrackMenu(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<Window::SessionController*> controller,
@@ -422,15 +583,60 @@ void FillQueueTrackMenu(
 		std::move(sub),
 		&st::menuIconSoundAdd);
 
-	if (!track.localPath.isEmpty() && QFileInfo::exists(track.localPath)) {
+	// YouTube download & downloaded file actions.
+	if (track.isYouTube()) {
+		const auto dlPath = DownloadManager::Instance().downloadedPath(
+			track.videoId);
+		menu->addAction(
+			TrNow("player_download"),
+			crl::guard(controller, [=] {
+				TriggerDownloadTrack(controller, track);
+			}),
+			&st::menuIconDownload);
+		if (!dlPath.isEmpty()) {
+			menu->addAction(
+				TrNow("player_show_in_folder"),
+				[=] { File::ShowInFolder(dlPath); },
+				&st::menuIconShowInFolder);
+			menu->addAction(
+				TrNow("player_forward_to_telegram"),
+				crl::guard(controller, [=] {
+					ForwardLocalFileToTelegram(controller, dlPath);
+				}),
+				&st::menuIconForward);
+			const auto title = track.displayTitle();
+			menu->addAction(
+				TrNow("player_delete_from_pc"),
+				crl::guard(controller, [=] {
+					ShowDeleteDownloadedTrackBox(controller, dlPath, title);
+				}),
+				&st::menuIconDelete);
+		}
+	} else if (!track.localPath.isEmpty() && QFileInfo::exists(track.localPath)) {
 		const auto localPath = track.localPath;
 		menu->addAction(
 			TrNow("player_show_in_folder"),
 			[=] { File::ShowInFolder(localPath); },
 			&st::menuIconShowInFolder);
+		menu->addAction(
+			TrNow("player_forward_to_telegram"),
+			crl::guard(controller, [=] {
+				ForwardLocalFileToTelegram(controller, localPath);
+			}),
+			&st::menuIconForward);
+		if (DownloadManager::Instance().isDownloadedPath(localPath)) {
+			const auto title = track.displayTitle();
+			menu->addAction(
+				TrNow("player_delete_from_pc"),
+				crl::guard(controller, [=] {
+					ShowDeleteDownloadedTrackBox(controller, localPath, title);
+				}),
+				&st::menuIconDelete);
+		}
 	}
 	if (track.isTelegram()) {
 		if (const auto tg = Engine::Instance().telegramAudioId(track)) {
+			const auto item = TrackItem(tg);
 			if (TrackPeer(tg)) {
 				menu->addAction(
 					TrNow("player_to_message"),
@@ -438,6 +644,35 @@ void FillQueueTrackMenu(
 						ShowTrackInChat(controller, tg);
 					}),
 					&st::menuIconShowInChat);
+			}
+			if (item) {
+				const auto restricted = !item->history()->peer->allowsForwarding()
+					|| item->forbidsForward()
+					|| item->forbidsSaving();
+				if (!restricted
+					&& (&item->history()->session() == &controller->session())) {
+					menu->addAction(
+						TrNow("player_forward_to_telegram"),
+						crl::guard(controller, [=] {
+							if (const auto it = TrackItem(tg)) {
+								FastShareMessage(controller, it);
+							}
+						}),
+						&st::menuIconForward);
+					menu->addAction(
+						TrNow("player_save_to_saved"),
+						crl::guard(controller, [=] {
+							if (const auto it = TrackItem(tg)) {
+								FastShareMessageToSelf(controller->uiShow(), it);
+							}
+						}),
+						&st::menuIconSavedMessages);
+					HistoryView::AddSaveDocumentAction(
+						Ui::Menu::CreateAddActionCallback(menu),
+						item,
+						tg.audio(),
+						controller);
+				}
 			}
 		}
 	}
@@ -1011,6 +1246,8 @@ void TrackList::setTracks(std::vector<AudioMsgId> tracks) {
 	_activeQueueIndex = -1;
 	_tracks = std::move(tracks);
 	_rows.clear();
+	_checked.clear();
+	_lastCheckedAnchor = -1;
 	_selected = _pressed = _dragging = _dropTarget = -1;
 	setCursor(style::cur_default);
 
@@ -1044,6 +1281,8 @@ void TrackList::setQueueTracks(std::vector<QueueTrack> tracks, int activeIndex) 
 	_queueTracks = std::move(tracks);
 	_activeQueueIndex = activeIndex;
 	_rows.clear();
+	_checked.clear();
+	_lastCheckedAnchor = -1;
 	_selected = _pressed = _dragging = _dropTarget = -1;
 	setCursor(style::cur_default);
 	updateAccessibleName();
@@ -1058,6 +1297,8 @@ void TrackList::clearTracks() {
 	_queueTracks.clear();
 	_activeQueueIndex = -1;
 	_rows.clear();
+	_checked.clear();
+	_lastCheckedAnchor = -1;
 	_current = AudioMsgId();
 	_selected = _pressed = _dragging = _dropTarget = -1;
 	_menu = nullptr;
@@ -1065,6 +1306,56 @@ void TrackList::clearTracks() {
 		resizeToWidth(width());
 	}
 	update();
+}
+
+void TrackList::setSelectionMode(bool enabled) {
+	if (_selectionMode == enabled) {
+		return;
+	}
+	_selectionMode = enabled;
+	if (!enabled && !_checked.empty()) {
+		_checked.clear();
+		_lastCheckedAnchor = -1;
+	}
+	update();
+	_selectionChanges.fire({});
+}
+
+void TrackList::clearSelection() {
+	if (!_selectionMode && _checked.empty()) {
+		return;
+	}
+	_selectionMode = false;
+	_checked.clear();
+	_lastCheckedAnchor = -1;
+	update();
+	_selectionChanges.fire({});
+}
+
+void TrackList::toggleChecked(int index) {
+	if (index < 0 || index >= itemCount()) {
+		return;
+	}
+	if (_checked.contains(index)) {
+		_checked.remove(index);
+	} else {
+		_checked.emplace(index);
+	}
+	_lastCheckedAnchor = index;
+	update();
+	_selectionChanges.fire({});
+}
+
+std::vector<int> TrackList::selectedIndices() const {
+	auto out = std::vector<int>();
+	out.reserve(_checked.size());
+	for (const auto idx : _checked) {
+		if (idx >= 0 && idx < itemCount()) {
+			out.push_back(idx);
+		}
+	}
+	std::sort(out.begin(), out.end());
+	return out;
 }
 
 void TrackList::setChatsShown(bool shown) {
@@ -1238,6 +1529,8 @@ void TrackList::paintRow(QPainter &p, int index) {
 	const auto selected = (_menu || _pressed >= 0)
 		? (index == ((_pressed >= 0) ? _pressed : _selected))
 		: (index == _selected);
+	const auto checked = _checked.contains(index);
+	const auto inSelect = selectionMode();
 	const auto outerw = width();
 	const auto s = _scheme;
 	const auto fg = s ? ToColor(s->onSurface) : st::windowFg->c;
@@ -1254,10 +1547,13 @@ void TrackList::paintRow(QPainter &p, int index) {
 	const auto overBg = s
 		? ToColor(s->onSurface, 0.08)
 		: st::windowBgOver->c;
-	if (current || selected) {
+	const auto checkedBg = s
+		? ToColor(s->primaryContainer, 0.55)
+		: st::lightButtonBgOver->c;
+	if (checked || current || selected) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(current ? currentBg : overBg);
+		p.setBrush(checked ? checkedBg : (current ? currentBg : overBg));
 		p.drawRoundedRect(
 			QRect(0, 0, outerw, rowHeight()),
 			s ? st::mzPlayerRowRadius : st::mzPlayerRadius,
@@ -1266,9 +1562,33 @@ void TrackList::paintRow(QPainter &p, int index) {
 
 	const auto padding = st::mzPlayerRowPadding;
 	const auto skip = st::mzPlayerRowSkip;
+	const auto checkGap = inSelect ? (style::ConvertScale(20) + skip) : 0;
+	if (inSelect) {
+		auto hq = PainterHighQualityEnabler(p);
+		const auto boxSize = style::ConvertScale(18);
+		const auto boxRect = style::rtlrect(
+			padding,
+			(rowHeight() - boxSize) / 2,
+			boxSize,
+			boxSize,
+			outerw);
+		if (checked) {
+			p.setPen(Qt::NoPen);
+			p.setBrush(s ? ToColor(s->primary) : st::windowActiveTextFg->c);
+			p.drawRoundedRect(boxRect, style::ConvertScale(5), style::ConvertScale(5));
+			st::menuIconSelect.paintInCenter(
+				p,
+				boxRect,
+				s ? ToColor(s->onPrimary) : st::windowBg->c);
+		} else {
+			p.setPen(QPen(subFg, std::max(1, style::ConvertScale(1))));
+			p.setBrush(Qt::NoBrush);
+			p.drawRoundedRect(boxRect, style::ConvertScale(5), style::ConvertScale(5));
+		}
+	}
 	const auto cover = st::mzPlayerRowCover;
 	const auto coverRect = style::rtlrect(
-		padding,
+		padding + checkGap,
 		(rowHeight() - cover) / 2,
 		cover,
 		cover,
@@ -1291,10 +1611,31 @@ void TrackList::paintRow(QPainter &p, int index) {
 		(rowHeight() - font->height) / 2 + font->ascent,
 		data.duration);
 
-	const auto left = padding + cover + skip;
-	const auto till = _chats
+	auto badgeGap = 0;
+	if (_useQueueTracks && _queueTracks[index].isYouTube()) {
+		const auto &t = _queueTracks[index];
+		if (!t.localPath.isEmpty()
+			|| DownloadManager::Instance().isDownloaded(t.videoId)) {
+			const auto badgeSize = style::ConvertScale(16);
+			const auto badgeX = durationLeft - badgeSize - style::ConvertScale(8);
+			const auto badgeRect = style::rtlrect(
+				badgeX,
+				(rowHeight() - badgeSize) / 2,
+				badgeSize,
+				badgeSize,
+				outerw);
+			st::menuIconDownload.paintInCenter(
+				p,
+				badgeRect,
+				s ? ToColor(s->primary) : st::windowActiveTextFg->c);
+			badgeGap = badgeSize + style::ConvertScale(10);
+		}
+	}
+
+	const auto left = padding + checkGap + cover + skip;
+	const auto till = (_chats
 		? (outerw - padding - st::mzPlayerRowDuration)
-		: durationLeft;
+		: durationLeft) - badgeGap;
 	const auto available = till - skip - left;
 	if (available <= 0) {
 		return;
@@ -1419,6 +1760,24 @@ void TrackList::mouseReleaseEvent(QMouseEvent *e) {
 		return;
 	}
 	if (index >= 0 && index == pressed) {
+		const auto mods = e->modifiers();
+		if (!_queueMode
+			&& ((mods & Qt::ControlModifier)
+				|| (mods & Qt::ShiftModifier)
+				|| selectionMode())) {
+			if ((mods & Qt::ShiftModifier) && _lastCheckedAnchor >= 0) {
+				const auto lo = std::min(_lastCheckedAnchor, index);
+				const auto hi = std::max(_lastCheckedAnchor, index);
+				for (auto i = lo; i <= hi; ++i) {
+					_checked.emplace(i);
+				}
+				update();
+				_selectionChanges.fire({});
+			} else {
+				toggleChecked(index);
+			}
+			return;
+		}
 		if (_useQueueTracks) {
 			if (_playIndex) {
 				_playIndex(index);

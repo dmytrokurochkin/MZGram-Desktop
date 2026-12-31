@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_document.h"
 #include "media/streaming/media_streaming_loader_local.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_rules.h"
@@ -121,6 +122,7 @@ void Engine::Shutdown() {
 		SingleEngine->saveStateNow();
 		SingleEngine.reset();
 	}
+	DownloadManager::Shutdown();
 	YouTubeClient::Shutdown();
 	Library::Shutdown();
 }
@@ -597,6 +599,14 @@ void Engine::startCurrentTrack(crl::time startPosition, bool startPaused) {
 		return;
 	}
 	if (track.isYouTube()) {
+		const auto dlPath = DownloadManager::Instance().downloadedPath(
+			track.videoId);
+		if (!dlPath.isEmpty()) {
+			auto offlineTrack = track;
+			offlineTrack.localPath = dlPath;
+			startLocalTrack(offlineTrack, dlPath, startPosition, startPaused);
+			return;
+		}
 		startYouTubeTrack(track, startPosition, startPaused);
 		return;
 	}

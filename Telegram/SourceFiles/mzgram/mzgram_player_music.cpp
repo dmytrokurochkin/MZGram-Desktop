@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
 #include "mzgram/mzgram_options.h"
+#include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
 #include "mzgram/mzgram_player_library.h"
@@ -851,6 +852,263 @@ int Music::PeerGrid::resizeGetHeight(int newWidth) {
 	return rows ? (rows * (cellHeight + skip) - skip) : 0;
 }
 
+class Music::DownloadsQueueCard final : public Ui::RpWidget {
+public:
+	DownloadsQueueCard(
+		QWidget *parent,
+		Fn<void(QString)> onCancel,
+		Fn<void(QString)> onRetry,
+		Fn<void(QString)> onOpenFolder,
+		Fn<void()> onClearFinished)
+	: RpWidget(parent)
+	, _onCancel(std::move(onCancel))
+	, _onRetry(std::move(onRetry))
+	, _onOpenFolder(std::move(onOpenFolder))
+	, _onClearFinished(std::move(onClearFinished)) {
+		setMouseTracking(true);
+	}
+
+	void setItems(std::vector<DownloadItem> items) {
+		_items = std::move(items);
+		_hoveredBtn = -1;
+		_clearHovered = false;
+		if (width() > 0) {
+			resizeToWidth(width());
+		}
+		update();
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		if (_items.empty()) {
+			return 0;
+		}
+		const auto headerH = style::ConvertScale(36);
+		const auto rowH = style::ConvertScale(52);
+		const auto pad = style::ConvertScale(12);
+		const auto shown = std::min(int(_items.size()), 6);
+		return pad + headerH + shown * rowH + pad;
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		if (_items.empty()) {
+			return;
+		}
+		auto p = QPainter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto w = width();
+		const auto pad = style::ConvertScale(14);
+		const auto radius = st::mzPlayerRadius;
+		const auto mat = Material::Enabled();
+		p.setPen(Qt::NoPen);
+		p.setBrush(mat
+			? Material::Color(Material::Colors().surfaceHigh)
+			: st::windowBgOver->c);
+		p.drawRoundedRect(rect(), radius, radius);
+
+		// Header.
+		const auto headerH = style::ConvertScale(36);
+		p.setFont(st::semiboldFont);
+		p.setPen(st::windowFg);
+		p.drawText(
+			QRect(pad, pad, w - 2 * pad, headerH),
+			TrNow("player_download_queue"),
+			style::al_left);
+
+		// Clear button if any finished/failed/canceled item exists.
+		auto hasFinished = false;
+		for (const auto &it : _items) {
+			if (it.status == DownloadStatus::Done
+				|| it.status == DownloadStatus::Failed
+				|| it.status == DownloadStatus::Canceled) {
+				hasFinished = true;
+				break;
+			}
+		}
+		_clearRect = QRect();
+		if (hasFinished) {
+			const auto clearText = TrNow("player_clear_finished");
+			const auto cw = st::mzPlayerSmallFont->width(clearText)
+				+ style::ConvertScale(16);
+			const auto ch = style::ConvertScale(26);
+			_clearRect = QRect(w - pad - cw, pad + (headerH - ch) / 2 - style::ConvertScale(4), cw, ch);
+			if (_clearHovered) {
+				p.setBrush(st::windowBgRipple);
+				p.drawRoundedRect(_clearRect, ch / 2., ch / 2.);
+			}
+			p.setFont(st::mzPlayerSmallFont);
+			p.setPen(st::windowActiveTextFg);
+			p.drawText(_clearRect, clearText, style::al_center);
+		}
+
+		const auto rowH = style::ConvertScale(52);
+		const auto shown = std::min(int(_items.size()), 6);
+		_actionRects.assign(shown, QRect());
+		auto y = pad + headerH;
+		for (auto i = 0; i != shown; ++i) {
+			const auto &it = _items[i];
+			const auto btnW = style::ConvertScale(84);
+			const auto btnH = style::ConvertScale(28);
+			const auto btnRect = QRect(w - pad - btnW, y + (rowH - btnH) / 2, btnW, btnH);
+			_actionRects[i] = btnRect;
+
+			const auto textW = std::max(btnRect.left() - pad - style::ConvertScale(10), 1);
+			p.setFont(st::semiboldFont);
+			p.setPen(st::windowFg);
+			const auto label = it.artist.isEmpty()
+				? it.title
+				: (it.artist + u" - "_q + it.title);
+			p.drawText(
+				QRect(pad, y + style::ConvertScale(2), textW, st::semiboldFont->height),
+				st::semiboldFont->elided(label, textW),
+				style::al_left);
+
+			auto statusText = QString();
+			auto showProgress = false;
+			switch (it.status) {
+			case DownloadStatus::Queued:
+				statusText = TrNow("player_download_queued");
+				break;
+			case DownloadStatus::Resolving:
+				statusText = TrNow("player_loading");
+				break;
+			case DownloadStatus::Downloading:
+				statusText = QStringLiteral("%1%").arg(it.progress);
+				showProgress = true;
+				break;
+			case DownloadStatus::Tagging:
+				statusText = QStringLiteral("99%");
+				showProgress = true;
+				break;
+			case DownloadStatus::Done:
+				statusText = TrNow("player_downloaded_badge");
+				break;
+			case DownloadStatus::Failed:
+				statusText = it.error.isEmpty()
+					? TrNow("player_download_failed")
+					: it.error;
+				break;
+			case DownloadStatus::Canceled:
+				statusText = TrNow("player_download_canceled");
+				break;
+			}
+			const auto subY = y + st::semiboldFont->height + style::ConvertScale(3);
+			p.setFont(st::mzPlayerSmallFont);
+			p.setPen((it.status == DownloadStatus::Failed)
+				? st::attentionButtonFg
+				: st::windowSubTextFg);
+			p.drawText(
+				QRect(pad, subY, textW, st::mzPlayerSmallFont->height),
+				st::mzPlayerSmallFont->elided(statusText, textW),
+				style::al_left);
+
+			if (showProgress) {
+				const auto barY = y + rowH - style::ConvertScale(9);
+				const auto barH = style::ConvertScale(3);
+				p.setPen(Qt::NoPen);
+				p.setBrush(st::windowBgRipple);
+				p.drawRoundedRect(QRect(pad, barY, textW, barH), barH / 2., barH / 2.);
+				const auto fillW = std::max(
+					style::ConvertScale(4),
+					(textW * std::clamp(it.progress, 0, 100)) / 100);
+				p.setBrush(st::windowActiveTextFg);
+				p.drawRoundedRect(QRect(pad, barY, fillW, barH), barH / 2., barH / 2.);
+			}
+
+			// Row action button.
+			auto btnText = QString();
+			if (it.status == DownloadStatus::Queued
+				|| it.status == DownloadStatus::Resolving
+				|| it.status == DownloadStatus::Downloading) {
+				btnText = TrNow("button_cancel");
+			} else if (it.status == DownloadStatus::Failed
+				|| it.status == DownloadStatus::Canceled) {
+				btnText = TrNow("player_download_retry");
+			} else if (it.status == DownloadStatus::Done && !it.savedPath.isEmpty()) {
+				btnText = TrNow("player_folder_open");
+			}
+			if (!btnText.isEmpty()) {
+				p.setPen(Qt::NoPen);
+				p.setBrush((_hoveredBtn == i)
+					? st::lightButtonBgOver
+					: st::windowBg);
+				p.drawRoundedRect(btnRect, btnH / 2., btnH / 2.);
+				p.setFont(st::mzPlayerSmallFont);
+				p.setPen(st::windowFg);
+				p.drawText(btnRect, btnText, style::al_center);
+			}
+			y += rowH;
+		}
+	}
+
+	void mouseMoveEvent(QMouseEvent *e) override {
+		const auto pos = e->pos();
+		const auto overClear = _clearRect.contains(pos);
+		auto overBtn = -1;
+		for (auto i = 0; i != int(_actionRects.size()); ++i) {
+			if (_actionRects[i].contains(pos)) {
+				overBtn = i;
+				break;
+			}
+		}
+		if (overClear != _clearHovered || overBtn != _hoveredBtn) {
+			_clearHovered = overClear;
+			_hoveredBtn = overBtn;
+			update();
+		}
+		setCursor((overClear || overBtn >= 0) ? style::cur_pointer : style::cur_default);
+	}
+
+	void leaveEventHook(QEvent *e) override {
+		_clearHovered = false;
+		_hoveredBtn = -1;
+		update();
+		RpWidget::leaveEventHook(e);
+	}
+
+	void mouseReleaseEvent(QMouseEvent *e) override {
+		if (e->button() != Qt::LeftButton) {
+			return;
+		}
+		const auto pos = e->pos();
+		if (_clearRect.contains(pos)) {
+			if (_onClearFinished) {
+				_onClearFinished();
+			}
+			return;
+		}
+		for (auto i = 0; i != int(_actionRects.size()) && i < int(_items.size()); ++i) {
+			if (!_actionRects[i].contains(pos)) {
+				continue;
+			}
+			const auto &it = _items[i];
+			if (it.status == DownloadStatus::Queued
+				|| it.status == DownloadStatus::Resolving
+				|| it.status == DownloadStatus::Downloading) {
+				if (_onCancel) _onCancel(it.videoId);
+			} else if (it.status == DownloadStatus::Failed
+				|| it.status == DownloadStatus::Canceled) {
+				if (_onRetry) _onRetry(it.videoId);
+			} else if (it.status == DownloadStatus::Done && !it.savedPath.isEmpty()) {
+				if (_onOpenFolder) _onOpenFolder(it.savedPath);
+			}
+			return;
+		}
+	}
+
+private:
+	Fn<void(QString)> _onCancel;
+	Fn<void(QString)> _onRetry;
+	Fn<void(QString)> _onOpenFolder;
+	Fn<void()> _onClearFinished;
+	std::vector<DownloadItem> _items;
+	std::vector<QRect> _actionRects;
+	QRect _clearRect;
+	int _hoveredBtn = -1;
+	bool _clearHovered = false;
+
+};
+
 Music::Music(
 	QWidget *parent,
 	not_null<Window::SessionController*> controller)
@@ -863,6 +1121,7 @@ Music::Music(
 , _queryTimer([=] { applyQuery(); }) {
 	setAcceptDrops(true);
 	Library::Instance().ensureLoaded();
+	DownloadManager::Instance().ensureLoaded();
 	YouTubeClient::Instance().attachToEngine();
 	setupRail();
 	setupSearch();
@@ -1149,6 +1408,90 @@ void Music::setupContent() {
 			style::margins(left, 0, right, heading)));
 	_searchNoticeWrap->hide(anim::type::instant);
 
+	// Background YouTube downloads queue card.
+	_downloadsCardWrap = content->add(
+		object_ptr<Ui::SlideWrap<DownloadsQueueCard>>(
+			content,
+			object_ptr<DownloadsQueueCard>(
+				content,
+				[](QString videoId) {
+					DownloadManager::Instance().cancel(videoId);
+				},
+				[](QString videoId) {
+					DownloadManager::Instance().retry(videoId);
+				},
+				[](QString savedPath) {
+					File::ShowInFolder(savedPath);
+				},
+				[] {
+					DownloadManager::Instance().clearFinished();
+				})),
+		{ left, 0, right, heading });
+	_downloadsCard = _downloadsCardWrap->entity();
+	_downloadsCardWrap->hide(anim::type::instant);
+
+	// Multi-select bulk actions bar.
+	_multiSelectWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+			content,
+			object_ptr<Ui::RpWidget>(content)),
+		{ left, 0, right, heading });
+	const auto msBar = _multiSelectWrap->entity();
+	msBar->resize(100, st::mzMusicSearchHeight);
+	_multiSelectCount = Ui::CreateChild<Ui::FlatLabel>(msBar, st::defaultFlatLabel);
+	_msPlayNextBtn = Ui::CreateChild<ActionPill>(
+		msBar,
+		TrNow("player_play_next"),
+		&st::menuIconForward,
+		ActionPill::Tone::Primary);
+	_msAddQueueBtn = Ui::CreateChild<ActionPill>(
+		msBar,
+		TrNow("player_add_to_queue"),
+		&st::menuIconAddToFolder,
+		ActionPill::Tone::Tonal);
+	_msAddPlaylistBtn = Ui::CreateChild<ActionPill>(
+		msBar,
+		TrNow("player_add_to_playlist"),
+		&st::menuIconSoundAdd,
+		ActionPill::Tone::Tonal);
+	_msDownloadBtn = Ui::CreateChild<ActionPill>(
+		msBar,
+		TrNow("player_download"),
+		&st::menuIconDownload,
+		ActionPill::Tone::Tonal);
+	_msCancelBtn = Ui::CreateChild<ActionPill>(
+		msBar,
+		TrNow("button_cancel"),
+		nullptr,
+		ActionPill::Tone::Subtle);
+	_msPlayNextBtn->setClickedCallback([=] {
+		const auto tracks = collectSelectedTracks();
+		for (auto i = int(tracks.size()) - 1; i >= 0; --i) {
+			Engine::Instance().playNext(tracks[i]);
+		}
+		_list->clearSelection();
+	});
+	_msAddQueueBtn->setClickedCallback([=] {
+		for (const auto &t : collectSelectedTracks()) {
+			Engine::Instance().addToQueue(t);
+		}
+		_list->clearSelection();
+	});
+	_msAddPlaylistBtn->setClickedCallback([=] {
+		showAddSelectedToPlaylistMenu();
+	});
+	_msDownloadBtn->setClickedCallback([=] {
+		TriggerDownloadTracks(_controller, collectSelectedTracks());
+		_list->clearSelection();
+	});
+	_msCancelBtn->setClickedCallback([=] {
+		_list->clearSelection();
+	});
+	msBar->widthValue() | rpl::on_next([=](int) {
+		refreshMultiSelectBar();
+	}, msBar->lifetime());
+	_multiSelectWrap->hide(anim::type::instant);
+
 	// Telegram chats with music grid (shown inside Online -> Overview).
 	_peersWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -1198,6 +1541,11 @@ void Music::setupContent() {
 		TrNow("player_shuffle"),
 		nullptr,
 		ActionPill::Tone::Tonal);
+	_downloadAllBtn = Ui::CreateChild<ActionPill>(
+		actionBar,
+		TrNow("player_download"),
+		&st::menuIconDownload,
+		ActionPill::Tone::Tonal);
 	_sortBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
 		SortLabel(Library::Instance().sort()),
@@ -1227,6 +1575,9 @@ void Music::setupContent() {
 	_backDetailBtn->setClickedCallback([=] { closeDetail(); });
 	_playAllBtn->setClickedCallback([=] { playDisplayedTracks(false); });
 	_shuffleBtn->setClickedCallback([=] { playDisplayedTracks(true); });
+	_downloadAllBtn->setClickedCallback([=] {
+		TriggerDownloadTracks(_controller, _displayedLocalTracks);
+	});
 	_sortBtn->setClickedCallback([=] { showSortMenu(); });
 	_newPlaylistBtn->setClickedCallback([=] {
 		ShowCreatePlaylistBox(_controller);
@@ -1415,6 +1766,10 @@ void Music::setupContent() {
 			top,
 			top + _list->rowHeight()));
 	}, _list->lifetime());
+	_list->selectionChanges(
+	) | rpl::on_next([=] {
+		refreshMultiSelectBar();
+	}, _list->lifetime());
 }
 
 void Music::setupUpdates() {
@@ -1425,6 +1780,13 @@ void Music::setupUpdates() {
 	) | rpl::on_next([=] {
 		scheduleRefresh();
 	}, lifetime());
+
+	DownloadManager::Instance().changes(
+	) | rpl::on_next([=] {
+		refreshDownloadsCard();
+		_list->update();
+	}, lifetime());
+	refreshDownloadsCard();
 
 	_session->data().itemRemoved(
 	) | rpl::on_next([=](not_null<const HistoryItem*> item) {
@@ -2215,6 +2577,13 @@ void Music::fillLocalTrackMenu(not_null<Ui::PopupMenu*> menu, int index) {
 		return;
 	}
 	const auto track = _displayedLocalTracks[index];
+	menu->addAction(
+		TrNow("player_select_tracks"),
+		[=] {
+			_list->setSelectionMode(true);
+			_list->toggleChecked(index);
+		},
+		&st::menuIconSelect);
 	FillQueueTrackMenu(menu, _controller, track);
 	if (track.isYouTube() && PlayerYouTube()) {
 		menu->addAction(
@@ -2281,6 +2650,19 @@ void Music::refreshActionRow() {
 	_backDetailBtn->setVisible(inDetail);
 	_playAllBtn->setVisible(showTrackActions && hasTracks);
 	_shuffleBtn->setVisible(showTrackActions && hasTracks);
+	auto hasYouTubeInList = false;
+	for (const auto &t : _displayedLocalTracks) {
+		if (t.isYouTube()) {
+			hasYouTubeInList = true;
+			break;
+		}
+	}
+	_downloadAllBtn->setVisible(
+		hasYouTubeInList
+		&& PlayerYouTube()
+		&& (_detailKind == DetailKind::YouTubeBrowse
+			|| _detailKind == DetailKind::Playlist
+			|| _detailKind == DetailKind::Favorites));
 	const auto searching = !_query.isEmpty() && !inDetail;
 	_sortBtn->setVisible(_section == Section::Tracks && !inDetail && !searching && hasTracks);
 	_sortBtn->setText(SortLabel(Library::Instance().sort()));
@@ -2300,6 +2682,7 @@ void Music::refreshActionRow() {
 		_backDetailBtn,
 		_playAllBtn,
 		_shuffleBtn,
+		_downloadAllBtn,
 		_sortBtn,
 		_newPlaylistBtn,
 		_renamePlaylistBtn,
@@ -2313,6 +2696,119 @@ void Music::refreshActionRow() {
 		}
 	}
 	_actionBarWrap->toggle(anyShown, anim::type::instant);
+}
+
+void Music::refreshDownloadsCard() {
+	if (!_downloadsCard || !_downloadsCardWrap) {
+		return;
+	}
+	const auto &items = DownloadManager::Instance().items();
+	_downloadsCard->setItems(items);
+	_downloadsCardWrap->toggle(!items.empty(), anim::type::instant);
+	if (_content && _content->width() > 0) {
+		_content->resizeToWidth(_content->width());
+	}
+}
+
+std::vector<QueueTrack> Music::collectSelectedTracks() const {
+	auto out = std::vector<QueueTrack>();
+	if (!_list) {
+		return out;
+	}
+	const auto indices = _list->selectedIndices();
+	out.reserve(indices.size());
+	if (_list->usesQueueTracks()) {
+		for (const auto idx : indices) {
+			if (idx >= 0 && idx < int(_displayedLocalTracks.size())) {
+				out.push_back(_displayedLocalTracks[idx]);
+			}
+		}
+	} else {
+		const auto &tg = _list->tracks();
+		for (const auto idx : indices) {
+			if (idx >= 0 && idx < int(tg.size())) {
+				out.push_back(Engine::Instance().trackFromTelegram(tg[idx]));
+			}
+		}
+	}
+	return out;
+}
+
+void Music::showAddSelectedToPlaylistMenu() {
+	const auto tracks = collectSelectedTracks();
+	if (tracks.empty()) {
+		return;
+	}
+	_menu = base::make_unique_q<Ui::PopupMenu>(this, st::popupMenuWithIcons);
+	_menu->addAction(
+		TrNow("player_playlist_new"),
+		[=] {
+			ShowCreatePlaylistBox(_controller, std::nullopt, [=](QString pid) {
+				for (const auto &t : tracks) {
+					Library::Instance().addTrackToPlaylist(pid, t);
+				}
+				_list->clearSelection();
+			});
+		},
+		&st::menuIconAdd);
+	for (const auto &pl : Library::Instance().playlists().playlists()) {
+		const auto pid = pl.id;
+		_menu->addAction(
+			pl.name,
+			[=] {
+				for (const auto &t : tracks) {
+					Library::Instance().addTrackToPlaylist(pid, t);
+				}
+				_list->clearSelection();
+			},
+			&st::menuIconSoundAdd);
+	}
+	_menu->popup(QCursor::pos());
+}
+
+void Music::refreshMultiSelectBar() {
+	if (!_multiSelectWrap || !_list) {
+		return;
+	}
+	const auto tracks = collectSelectedTracks();
+	const auto shown = !tracks.empty();
+	if (!shown) {
+		_multiSelectWrap->toggle(false, anim::type::instant);
+		return;
+	}
+	_multiSelectCount->setText(
+		TrNow("player_selected_count").arg(int(tracks.size())));
+	_multiSelectCount->resizeToNaturalWidth(style::ConvertScale(140));
+	auto hasYt = false;
+	for (const auto &t : tracks) {
+		if (t.isYouTube()) {
+			hasYt = true;
+			break;
+		}
+	}
+	_msDownloadBtn->setVisible(hasYt && PlayerYouTube());
+	const auto bar = _multiSelectWrap->entity();
+	const auto w = bar->width();
+	const auto gap = st::mzPlayerRowSkip;
+	auto x = 0;
+	_multiSelectCount->moveToLeft(
+		x,
+		(bar->height() - _multiSelectCount->height()) / 2,
+		w);
+	x += _multiSelectCount->width() + gap;
+	for (auto *btn : {
+		_msPlayNextBtn,
+		_msAddQueueBtn,
+		_msAddPlaylistBtn,
+		_msDownloadBtn,
+		_msCancelBtn,
+	}) {
+		if (!btn->isHidden()) {
+			btn->moveToLeft(x, 0, w);
+			x += btn->width() + gap;
+		}
+	}
+	_multiSelectWrap->toggle(true, anim::type::instant);
 }
 
 void Music::refreshView() {

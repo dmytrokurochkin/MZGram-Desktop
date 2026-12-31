@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_message_store.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_peer_id.h"
+#include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_youtube.h"
 #include "mzgram/mzgram_protected_content.h"
 #include "mzgram/mzgram_settings_rows.h"
@@ -50,10 +51,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
 
+#include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QPainterPath>
+#include <QtWidgets/QFileDialog>
 
 #include <array>
 
@@ -1243,6 +1247,40 @@ void BuildMediaCalls(SectionBuilder &builder) {
 		Text("sub_player_yt_clear_cache"),
 		Text("player_yt_clear_cache_info"));
 	AddInfoDivider(builder, Text("player_yt_clear_cache_info"));
+
+	const auto formatDlFolder = [](const QString &path) {
+		return MZGram::Player::ShortenFolderPath(
+			path,
+			QDir::homePath(),
+			QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+	};
+	const auto dlFolderSub = std::make_shared<rpl::variable<QString>>(
+		formatDlFolder(MZGram::Player::Library::Instance().downloadsFolder()));
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/player-downloads-folder"_q,
+			.title = Text("player_downloads_folder"),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [dlFolderSub, formatDlFolder, parent = builder.container()] {
+				auto &lib = MZGram::Player::Library::Instance();
+				lib.ensureLoaded();
+				const auto chosen = QFileDialog::getExistingDirectory(
+					parent,
+					MZGram::TrNow("player_downloads_folder"),
+					lib.downloadsFolder());
+				if (!chosen.isEmpty()) {
+					lib.setDownloadsFolder(chosen);
+					*dlFolderSub = formatDlFolder(lib.downloadsFolder());
+					Ui::Toast::Show(MZGram::TrNow("player_downloads_folder_saved"));
+				}
+			},
+			.keywords = { u"music"_q, u"youtube"_q, u"download"_q, u"folder"_q },
+		}),
+		builder,
+		Text("player_downloads_folder"),
+		dlFolderSub->value(),
+		Text("player_downloads_folder_info"));
+	AddInfoDivider(builder, Text("player_downloads_folder_info"));
 
 	if (!material) {
 		builder.addSkip();

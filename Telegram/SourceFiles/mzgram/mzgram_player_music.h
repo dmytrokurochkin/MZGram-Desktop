@@ -81,6 +81,7 @@ protected:
 private:
 	class ActionPill;
 	class AlbumGrid;
+	class DownloadsQueueCard;
 	class GroupList;
 	class PeerGrid;
 	class RailButton;
@@ -141,8 +142,12 @@ private:
 	void refreshView();
 	void refreshRailSelection();
 	void refreshActionRow();
+	void refreshDownloadsCard();
+	void refreshMultiSelectBar();
 	void refreshPeers();
 	void refreshTexts();
+	[[nodiscard]] std::vector<QueueTrack> collectSelectedTracks() const;
+	void showAddSelectedToPlaylistMenu();
 
 	[[nodiscard]] std::vector<AudioMsgId> collectTelegramTracks() const;
 	[[nodiscard]] std::vector<AudioMsgId> collectTelegramDownloads() const;
@@ -187,11 +192,25 @@ private:
 	ActionPill *_backDetailBtn = nullptr;
 	ActionPill *_playAllBtn = nullptr;
 	ActionPill *_shuffleBtn = nullptr;
+	ActionPill *_downloadAllBtn = nullptr;
 	ActionPill *_sortBtn = nullptr;
 	ActionPill *_newPlaylistBtn = nullptr;
 	ActionPill *_renamePlaylistBtn = nullptr;
 	ActionPill *_deletePlaylistBtn = nullptr;
 	ActionPill *_addFolderBtn = nullptr;
+
+	// Background YouTube download queue card.
+	Ui::SlideWrap<DownloadsQueueCard> *_downloadsCardWrap = nullptr;
+	DownloadsQueueCard *_downloadsCard = nullptr;
+
+	// Multi-select bulk actions bar.
+	Ui::SlideWrap<Ui::RpWidget> *_multiSelectWrap = nullptr;
+	Ui::FlatLabel *_multiSelectCount = nullptr;
+	ActionPill *_msPlayNextBtn = nullptr;
+	ActionPill *_msAddQueueBtn = nullptr;
+	ActionPill *_msAddPlaylistBtn = nullptr;
+	ActionPill *_msDownloadBtn = nullptr;
+	ActionPill *_msCancelBtn = nullptr;
 
 	Ui::SlideWrap<Ui::VerticalLayout> *_peersWrap = nullptr;
 	PeerGrid *_peers = nullptr;

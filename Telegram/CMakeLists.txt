@@ -1963,6 +1963,10 @@ PRIVATE
     mzgram/mzgram_player_upscale.h
     mzgram/mzgram_player_widgets.cpp
     mzgram/mzgram_player_widgets.h
+    mzgram/mzgram_player_downloads.cpp
+    mzgram/mzgram_player_downloads.h
+    mzgram/mzgram_player_tags.cpp
+    mzgram/mzgram_player_tags.h
     mzgram/mzgram_player_youtube.cpp
     mzgram/mzgram_player_youtube.h
     mzgram/mzgram_player_youtube_rules.cpp

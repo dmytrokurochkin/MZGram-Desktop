@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_scheme.h"
 #include "mzgram/mzgram_player_search_rules.h"
+#include "mzgram/mzgram_player_tags.h"
 #include "mzgram/mzgram_player_upscale.h"
 #include "mzgram/mzgram_player_youtube_rules.h"
 #include "mzgram/mzgram_presence_rules.h"
@@ -900,7 +901,7 @@ void TestSettingsAreTopicPages() {
 	}
 	std::printf("settings topic pages: %d switches and buttons\n", toggles);
 	Check(
-		problems.isEmpty() && toggles == 60,
+		problems.isEmpty() && toggles == 61,
 		"settings are a list of topic pages, every switch on one",
 		problems.join(u", "_q).toStdString().c_str());
 }
@@ -5302,6 +5303,138 @@ void TestPlayerYouTubeParsingAndCache() {
 		"wrong cache eviction");
 }
 
+void TestPlayerDownloadsAndTags() {
+	using namespace MZGram::Player;
+
+	// 1. Windows filename sanitization & reserved device names.
+	Check(
+		SanitizeDownloadBaseName(u"AC/DC: Live?"_q, u"Back*In<Black>."_q)
+			== u"AC DC Live - Back In Black"_q
+			&& SanitizeDownloadBaseName(QString(), u"CON"_q) == u"CON_"_q
+			&& SanitizeDownloadBaseName(QString(), u"nul.txt"_q) == u"nul.txt_"_q
+			&& SanitizeDownloadBaseName(QString(), u"COM1"_q) == u"COM1_"_q
+			&& SanitizeDownloadBaseName(QString(), u"LPT9"_q) == u"LPT9_"_q
+			&& SanitizeDownloadBaseName(QString(), u"   ..."_q) == u"track"_q,
+		"player downloads: Windows filename sanitization and reserved names",
+		"sanitization mismatch");
+
+	// 2. videoId registry & collision-free naming for tracks with identical titles.
+	QTemporaryDir tmp;
+	Check(tmp.isValid(), "player downloads: temporary dir created", "");
+	DownloadsRegistry reg;
+	const auto path1 = BuildUniqueDownloadPath(
+		tmp.path(), u"Daft Punk"_q, u"Get Lucky"_q, u"m4a"_q, u"vidAAAAAAAA"_q, reg.records());
+	{
+		QFile f(path1);
+		f.open(QIODevice::WriteOnly);
+		f.write("dummy1");
+	}
+	reg.registerRecord(DownloadedRecord{
+		.videoId = u"vidAAAAAAAA"_q,
+		.filePath = path1,
+		.title = u"Get Lucky"_q,
+		.artist = u"Daft Punk"_q,
+		.album = u"RAM"_q,
+		.durationSec = 248,
+	});
+	const auto path2 = BuildUniqueDownloadPath(
+		tmp.path(), u"Daft Punk"_q, u"Get Lucky"_q, u"m4a"_q, u"vidBBBBBBBB"_q, reg.records());
+	Check(
+		path1 != path2 && path2.endsWith(u"Daft Punk - Get Lucky (2).m4a"_q),
+		"player downloads: different videoId with same title never overwrites",
+		path2.toStdString().c_str());
+
+	// Registry round-trip and disk check.
+	DownloadsRegistry reg2;
+	reg2.parse(reg.serialize());
+	Check(
+		reg2.findPath(u"vidAAAAAAAA"_q, true) == path1
+			&& reg2.findPath(u"vidBBBBBBBB"_q, true).isEmpty()
+			&& reg2.findVideoIdByPath(path1) == u"vidAAAAAAAA"_q,
+		"player downloads: registry persists and recognizes by videoId",
+		"registry round-trip failed");
+
+	// 3. Real FFmpeg M4A tone -> MP4 ilst + stco shift + cover PNG -> FFmpeg probe & decode/seek.
+	static const unsigned char kTinyPng[] = {
+		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+		0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+		0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41,
+		0x54, 0x08, 0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
+		0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D,
+		0xB0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
+		0x44, 0xAE, 0x42, 0x60, 0x82
+	};
+	const auto tinyPng = QByteArray(
+		reinterpret_cast<const char*>(kTinyPng),
+		sizeof(kTinyPng));
+
+	const auto m4aPart = tmp.path() + u"/tone.m4a.part"_q;
+	const auto m4aFinal = tmp.path() + u"/Artist - Song.m4a"_q;
+	const auto genM4a = tmp.path() + u"/gen.m4a"_q;
+	Check(GenerateToneFile(genM4a, u"m4a"_q, 900), "player downloads: generate m4a tone", "");
+	QFile::copy(genM4a, m4aPart);
+	const auto partSize = QFileInfo(m4aPart).size();
+
+	// 4. Aborted / truncated download leaves zero corrupt files.
+	auto err = QString();
+	const auto badFinal = tmp.path() + u"/truncated.m4a"_q;
+	const auto truncOk = FinalizeAtomicDownload(
+		m4aPart,
+		badFinal,
+		partSize + 512,
+		AudioTagData{ .title = u"Bad"_q },
+		&err);
+	Check(
+		!truncOk && !QFileInfo::exists(m4aPart) && !QFileInfo::exists(badFinal),
+		"player downloads: size mismatch deletes temp file and leaves no corrupt output",
+		err.toStdString().c_str());
+
+	// 5. Full atomic finalize + tag injection + FFmpeg readback + decode/seek.
+	QFile::copy(genM4a, m4aPart);
+	const AudioTagData tags{
+		.title = u"Kyiv Night"_q,
+		.artist = u"Okean Test"_q,
+		.album = u"Single 2026"_q,
+		.coverBytes = tinyPng,
+	};
+	const auto finOk = FinalizeAtomicDownload(m4aPart, m4aFinal, partSize, tags, &err);
+	const auto probed = ProbeAudioFile(m4aFinal, true);
+	const auto decoded = VerifyAudioDecodeAndSeek(m4aFinal, 300);
+	Check(
+		finOk
+			&& !QFileInfo::exists(m4aPart)
+			&& probed.ok
+			&& probed.title == u"Kyiv Night"_q
+			&& probed.artist == u"Okean Test"_q
+			&& probed.album == u"Single 2026"_q
+			&& probed.coverBytes == tinyPng
+			&& decoded.opened && decoded.seekSucceeded && decoded.reachedEof,
+		"player downloads: atomic M4A finalize injects tags/cover without re-encoding and keeps playback intact",
+		err.toStdString().c_str());
+
+	// 6. MP3 ID3v2.3 injection preserves audio payload verbatim.
+	QByteArray fakeMp3;
+	fakeMp3.append("ID3", 3);
+	fakeMp3.append(char(3));
+	fakeMp3.append(char(0));
+	fakeMp3.append(char(0));
+	fakeMp3.append(QByteArray(4, '\0')); // 0-byte tag
+	const auto audioPayload = QByteArray(128, '\xFF');
+	fakeMp3.append(audioPayload);
+	const auto taggedMp3 = InjectMp3Tags(fakeMp3, tags);
+	Check(
+		taggedMp3.startsWith("ID3\x03\x00\x00")
+			&& taggedMp3.endsWith(audioPayload)
+			&& taggedMp3.contains("TIT2")
+			&& taggedMp3.contains("TPE1")
+			&& taggedMp3.contains("TALB")
+			&& taggedMp3.contains("APIC"),
+		"player downloads: MP3 ID3v2.3 writer embeds tags/cover and keeps audio bytes verbatim",
+		"mp3 injection mismatch");
+}
+
 int main() {
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
@@ -5342,6 +5475,7 @@ int main() {
 		TestPlayerHybridPlaylists,
 		TestPlayerUnifiedSearch,
 		TestPlayerYouTubeParsingAndCache,
+		TestPlayerDownloadsAndTags,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

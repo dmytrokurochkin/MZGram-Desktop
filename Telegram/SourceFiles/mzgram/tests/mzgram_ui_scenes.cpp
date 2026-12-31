@@ -45,6 +45,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_proxy_data.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
+#include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_music.h"
@@ -1117,6 +1118,50 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		},
 		.cleanup = [] {
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
+		.name = u"music_downloads"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			MZGram::Player::DownloadManager::Instance().setDemoDownloads({
+				{
+					.videoId = u"dlDemo00001"_q,
+					.title = u"Kyiv Midnight (Synth Mix)"_q,
+					.artist = u"Olena Synth"_q,
+					.status = MZGram::Player::DownloadStatus::Downloading,
+					.progress = 64,
+				},
+				{
+					.videoId = u"dlDemo00002"_q,
+					.title = u"Carpathian Echoes"_q,
+					.artist = u"Mountain Wave"_q,
+					.status = MZGram::Player::DownloadStatus::Queued,
+					.progress = 0,
+				},
+				{
+					.videoId = u"dlDemo00003"_q,
+					.title = u"Dnipro Breeze"_q,
+					.artist = u"River Lights"_q,
+					.status = MZGram::Player::DownloadStatus::Failed,
+					.error = u"Network timeout"_q,
+				},
+				{
+					.videoId = u"dlDemo00004"_q,
+					.title = u"Golden Gate Morning"_q,
+					.artist = u"Urban Folk"_q,
+					.status = MZGram::Player::DownloadStatus::Done,
+					.progress = 100,
+					.savedPath = u"C:/Music/MZGram/Urban Folk - Golden Gate Morning.m4a"_q,
+				},
+			});
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::DownloadManager::Instance().clearDemoDownloads();
 			MZGram::Player::Library::Instance().clearDemoData();
 		},
 	});

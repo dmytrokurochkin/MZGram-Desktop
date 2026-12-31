@@ -89,6 +89,20 @@ void ShowDeletePlaylistBox(
 	not_null<Window::SessionController*> controller,
 	const QString &playlistId,
 	Fn<void()> done = nullptr);
+void TriggerDownloadTrack(
+	not_null<Window::SessionController*> controller,
+	const QueueTrack &track);
+void TriggerDownloadTracks(
+	not_null<Window::SessionController*> controller,
+	const std::vector<QueueTrack> &tracks);
+void ForwardLocalFileToTelegram(
+	not_null<Window::SessionController*> controller,
+	const QString &filePath);
+void ShowDeleteDownloadedTrackBox(
+	not_null<Window::SessionController*> controller,
+	const QString &filePath,
+	const QString &trackTitle,
+	Fn<void()> done = nullptr);
 
 // For the buttons of the bar and of the open player.
 void SetButtonName(not_null<Ui::RpWidget*> button, Fn<QString()> name);
@@ -258,6 +272,18 @@ public:
 	[[nodiscard]] int rowTop(int index) const;
 	[[nodiscard]] int rowHeight() const;
 
+	// Multi-select support (Ctrl+Click, Shift+Click, or explicit mode).
+	void setSelectionMode(bool enabled);
+	[[nodiscard]] bool selectionMode() const {
+		return _selectionMode || !_checked.empty();
+	}
+	void clearSelection();
+	void toggleChecked(int index);
+	[[nodiscard]] std::vector<int> selectedIndices() const;
+	[[nodiscard]] rpl::producer<> selectionChanges() const {
+		return _selectionChanges.events();
+	}
+
 	// The rows seen are close to the first or the last one.
 	[[nodiscard]] rpl::producer<> edgeReached() const {
 		return _edgeReached.events();
@@ -329,6 +355,9 @@ private:
 	QPoint _pressPos;
 	int _dragging = -1;
 	int _dropTarget = -1;
+	bool _selectionMode = false;
+	base::flat_set<int> _checked;
+	int _lastCheckedAnchor = -1;
 	int _visibleTop = 0;
 	int _visibleBottom = 0;
 	const std::unique_ptr<Preloader> _preloader;
@@ -337,6 +366,7 @@ private:
 
 	rpl::event_stream<> _edgeReached;
 	rpl::event_stream<int> _rowSelected;
+	rpl::event_stream<> _selectionChanges;
 
 };
 
