@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/event_filter.h"
 #include "base/options.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "mzgram/mzgram_peer_id.h"
 #include "base/timer_rpl.h"
 #include "base/unixtime.h"
@@ -126,6 +127,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Info {
 namespace Profile {
 namespace {
+
+// MZGram: with Material the lines start where the text of the rows does.
+[[nodiscard]] style::margins LabeledPadding() {
+	return MZGram::Material::ContentPadding(st::infoProfileLabeledPadding);
+}
 
 constexpr auto kDay = Data::WorkingInterval::kDay;
 constexpr auto kPeerIdLinkIndex = uint16(1);
@@ -441,7 +447,7 @@ void SetupAboutPeerIdDrag(
 			parent,
 			rpl::single(QString()),
 			st::infoHoursOuter),
-		st::infoProfileLabeledPadding - st::infoHoursOuterMargin);
+		LabeledPadding() - st::infoHoursOuterMargin);
 	const auto button = result->entity();
 	button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	const auto inner = Ui::CreateChild<Ui::VerticalLayout>(button);
@@ -846,7 +852,7 @@ void DeleteContactNote(
 		rpl::duplicate(notesText),
 		st::infoLabel,
 		st::infoLabeled,
-		st::infoProfileLabeledPadding);
+		LabeledPadding());
 
 	std::move(
 		notesText
@@ -929,7 +935,7 @@ void DeleteContactNote(
 			parent,
 			rpl::single(QString()),
 			st::infoHoursOuter),
-		st::infoProfileLabeledPadding - st::infoHoursOuterMargin);
+		LabeledPadding() - st::infoHoursOuterMargin);
 	result->setDuration(st::infoSlideDuration);
 	const auto button = result->entity();
 	button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
@@ -1552,7 +1558,7 @@ BlockPart DetailsFiller::makeInfo() {
 			v::text::data &&label,
 			rpl::producer<TextWithEntities> &&text,
 			const style::FlatLabel &textSt = st::infoLabeled,
-			const style::margins &padding = st::infoProfileLabeledPadding,
+			const style::margins &padding = LabeledPadding(),
 			const style::PopupMenu &stMenu = st::defaultPopupMenu) {
 		auto line = CreateTextWithLabel(
 			result,
@@ -1571,7 +1577,7 @@ BlockPart DetailsFiller::makeInfo() {
 			v::text::data &&label,
 			rpl::producer<TextWithEntities> &&text,
 			const style::FlatLabel &textSt = st::infoLabeled,
-			const style::margins &padding = st::infoProfileLabeledPadding,
+			const style::margins &padding = LabeledPadding(),
 			const style::PopupMenu &stMenu = st::defaultPopupMenu) {
 		return addInfoLineGeneric(
 			std::move(label),
@@ -1584,7 +1590,7 @@ BlockPart DetailsFiller::makeInfo() {
 			v::text::data &&label,
 			rpl::producer<TextWithEntities> &&text,
 			const QString &contextCopyText,
-			const style::margins &padding = st::infoProfileLabeledPadding,
+			const style::margins &padding = LabeledPadding(),
 			const style::PopupMenu &stMenu = st::defaultPopupMenu) {
 		auto result = addInfoLine(
 			std::move(label),
@@ -1738,7 +1744,7 @@ BlockPart DetailsFiller::makeInfo() {
 			tr::lng_info_mobile_label(),
 			PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
 			tr::lng_profile_copy_phone(tr::now),
-			st::infoProfileLabeledPadding,
+			LabeledPadding(),
 			st::popupMenuWithIcons);
 		{
 			const auto phoneLabel = phoneLine.text;
@@ -1953,6 +1959,7 @@ BlockPart DetailsFiller::makeInfo() {
 			addPeerIdLine(_peer);
 		}
 	}
+	MZGram::Material::MarkCardRow(result);
 	raw->toggleOn(tracker.atLeastOneShownValue());
 	raw->finishAnimating();
 

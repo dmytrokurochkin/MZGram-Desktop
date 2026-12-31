@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_inner_widget.h"
 
+#include "mzgram/mzgram_material.h"
+
 #include "api/api_peer_photo.h"
 #include "apiwrap.h"
 #include "data/data_changes.h"
@@ -49,6 +51,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 
 #include "styles/style_info.h"
+#include "styles/style_mzgram_material.h"
+#include "styles/style_widgets.h"
 
 namespace Info {
 namespace Profile {
@@ -165,8 +169,12 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 
 	const auto skip = st::infoProfileSkip;
 	Ui::AddSkip(result.data(), skip);
+	// MZGram: the same distance between cards as in Settings.
+	const auto blocksSkip = MZGram::Material::Enabled()
+		? ((st::mzMaterialSectionGap - st::boxDividerHeight) / 2)
+		: skip;
 	auto blocks = Ui::VerticalBlocks(result.data(), {
-		.skip = skip,
+		.skip = blocksSkip,
 		.duration = st::infoSlideDuration,
 	});
 	if (_topic && _topic->creating()) {
