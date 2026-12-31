@@ -22,6 +22,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/tooltip.h"
 #include "ui/wrap/fade_wrap.h"
 #include "ui/wrap/padding_wrap.h"
+#include "ui/painter.h"
+#include "ui/round_rect.h"
 #include "ui/search_field_controller.h"
 
 #include "styles/style_dialogs.h"
@@ -511,7 +513,22 @@ void TopBar::updateStoriesGeometry(int newWidth) {
 void TopBar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 
-	if (!_roundRect) {
+	// MZGram: the title bar and the page under it are one tone.
+	if (const auto tone = MZGram::Material::PageTone(parentWidget())) {
+		if (!_roundRect) {
+			p.fillRect(e->rect(), *tone);
+		} else {
+			auto hq = PainterHighQualityEnabler(p);
+			p.fillPath(
+				Ui::ComplexRoundedRectPath(
+					rect(),
+					_st.radius,
+					_st.radius,
+					0,
+					0),
+				*tone);
+		}
+	} else if (!_roundRect) {
 		p.fillRect(e->rect(), _st.bg);
 	} else {
 		_roundRect->paintSomeRounded(

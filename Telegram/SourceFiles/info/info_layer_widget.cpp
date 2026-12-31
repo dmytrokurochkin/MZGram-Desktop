@@ -11,9 +11,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_content_widget.h"
 #include "info/info_memento.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "ui/widgets/buttons.h"
 #include "ui/cached_round_corners.h"
 #include "ui/focus_persister.h"
+#include "ui/painter.h"
+#include "ui/round_rect.h"
 #include "ui/rp_widget.h"
 #include "window/main_window.h"
 #include "window/section_widget.h"
@@ -372,7 +375,14 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 	if (!_tillBottom) {
 		const auto bottom = QRect{ 0, height() - radius, width(), radius };
 		if (clip.intersects(bottom)) {
-			if (const auto rounding = _contentWrap->bottomSkipRounding()) {
+			// MZGram: one tone with the Settings page above.
+			if (const auto tone = MZGram::Material::PageTone(_contentWrap)) {
+				auto hq = PainterHighQualityEnabler(p);
+				p.fillPath(
+					Ui::ComplexRoundedRectPath(bottom, 0, 0, radius, radius),
+					*tone);
+			} else if (const auto rounding
+				= _contentWrap->bottomSkipRounding()) {
 				rounding->paint(p, rect(), RectPart::FullBottom);
 			} else {
 				Ui::FillRoundRect(p, bottom, st::boxBg, {
