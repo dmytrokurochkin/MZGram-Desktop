@@ -230,134 +230,156 @@ void DialogsSearchOverlay::paintEvent(QPaintEvent *e) {
 	PaintFocusRing(p, full, radius);
 }
 
-// Overlay on folder rail buttons: subtle M3 rounded pill highlight on hover/focus.
-class RailButtonOverlay final : public Ui::RpWidget {
+// Backdrop painted underneath folder rail buttons inside the vertical
+// container: draws the Material 3 pill indicator behind the active folder
+// and subtle hover pills behind hovered folders (transparent button bg).
+class RailPillBackdrop final : public Ui::RpWidget {
 public:
-	explicit RailButtonOverlay(not_null<Ui::AbstractButton*> button);
+	explicit RailPillBackdrop(not_null<Ui::RpWidget*> container);
 
 protected:
 	bool eventFilter(QObject *o, QEvent *e) override;
 	void paintEvent(QPaintEvent *e) override;
 
 private:
-	const not_null<Ui::AbstractButton*> _button;
+	void watchChild(not_null<QWidget*> w);
+
+	const not_null<Ui::RpWidget*> _container;
 
 };
 
-RailButtonOverlay::RailButtonOverlay(not_null<Ui::AbstractButton*> button)
-: RpWidget(button.get())
-, _button(button) {
+RailPillBackdrop::RailPillBackdrop(not_null<Ui::RpWidget*> container)
+: RpWidget(container.get())
+, _container(container) {
 	setAttribute(Qt::WA_TransparentForMouseEvents);
-	setGeometry(_button->rect());
-	_button->installEventFilter(this);
+	setGeometry(_container->rect());
+	_container->installEventFilter(this);
+	for (const auto child : _container->children()) {
+		if (const auto w = qobject_cast<QWidget*>(child)) {
+			if (w != this) {
+				watchChild(w);
+			}
+		}
+	}
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
 		update();
 	}, lifetime());
 	show();
-	raise();
+	lower();
 }
 
-bool RailButtonOverlay::eventFilter(QObject *o, QEvent *e) {
-	if (o == _button.get()) {
-		switch (e->type()) {
-		case QEvent::Resize:
-			setGeometry(_button->rect());
-			break;
-		case QEvent::Enter:
-		case QEvent::Leave:
-		case QEvent::FocusIn:
-		case QEvent::FocusOut:
-			update();
-			break;
-		default:
-			break;
+void RailPillBackdrop::watchChild(not_null<QWidget*> w) {
+	if (!w->property(kMenuWatchedProp).toBool()) {
+		w->setProperty(kMenuWatchedProp, true);
+		w->installEventFilter(this);
+	}
+	for (const auto child : w->children()) {
+		if (const auto cw = qobject_cast<QWidget*>(child)) {
+			if (cw != this) {
+				watchChild(cw);
+			}
 		}
+	}
+}
+
+bool RailPillBackdrop::eventFilter(QObject *o, QEvent *e) {
+	if (o == _container.get()) {
+		if (e->type() == QEvent::Resize) {
+			setGeometry(_container->rect());
+		} else if (e->type() == QEvent::ChildAdded) {
+			const auto ce = static_cast<QChildEvent*>(e);
+			if (const auto w = qobject_cast<QWidget*>(ce->child())) {
+				if (w != this) {
+					const auto weak = QPointer<QWidget>(w);
+					InvokeQueued(this, [=] {
+						if (const auto strong = weak.data()) {
+							watchChild(strong);
+							lower();
+							update();
+						}
+					});
+				}
+			}
+		} else if (e->type() == QEvent::Paint) {
+			lower();
+		}
+		return false;
+	}
+	switch (e->type()) {
+	case QEvent::Enter:
+	case QEvent::Leave:
+	case QEvent::FocusIn:
+	case QEvent::FocusOut:
+	case QEvent::Move:
+	case QEvent::Resize:
+	case QEvent::Show:
+	case QEvent::Hide:
+		update();
+		break;
+	default:
+		break;
 	}
 	return false;
 }
 
-void RailButtonOverlay::paintEvent(QPaintEvent *e) {
-	const auto over = (_button->isOver() || _button->isDown())
-		&& !_button->isDisabled();
-	const auto focused = _button->hasFocus();
-	if (!over && !focused) {
-		return;
-	}
-	const auto pw = std::min(width() - 8, st::mzMaterialRailPillWidth);
-	const auto ph = std::min(height() - 8, st::mzMaterialRailPillHeight);
-	if (pw <= 0 || ph <= 0) {
-		return;
-	}
-	const auto pill = QRectF(
-		float64((width() - pw) / 2),
-		float64(std::min(st::mzMaterialRailPillTop, std::max(0, (height() - ph) / 2))),
-		float64(pw),
-		float64(ph));
-	const auto radius = std::min(
-		float64(st::mzMaterialRailPillRadius),
-		pill.height() / 2.);
+void RailPillBackdrop::paintEvent(QPaintEvent *e) {
+	const auto &colors = Colors();
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
-	if (over) {
-		p.setPen(Qt::NoPen);
-		p.setBrush(Color(Colors().hoverOverlay));
-		p.drawRoundedRect(pill, radius, radius);
-	}
-	if (focused) {
-		PaintFocusRing(p, pill, radius);
-	}
-}
 
-class RailTreeWatcher final : public QObject {
-public:
-	explicit RailTreeWatcher(not_null<QWidget*> root);
-
-protected:
-	bool eventFilter(QObject *o, QEvent *e) override;
-
-private:
-	void scan(not_null<QWidget*> widget);
-
-};
-
-RailTreeWatcher::RailTreeWatcher(not_null<QWidget*> root)
-: QObject(root.get()) {
-	scan(root);
-}
-
-void RailTreeWatcher::scan(not_null<QWidget*> widget) {
-	if (!widget->property(kMenuWatchedProp).toBool()) {
-		widget->setProperty(kMenuWatchedProp, true);
-		widget->installEventFilter(this);
-	}
-	if (const auto btn = dynamic_cast<Ui::AbstractButton*>(widget.get())) {
-		if (!btn->property(kMenuRowDecoratedProp).toBool()) {
-			btn->setProperty(kMenuRowDecoratedProp, true);
-			Ui::CreateChild<RailButtonOverlay>(btn);
-		}
-		return;
-	}
-	for (const auto child : widget->children()) {
-		if (const auto w = qobject_cast<QWidget*>(child)) {
-			scan(w);
-		}
-	}
-}
-
-bool RailTreeWatcher::eventFilter(QObject *o, QEvent *e) {
-	if (e->type() == QEvent::ChildAdded) {
-		const auto ce = static_cast<QChildEvent*>(e);
-		if (const auto w = qobject_cast<QWidget*>(ce->child())) {
-			const auto weak = QPointer<QWidget>(w);
-			InvokeQueued(this, [=] {
-				if (const auto strong = weak.data()) {
-					scan(strong);
+	auto visit = [&](auto &&self, not_null<QWidget*> parent) -> void {
+		for (const auto child : parent->children()) {
+			const auto w = qobject_cast<QWidget*>(child);
+			if (!w || w == this || !w->isVisible()) {
+				continue;
+			}
+			if (const auto btn = dynamic_cast<Ui::AbstractButton*>(w)) {
+				const auto active = btn->property("mzMaterialActive").toBool();
+				const auto over = (btn->isOver() || btn->isDown())
+					&& !btn->isDisabled();
+				const auto focused = btn->hasFocus();
+				if (!active && !over && !focused) {
+					continue;
 				}
-			});
+				const auto topLeft = btn->mapTo(_container.get(), QPoint(0, 0));
+				const auto r = QRect(topLeft, btn->size());
+				const auto pw = std::min(r.width() - 10, st::mzMaterialRailPillWidth);
+				const auto ph = std::min(r.height() - 6, st::mzMaterialRailPillHeight);
+				if (pw <= 0 || ph <= 0) {
+					continue;
+				}
+				const auto pillTop = r.top()
+					+ std::min(
+						st::mzMaterialRailPillTop,
+						std::max(0, (r.height() - ph) / 2));
+				const auto pill = QRectF(
+					float64(r.left() + (r.width() - pw) / 2),
+					float64(pillTop),
+					float64(pw),
+					float64(ph));
+				const auto radius = std::min(
+					float64(st::mzMaterialRailPillRadius),
+					pill.height() / 2.);
+
+				if (active) {
+					p.setPen(Qt::NoPen);
+					p.setBrush(Color(colors.secondaryContainer));
+					p.drawRoundedRect(pill, radius, radius);
+				} else if (over) {
+					p.setPen(Qt::NoPen);
+					p.setBrush(Color(colors.hoverOverlay));
+					p.drawRoundedRect(pill, radius, radius);
+				}
+				if (focused) {
+					PaintFocusRing(p, pill, radius);
+				}
+			} else {
+				self(self, w);
+			}
 		}
-	}
-	return false;
+	};
+	visit(visit, _container);
 }
 
 } // namespace
@@ -453,7 +475,7 @@ void DecorateFiltersRail(not_null<Ui::RpWidget*> container) {
 	if (!Enabled()) {
 		return;
 	}
-	Ui::CreateChild<RailTreeWatcher>(container.get());
+	Ui::CreateChild<RailPillBackdrop>(container.get());
 }
 
 bool PaintMainMenuBackground(

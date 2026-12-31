@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "menu/menu_mark_as_read.h"
+#include "mzgram/mzgram_material.h"
 #include "mzgram/mzgram_material_dialogs.h"
 #include "settings/sections/settings_folders.h"
 #include "storage/storage_media_prepare.h"
@@ -50,6 +51,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QtEvents>
 
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_widgets.h"
 #include "styles/style_window.h"
 
@@ -155,7 +157,7 @@ void FiltersMenu::setup() {
 		p.setBrush(st::windowFiltersButton.textBg);
 		p.drawRect(clip);
 	}, _outer.lifetime());
-	MZGram::Material::DecorateFiltersRail(&_outer);
+	MZGram::Material::DecorateFiltersRail(_container);
 
 	// MZGram: the music player takes the bottom of the window
 	rpl::combine(
@@ -200,6 +202,7 @@ void FiltersMenu::setup() {
 		const auto i = _filters.find(_activeFilterId);
 		if (i != end(_filters)) {
 			i->second->setActive(false);
+			i->second->setProperty("mzMaterialActive", false);
 			if (activeRemoved) {
 				i->second->clearState();
 			}
@@ -208,8 +211,10 @@ void FiltersMenu::setup() {
 		const auto j = _filters.find(_activeFilterId);
 		if (j != end(_filters)) {
 			j->second->setActive(true);
+			j->second->setProperty("mzMaterialActive", true);
 			scrollToButton(j->second);
 		}
+		_container->update();
 		if (activeRemoved) {
 			_reorder->cancel();
 		}
@@ -450,7 +455,9 @@ void FiltersMenu::refresh() {
 	const auto active = _filters.find(_session->activeChatsFilterCurrent());
 	if (active != end(_filters)) {
 		active->second->setActive(true);
+		active->second->setProperty("mzMaterialActive", true);
 	}
+	_container->update();
 	// Re-establish the list's Tab-stop on the folder that was focused (if it
 	// survived the rebuild), else on the active one, so a refresh - rename,
 	// deletion, Premium-state change - never leaves the list without a Tab-stop.
@@ -587,12 +594,22 @@ Ui::ChatsFiltersTabsMode FiltersMenu::tabsMode() const {
 
 const style::SideBarButton &FiltersMenu::buttonStyle() const {
 	using Mode = Ui::ChatsFiltersTabsMode;
+	const auto m3 = MZGram::Material::Enabled();
 	switch (tabsMode()) {
-	case Mode::TextOnly: return st::windowFiltersButtonTextOnly;
-	case Mode::TextAndIcons: return st::windowFiltersButton;
-	case Mode::IconsOnly: return st::windowFiltersButtonIconsOnly;
+	case Mode::TextOnly:
+		return m3
+			? st::mzMaterialFiltersButtonTextOnly
+			: st::windowFiltersButtonTextOnly;
+	case Mode::TextAndIcons:
+		return m3
+			? st::mzMaterialFiltersButton
+			: st::windowFiltersButton;
+	case Mode::IconsOnly:
+		return m3
+			? st::mzMaterialFiltersButtonIconsOnly
+			: st::windowFiltersButtonIconsOnly;
 	}
-	return st::windowFiltersButton;
+	return m3 ? st::mzMaterialFiltersButton : st::windowFiltersButton;
 }
 
 base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(

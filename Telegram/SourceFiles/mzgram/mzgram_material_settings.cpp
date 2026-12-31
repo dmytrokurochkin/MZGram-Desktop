@@ -46,43 +46,73 @@ constexpr auto kContainerWatchedProp = "mzMaterialContainerWatched";
 		int(std::lround(a.alpha() + (b.alpha() - a.alpha()) * k)));
 }
 
-[[nodiscard]] bool IsCardRowWidget(const QWidget *w) {
-	if (!w || !w->isVisibleTo(w->parentWidget())) {
-		return false;
+[[nodiscard]] bool IsSeparatorOrHeader(const QWidget *w) {
+	if (!w) {
+		return true;
 	}
 	if (w->property("mzMaterialDivider").toBool()
 		|| w->property("mzMaterialHeader").toBool()) {
-		return false;
+		return true;
 	}
 	if (dynamic_cast<const Ui::BoxContentDivider*>(w)) {
-		return false;
+		return true;
 	}
-	return (dynamic_cast<const Ui::SettingsButton*>(w) != nullptr);
+	// Empty VerticalLayout skip widgets (Ui::FixedHeightWidget with no children).
+	if (w->children().isEmpty() && w->height() <= st::mzMaterialSectionGap * 2
+		&& !dynamic_cast<const Ui::AbstractButton*>(w)) {
+		return true;
+	}
+	return false;
 }
 
-// Determines whether a SettingsButton is the top and/or bottom row of its
-// contiguous group inside its parent layout, so card corners round cleanly.
+// Walks up through single-child wrappers (e.g. Ui::SlideWrap) so wrapped
+// rows like "Chat Folders" group seamlessly with their neighbors.
+[[nodiscard]] const QWidget *ResolveLayoutItem(not_null<const QWidget*> row) {
+	const QWidget *item = row.get();
+	while (const auto parent = item->parentWidget()) {
+		auto visibleSiblings = 0;
+		for (const auto child : parent->children()) {
+			if (const auto w = qobject_cast<const QWidget*>(child)) {
+				if (w != item && !w->property(kRowDecoratedProp).toBool()
+					&& w->isVisibleTo(parent)
+					&& !w->testAttribute(Qt::WA_TransparentForMouseEvents)) {
+					++visibleSiblings;
+				}
+			}
+		}
+		if (visibleSiblings > 0) {
+			break;
+		}
+		item = parent;
+	}
+	return item;
+}
+
+// Determines whether a Settings row is the top and/or bottom row of its
+// contiguous card group inside its layout, so card corners round cleanly.
 struct GroupEdges {
 	bool top = true;
 	bool bottom = true;
 };
 
 [[nodiscard]] GroupEdges ComputeGroupEdges(not_null<const QWidget*> row) {
-	const auto parent = row->parentWidget();
+	const auto item = ResolveLayoutItem(row);
+	const auto parent = item->parentWidget();
 	if (!parent) {
 		return {};
 	}
-	const auto rowTop = row->y();
-	const auto rowBottom = row->y() + row->height();
+	const auto rowTop = item->y();
+	const auto rowBottom = item->y() + item->height();
 	auto hasAbove = false;
 	auto hasBelow = false;
-	constexpr auto kMaxGap = 4;
+	constexpr auto kMaxGap = 6;
 	for (const auto child : parent->children()) {
 		const auto sibling = qobject_cast<const QWidget*>(child);
-		if (!sibling || sibling == row.get() || !sibling->isVisibleTo(parent)) {
+		if (!sibling || sibling == item || !sibling->isVisibleTo(parent)
+			|| sibling->testAttribute(Qt::WA_TransparentForMouseEvents)) {
 			continue;
 		}
-		if (!IsCardRowWidget(sibling)) {
+		if (IsSeparatorOrHeader(sibling)) {
 			continue;
 		}
 		const auto sibTop = sibling->y();
@@ -199,16 +229,16 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 	}
 	const auto &colors = Colors();
 	const auto pageBg = Color(colors.surfaceLow);
-	const auto borderCol = Color(colors.outlineVariant);
 	const auto marginX = st::mzMaterialCardMargin.left();
 	const auto radius = float64(st::mzMaterialCardRadius);
-	const auto borderW = float64(st::mzMaterialBorderWidth);
 	const auto edges = ComputeGroupEdges(_button);
 
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
 
 	// 1. Mask outer left/right margins and card corners with surfaceLow.
+	// Cards separate cleanly from surfaceLow by tonal elevation (matching
+	// Android SectionCardRecyclerView), with no harsh grey borders.
 	if (w > marginX * 2 + 4) {
 		const auto cardLeft = float64(marginX);
 		const auto cardRight = float64(w - marginX);
@@ -223,7 +253,6 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 		if (rTop == 0. && rBot == 0.) {
 			inner.addRect(cardRect);
 		} else {
-			// Build path with selective top/bottom rounding.
 			inner.moveTo(cardRect.left() + rTop, cardRect.top());
 			inner.lineTo(cardRect.right() - rTop, cardRect.top());
 			if (rTop > 0.) {
@@ -255,52 +284,9 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 		p.setPen(Qt::NoPen);
 		p.setBrush(pageBg);
 		p.drawPath(outer.subtracted(inner));
-
-		// Subtle 1px card outline along sides (and top/bottom edges).
-		const auto half = borderW / 2.;
-		p.setPen(QPen(borderCol, borderW));
-		p.setBrush(Qt::NoBrush);
-		if (edges.top && edges.bottom) {
-			p.drawRoundedRect(
-				cardRect.marginsRemoved({ half, half, half, half }),
-				std::max(0., rTop - half),
-				std::max(0., rTop - half));
-		} else {
-			// Side lines always.
-			p.drawLine(
-				QPointF(cardRect.left() + half, rTop),
-				QPointF(cardRect.left() + half, float64(h) - rBot));
-			p.drawLine(
-				QPointF(cardRect.right() - half, rTop),
-				QPointF(cardRect.right() - half, float64(h) - rBot));
-			if (edges.top) {
-				auto topPath = QPainterPath();
-				topPath.moveTo(cardRect.left() + half, rTop);
-				topPath.quadTo(
-					QPointF(cardRect.left() + half, half),
-					QPointF(cardRect.left() + rTop, half));
-				topPath.lineTo(cardRect.right() - rTop, half);
-				topPath.quadTo(
-					QPointF(cardRect.right() - half, half),
-					QPointF(cardRect.right() - half, rTop));
-				p.drawPath(topPath);
-			}
-			if (edges.bottom) {
-				auto botPath = QPainterPath();
-				botPath.moveTo(cardRect.left() + half, float64(h) - rBot);
-				botPath.quadTo(
-					QPointF(cardRect.left() + half, float64(h) - half),
-					QPointF(cardRect.left() + rBot, float64(h) - half));
-				botPath.lineTo(cardRect.right() - rBot, float64(h) - half);
-				botPath.quadTo(
-					QPointF(cardRect.right() - half, float64(h) - half),
-					QPointF(cardRect.right() - half, float64(h) - rBot));
-				p.drawPath(botPath);
-			}
-		}
 	}
 
-	// 2. Material 3 switch over Telegram's stock toggle area.
+	// 2. Material 3 switch aligned cleanly inside the card right padding.
 	if (_hasToggle) {
 		const auto &st = _button->st();
 		const auto &toggleSt = st.toggle;
@@ -310,13 +296,23 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 		const auto stockRect = QRect(
 			QPoint(w - st.toggleSkip - toggleSize.width(), (h - toggleSize.height()) / 2),
 			toggleSize);
-		if (!stockRect.isEmpty()) {
+		const auto sw = st::mzMaterialSwitchWidth;
+		const auto sh = st::mzMaterialSwitchHeight;
+		const auto m3Left = std::max(
+			marginX + 8,
+			w - marginX - st::mzMaterialSwitchRightPadding - sw);
+		const auto m3Rect = QRect(m3Left, (h - sh) / 2, sw, sh);
+		if (!m3Rect.isEmpty()) {
 			const auto over = (_button->isOver() || _button->isDown())
 				&& !_button->isDisabled();
 			const auto rowBg = over ? st.textBgOver->c : st.textBg->c;
-			const auto pad = st::mzMaterialSwitchOutline;
-			const auto cover = stockRect.marginsAdded({ pad, pad, pad, pad });
-			const auto rtlCover = style::rtlrect(cover, w);
+			const auto pad = st::mzMaterialSwitchOutline + 2;
+			const auto cover = stockRect.united(m3Rect).marginsAdded(
+				{ pad, pad, pad, pad });
+			// Clamp cover inside card edges so we never overwrite pageBg.
+			const auto cardBounds = QRect(marginX, 0, std::max(0, w - marginX * 2), h);
+			const auto safeCover = cover.intersected(cardBounds);
+			const auto rtlCover = style::rtlrect(safeCover, w);
 
 			p.setPen(Qt::NoPen);
 			p.setBrush(rowBg);
@@ -325,7 +321,7 @@ void RowOverlay::paintEvent(QPaintEvent *e) {
 			const auto progress = _toggleAnim.value(_toggled ? 1. : 0.);
 			PaintMaterialSwitch(
 				p,
-				stockRect,
+				m3Rect,
 				w,
 				progress,
 				_button->isDisabled());

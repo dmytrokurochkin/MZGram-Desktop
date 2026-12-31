@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEvent>
+#include <QtGui/QFocusEvent>
 #include <QtGui/QPainter>
 #include <QtGui/QPen>
 
@@ -193,6 +194,11 @@ bool GlobalMaterialFilter::eventFilter(QObject *o, QEvent *e) {
 				QMargins());
 		}
 	} else if (type == QEvent::FocusIn) {
+		const auto fe = static_cast<QFocusEvent*>(e);
+		const auto reason = fe->reason();
+		if (reason != Qt::TabFocusReason && reason != Qt::BacktabFocusReason) {
+			return false;
+		}
 		const auto widget = qobject_cast<QWidget*>(o);
 		if (!widget || widget->property(kFocusRingProp).toBool()) {
 			return false;

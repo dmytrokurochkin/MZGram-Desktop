@@ -100,36 +100,38 @@ Palette DerivePalette(
 	const auto tint = BlendOpaque(liftTarget, accent, 0.28);
 
 	// Page backdrop (surfaceLow) vs card surface (surface).
-	// On pure white or AMOLED black themes, guarantee a visible step.
+	// Give dark themes a clear tonal separation between the recessed page
+	// backdrop (surfaceLow) and raised cards (surface / surfaceContainer),
+	// matching Android's Material 3 surfaces without needing harsh borders.
 	auto surface = bg;
 	auto surfaceLow = dark
-		? BlendOpaque(bg, kPureBlack, 0.22)
-		: BlendOpaque(bg, tint, 0.055);
-	if (ColorDistance(surface, surfaceLow) < 12) {
+		? BlendOpaque(bg, kPureBlack, 0.36)
+		: BlendOpaque(bg, tint, 0.065);
+	if (ColorDistance(surface, surfaceLow) < 18) {
 		if (dark) {
-			// AMOLED black: lift cards one tonal step above pure black page.
+			// AMOLED pure black: lift cards one tonal step above pure black page.
 			surfaceLow = bg;
-			surface = BlendOpaque(bg, tint, 0.075);
+			surface = BlendOpaque(bg, tint, 0.09);
 		} else {
-			surfaceLow = BlendOpaque(bg, tint, 0.07);
+			surfaceLow = BlendOpaque(bg, tint, 0.075);
 		}
 	}
 
 	const auto surfaceLowest = dark
-		? BlendOpaque(surfaceLow, kPureBlack, 0.20)
+		? BlendOpaque(surfaceLow, kPureBlack, 0.25)
 		: kPureWhite;
 	const auto surfaceContainer = BlendOpaque(
 		surface,
 		tint,
-		dark ? 0.075 : 0.055);
+		dark ? 0.11 : 0.06);
 	const auto surfaceHigh = BlendOpaque(
 		surface,
 		tint,
-		dark ? 0.125 : 0.095);
+		dark ? 0.18 : 0.105);
 	const auto surfaceHighest = BlendOpaque(
 		surface,
 		tint,
-		dark ? 0.18 : 0.14);
+		dark ? 0.24 : 0.15);
 
 	const auto onSurface = EnsureContrast(
 		fg,
@@ -148,10 +150,9 @@ Palette DerivePalette(
 		surface,
 		onSurface,
 		dark ? 0.42 : 0.36);
-	const auto outlineVariant = BlendOpaque(
-		surface,
+	const auto outlineVariant = WithAlpha(
 		onSurface,
-		dark ? 0.14 : 0.12);
+		dark ? 0x18 : 0x14);
 
 	// Primary role: keep the theme's accent, adjust brightness if needed so
 	// both primary-on-surface (>= 3.0) and onPrimary-on-primary (>= 4.5) hold

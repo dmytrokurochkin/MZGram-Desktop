@@ -87,11 +87,12 @@ bool PaintComposeBarBackground(
 
 	if (fieldVisible && !fieldGeometry.isEmpty()) {
 		const auto m = st::mzMaterialComposeMargin;
-		const auto pillTop = std::max(full.top() + m.top(), fieldGeometry.top() - 2);
-		const auto pillBottom = std::min(full.bottom() - m.bottom(), fieldGeometry.bottom() + 2);
-		const auto pillLeft = std::max(full.left() + m.left(), fieldGeometry.left() - m.left() / 2);
-		const auto pillRight = std::min(full.right() - m.right(), fieldGeometry.right() + m.right() / 2);
-		if (pillRight > pillLeft + 8 && pillBottom > pillTop + 8) {
+		// Pill wraps the transparent InputField cleanly inside the docked bar.
+		const auto pillTop = full.top() + m.top();
+		const auto pillBottom = full.bottom() - m.bottom();
+		const auto pillLeft = fieldGeometry.left();
+		const auto pillRight = fieldGeometry.right();
+		if (pillRight > pillLeft + 16 && pillBottom > pillTop + 12) {
 			const auto pill = QRectF(
 				float64(pillLeft),
 				float64(pillTop),
@@ -107,7 +108,7 @@ bool PaintComposeBarBackground(
 			if (fieldFocused) {
 				const auto fw = float64(st::mzMaterialBorderWidth);
 				const auto half = fw / 2.;
-				p.setPen(QPen(Color(colors.primary), fw));
+				p.setPen(QPen(Color(WithAlpha(colors.primary, 0x88)), fw));
 				p.setBrush(Qt::NoBrush);
 				p.drawRoundedRect(
 					pill.marginsRemoved({ half, half, half, half }),
