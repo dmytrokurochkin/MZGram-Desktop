@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_peer_id.h"
 #include "mzgram/mzgram_player_library.h"
+#include "mzgram/mzgram_player_stats.h"
 #include "mzgram/mzgram_player_youtube.h"
 #include "mzgram/mzgram_protected_content.h"
 #include "mzgram/mzgram_settings_rows.h"
@@ -1281,6 +1282,48 @@ void BuildMediaCalls(SectionBuilder &builder) {
 		dlFolderSub->value(),
 		Text("player_downloads_folder_info"));
 	AddInfoDivider(builder, Text("player_downloads_folder_info"));
+
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/player-stats"_q,
+			"player_stats_toggle",
+			kOptionPlayerStats,
+			{ u"music"_q, u"stats"_q, u"recap"_q, u"history"_q }),
+		builder,
+		Text("player_stats_toggle"),
+		Text("sub_player_stats_toggle"),
+		Text("player_stats_info"));
+	AddInfoDivider(builder, Text("player_stats_info"));
+
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/player-stats-clear"_q,
+			.title = Text("player_stats_clear"),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [controller = builder.controller()] {
+				if (!controller) {
+					return;
+				}
+				controller->show(Ui::MakeConfirmBox({
+					.text = MZGram::TrNow("player_stats_clear_confirm"),
+					.confirmed = [controller](Fn<void()> close) {
+						MZGram::Player::ListeningStats::Instance().reset();
+						close();
+						controller->showToast(MZGram::TrNow("player_stats_cleared"));
+					},
+					.confirmText = MZGram::Tr("player_stats_clear"),
+					.cancelText = MZGram::Tr("button_cancel"),
+					.confirmStyle = &st::attentionBoxButton,
+				}));
+			},
+			.keywords = { u"music"_q, u"stats"_q, u"recap"_q, u"clear"_q, u"reset"_q },
+		}),
+		builder,
+		Text("player_stats_clear"),
+		Text("sub_player_stats_clear"),
+		Text("player_stats_clear_info"));
+	AddInfoDivider(builder, Text("player_stats_clear_info"));
 
 	if (!material) {
 		builder.addSkip();

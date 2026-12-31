@@ -30,9 +30,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
 #include "mzgram/mzgram_player_library.h"
+#include "mzgram/mzgram_player_stats.h"
 #include "mzgram/mzgram_player_widgets.h"
 #include "mzgram/mzgram_player_youtube.h"
 #include "storage/storage_shared_media.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
@@ -49,6 +51,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
 #include "styles/style_media_player.h"
+#include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_mzgram_material.h"
 #include "styles/style_mzgram_player.h"
@@ -1109,6 +1112,201 @@ private:
 
 };
 
+class Music::RecapCard final : public Ui::RpWidget {
+public:
+	explicit RecapCard(QWidget *parent) : RpWidget(parent) {
+	}
+
+	void setReport(RecapReport report) {
+		_report = std::move(report);
+		if (width() > 0) {
+			resizeToWidth(width());
+		}
+		update();
+	}
+
+	[[nodiscard]] const RecapReport &report() const {
+		return _report;
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		if (_report.empty()) {
+			return 0;
+		}
+		const auto narrow = (newWidth < style::ConvertScale(560));
+		const auto gap = style::ConvertScale(12);
+		const auto tileH = style::ConvertScale(78);
+		const auto kpiH = narrow ? (2 * tileH + gap) : tileH;
+		const auto cardHeight = [&](int count) {
+			if (count <= 0) {
+				return 0;
+			}
+			const auto pad = style::ConvertScale(14);
+			const auto head = style::ConvertScale(28);
+			const auto rowH = style::ConvertScale(36);
+			return pad + head + count * rowH + pad;
+		};
+		auto total = kpiH;
+		const auto aH = cardHeight(int(_report.topArtists.size()));
+		const auto tH = cardHeight(int(_report.topTracks.size()));
+		const auto alH = cardHeight(int(_report.topAlbums.size()));
+		if (narrow) {
+			if (aH > 0) total += gap + aH;
+			if (tH > 0) total += gap + tH;
+		} else if (aH > 0 || tH > 0) {
+			total += gap + std::max(aH, tH);
+		}
+		if (alH > 0) {
+			total += gap + alH;
+		}
+		return total + gap;
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		if (_report.empty()) {
+			return;
+		}
+		auto p = QPainter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto w = width();
+		const auto narrow = (w < style::ConvertScale(560));
+		const auto gap = style::ConvertScale(12);
+		const auto radius = st::mzPlayerRadius;
+		const auto mat = Material::Enabled();
+		const auto surface = mat
+			? Material::Color(Material::Colors().surfaceHigh)
+			: st::windowBgOver->c;
+		const auto tonal = mat
+			? Material::Color(Material::Colors().primaryContainer)
+			: st::lightButtonBgOver->c;
+		const auto onTonal = mat
+			? Material::Color(Material::Colors().onPrimaryContainer)
+			: st::windowActiveTextFg->c;
+
+		// 4 KPI tiles (4-in-row on wide, 2x2 on narrow).
+		struct Tile {
+			QString value;
+			QString label;
+		};
+		const std::array<Tile, 4> tiles = {{
+			{ FormatListeningTime(_report.totalSeconds), TrNow("player_recap_time") },
+			{ QString::number(_report.totalPlays), TrNow("player_recap_plays") },
+			{ QString::number(_report.uniqueDays), TrNow("player_recap_days") },
+			{ QString::number(_report.uniqueArtists), TrNow("player_tab_artists") },
+		}};
+		const auto cols = narrow ? 2 : 4;
+		const auto tileW = (w - (cols - 1) * gap) / cols;
+		const auto tileH = style::ConvertScale(78);
+		for (auto i = 0; i != 4; ++i) {
+			const auto col = i % cols;
+			const auto row = i / cols;
+			const auto r = QRect(
+				col * (tileW + gap),
+				row * (tileH + gap),
+				tileW,
+				tileH);
+			p.setPen(Qt::NoPen);
+			p.setBrush((i == 0) ? tonal : surface);
+			p.drawRoundedRect(r, radius, radius);
+			const auto pad = style::ConvertScale(14);
+			p.setFont(st::mzMusicHeading.style.font);
+			p.setPen((i == 0) ? onTonal : st::windowFg->c);
+			p.drawText(
+				QRect(r.left() + pad, r.top() + style::ConvertScale(12), r.width() - 2 * pad, style::ConvertScale(28)),
+				st::mzMusicHeading.style.font->elided(tiles[i].value, r.width() - 2 * pad),
+				style::al_left);
+			p.setFont(st::mzPlayerSmallFont);
+			p.setPen((i == 0) ? onTonal : st::windowSubTextFg->c);
+			p.drawText(
+				QRect(r.left() + pad, r.top() + style::ConvertScale(46), r.width() - 2 * pad, style::ConvertScale(22)),
+				st::mzPlayerSmallFont->elided(tiles[i].label, r.width() - 2 * pad),
+				style::al_left);
+		}
+		auto y = (narrow ? (2 * tileH + gap) : tileH) + gap;
+
+		const auto drawListCard = [&](
+				QRect rect,
+				const QString &heading,
+				const std::vector<RankedStatItem> &items) {
+			if (items.empty() || rect.isEmpty()) {
+				return;
+			}
+			p.setPen(Qt::NoPen);
+			p.setBrush(surface);
+			p.drawRoundedRect(rect, radius, radius);
+			const auto pad = style::ConvertScale(14);
+			p.setFont(st::semiboldFont);
+			p.setPen(st::windowActiveTextFg);
+			p.drawText(
+				QRect(rect.left() + pad, rect.top() + pad, rect.width() - 2 * pad, style::ConvertScale(24)),
+				heading,
+				style::al_left);
+			auto ry = rect.top() + pad + style::ConvertScale(28);
+			const auto rowH = style::ConvertScale(36);
+			for (auto i = 0; i != int(items.size()); ++i) {
+				const auto &it = items[i];
+				const auto rightText = QStringLiteral("%1 · %2")
+					.arg(it.plays)
+					.arg(FormatListeningTime(it.seconds));
+				const auto rw = st::mzPlayerSmallFont->width(rightText);
+				const auto titleW = std::max(rect.width() - 2 * pad - rw - style::ConvertScale(10), 1);
+				const auto label = it.subtitle.isEmpty()
+					? QStringLiteral("%1. %2").arg(i + 1).arg(it.title)
+					: QStringLiteral("%1. %2 - %3").arg(i + 1).arg(it.title, it.subtitle);
+				p.setFont(st::semiboldFont);
+				p.setPen(st::windowFg);
+				p.drawText(
+					QRect(rect.left() + pad, ry + (rowH - st::semiboldFont->height) / 2, titleW, st::semiboldFont->height),
+					st::semiboldFont->elided(label, titleW),
+					style::al_left);
+				p.setFont(st::mzPlayerSmallFont);
+				p.setPen(st::windowSubTextFg);
+				p.drawText(
+					QRect(rect.right() - pad - rw, ry + (rowH - st::mzPlayerSmallFont->height) / 2, rw, st::mzPlayerSmallFont->height),
+					rightText,
+					style::al_right);
+				ry += rowH;
+			}
+		};
+
+		const auto cardHeight = [&](int count) {
+			if (count <= 0) return 0;
+			return style::ConvertScale(28) + style::ConvertScale(28) + count * style::ConvertScale(36);
+		};
+		const auto aH = cardHeight(int(_report.topArtists.size()));
+		const auto tH = cardHeight(int(_report.topTracks.size()));
+		if (narrow) {
+			if (aH > 0) {
+				drawListCard(QRect(0, y, w, aH), TrNow("player_recap_top_artists"), _report.topArtists);
+				y += aH + gap;
+			}
+			if (tH > 0) {
+				drawListCard(QRect(0, y, w, tH), TrNow("player_recap_top_tracks"), _report.topTracks);
+				y += tH + gap;
+			}
+		} else if (aH > 0 || tH > 0) {
+			const auto half = (w - gap) / 2;
+			const auto rowMaxH = std::max(aH, tH);
+			if (aH > 0) {
+				drawListCard(QRect(0, y, half, rowMaxH), TrNow("player_recap_top_artists"), _report.topArtists);
+			}
+			if (tH > 0) {
+				drawListCard(QRect(half + gap, y, w - half - gap, rowMaxH), TrNow("player_recap_top_tracks"), _report.topTracks);
+			}
+			y += rowMaxH + gap;
+		}
+		const auto alH = cardHeight(int(_report.topAlbums.size()));
+		if (alH > 0) {
+			drawListCard(QRect(0, y, w, alH), TrNow("player_recap_top_albums"), _report.topAlbums);
+		}
+	}
+
+private:
+	RecapReport _report;
+
+};
+
 Music::Music(
 	QWidget *parent,
 	not_null<Window::SessionController*> controller)
@@ -1181,6 +1379,9 @@ void Music::setupRail() {
 	});
 	add(st::menuIconShowInFolder, "player_tab_folders", [=] {
 		openSection(Section::Folders);
+	});
+	add(st::menuIconStats, "player_recap", [=] {
+		openSection(Section::Recap);
 	});
 }
 
@@ -1605,6 +1806,59 @@ void Music::setupContent() {
 		refreshActionRow();
 	}, actionBar->lifetime());
 
+	// Listening stats & Recap period chips + card.
+	_recapBarWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+			content,
+			object_ptr<Ui::RpWidget>(content)),
+		{ left, 0, right, heading });
+	const auto recapBar = _recapBarWrap->entity();
+	recapBar->resize(100, st::mzMusicSearchHeight);
+	const std::array<std::pair<ListeningPeriod, const char*>, 5> periods = {{
+		{ ListeningPeriod::Day, "player_recap_day" },
+		{ ListeningPeriod::Week, "player_recap_week" },
+		{ ListeningPeriod::Month, "player_recap_month" },
+		{ ListeningPeriod::Season, "player_recap_season" },
+		{ ListeningPeriod::Year, "player_recap_year" },
+	}};
+	for (auto i = 0; i != 5; ++i) {
+		const auto period = periods[i].first;
+		_recapPeriodBtns[i] = Ui::CreateChild<ActionPill>(
+			recapBar,
+			TrNow(periods[i].second),
+			nullptr,
+			ActionPill::Tone::Subtle);
+		_recapPeriodBtns[i]->setClickedCallback([=] {
+			setRecapPeriod(period);
+		});
+	}
+	_recapSaveBtn = Ui::CreateChild<ActionPill>(
+		recapBar,
+		TrNow("player_recap_save_png"),
+		&st::menuIconDownload,
+		ActionPill::Tone::Primary);
+	_recapClearBtn = Ui::CreateChild<ActionPill>(
+		recapBar,
+		TrNow("player_clear_finished"),
+		&st::menuIconDelete,
+		ActionPill::Tone::Subtle);
+	_recapSaveBtn->setClickedCallback([=] { saveRecapPng(); });
+	_recapClearBtn->setClickedCallback([=] { confirmClearRecap(); });
+	recapBar->widthValue() | rpl::on_next([=](int) {
+		if (_section == Section::Recap) {
+			refreshRecap();
+		}
+	}, recapBar->lifetime());
+	_recapBarWrap->hide(anim::type::instant);
+
+	_recapCardWrap = content->add(
+		object_ptr<Ui::SlideWrap<RecapCard>>(
+			content,
+			object_ptr<RecapCard>(content)),
+		{ left, 0, right, padding.bottom() });
+	_recapCard = _recapCardWrap->entity();
+	_recapCardWrap->hide(anim::type::instant);
+
 	// Albums grid.
 	_albumsWrap = content->add(
 		object_ptr<Ui::SlideWrap<AlbumGrid>>(
@@ -1785,6 +2039,12 @@ void Music::setupUpdates() {
 	) | rpl::on_next([=] {
 		refreshDownloadsCard();
 		_list->update();
+	}, lifetime());
+	ListeningStats::Instance().changes(
+	) | rpl::on_next([=] {
+		if (_section == Section::Recap) {
+			refreshView();
+		}
 	}, lifetime());
 	refreshDownloadsCard();
 
@@ -2630,6 +2890,7 @@ void Music::refreshRailSelection() {
 		case Section::Albums: return 4;
 		case Section::Artists: return 5;
 		case Section::Folders: return 6;
+		case Section::Recap: return 7;
 		}
 		return 1;
 	}();
@@ -2809,6 +3070,113 @@ void Music::refreshMultiSelectBar() {
 		}
 	}
 	_multiSelectWrap->toggle(true, anim::type::instant);
+}
+
+void Music::setRecapPeriod(ListeningPeriod period) {
+	if (_recapPeriod == period) {
+		return;
+	}
+	_recapPeriod = period;
+	refreshView();
+}
+
+void Music::refreshRecap() {
+	if (!_recapBarWrap || !_recapCardWrap || !_recapCard) {
+		return;
+	}
+	const auto shown = (_section == Section::Recap) && _query.isEmpty();
+	_recapBarWrap->toggle(shown, anim::type::instant);
+	if (!shown) {
+		_recapCardWrap->toggle(false, anim::type::instant);
+		return;
+	}
+	const std::array<ListeningPeriod, 5> periods = {
+		ListeningPeriod::Day,
+		ListeningPeriod::Week,
+		ListeningPeriod::Month,
+		ListeningPeriod::Season,
+		ListeningPeriod::Year,
+	};
+	const auto bar = _recapBarWrap->entity();
+	const auto w = bar->width();
+	const auto gap = st::mzPlayerRowSkip;
+	auto x = 0;
+	for (auto i = 0; i != 5; ++i) {
+		_recapPeriodBtns[i]->setSelected(periods[i] == _recapPeriod);
+		_recapPeriodBtns[i]->moveToLeft(x, 0, w);
+		x += _recapPeriodBtns[i]->width() + gap;
+	}
+	const auto report = ListeningStats::Instance().buildRecap(_recapPeriod);
+	const auto hasData = !report.empty();
+	_recapSaveBtn->setVisible(hasData);
+	_recapClearBtn->setVisible(hasData);
+	if (hasData) {
+		const auto rightW = _recapSaveBtn->width() + gap + _recapClearBtn->width();
+		if (x + rightW <= w) {
+			_recapClearBtn->moveToRight(0, 0, w);
+			_recapSaveBtn->moveToRight(_recapClearBtn->width() + gap, 0, w);
+		} else {
+			_recapSaveBtn->moveToLeft(x, 0, w);
+			_recapClearBtn->moveToLeft(x + _recapSaveBtn->width() + gap, 0, w);
+		}
+	}
+	_recapCard->setReport(report);
+	_recapCardWrap->toggle(hasData, anim::type::instant);
+}
+
+void Music::saveRecapPng() {
+	if (!_recapCard || _recapCard->report().empty()) {
+		return;
+	}
+	const auto periodKey = [&] {
+		switch (_recapPeriod) {
+		case ListeningPeriod::Day: return "player_recap_day";
+		case ListeningPeriod::Week: return "player_recap_week";
+		case ListeningPeriod::Month: return "player_recap_month";
+		case ListeningPeriod::Season: return "player_recap_season";
+		case ListeningPeriod::Year: return "player_recap_year";
+		}
+		return "player_recap_season";
+	}();
+	const auto defaultDir = QStandardPaths::writableLocation(
+		QStandardPaths::PicturesLocation);
+	const auto defaultName = (defaultDir.isEmpty() ? QDir::homePath() : defaultDir)
+		+ u"/MZGram_Recap.png"_q;
+	const auto path = QFileDialog::getSaveFileName(
+		this,
+		TrNow("player_recap_save_png"),
+		defaultName,
+		u"PNG (*.png)"_q);
+	if (path.isEmpty()) {
+		return;
+	}
+	const auto dark = (st::windowBg->c.lightness() < 128);
+	const auto img = ListeningStats::RenderRecapImage(
+		_recapCard->report(),
+		TrNow("player_recap"),
+		TrNow(periodKey),
+		TrNow("player_recap_time"),
+		TrNow("player_recap_plays"),
+		TrNow("player_recap_top_artists"),
+		TrNow("player_recap_top_tracks"),
+		dark);
+	if (img.save(path, "PNG")) {
+		_controller->showToast(TrNow("player_recap_saved"));
+	}
+}
+
+void Music::confirmClearRecap() {
+	_controller->show(Ui::MakeConfirmBox({
+		.text = TrNow("player_stats_clear_confirm"),
+		.confirmed = [=](Fn<void()> close) {
+			ListeningStats::Instance().reset();
+			close();
+			_controller->showToast(TrNow("player_stats_cleared"));
+		},
+		.confirmText = Tr("player_stats_clear"),
+		.cancelText = Tr("button_cancel"),
+		.confirmStyle = &st::attentionBoxButton,
+	}));
 }
 
 void Music::refreshView() {
@@ -3109,8 +3477,14 @@ void Music::refreshView() {
 		_groups->setEntries(std::move(entries));
 		showGroups = (countForSummary > 0);
 		emptyNow = !showGroups;
+	} else if (_section == Section::Recap) {
+		refreshRecap();
+		emptyNow = _recapCard && _recapCard->report().empty();
 	}
 
+	if (_section != Section::Recap) {
+		refreshRecap();
+	}
 	_albumsWrap->toggle(showAlbums, anim::type::instant);
 	_groupsWrap->toggle(showGroups, anim::type::instant);
 	_list->setVisible(showList);
@@ -3125,7 +3499,11 @@ void Music::refreshView() {
 		_summary->hide();
 	}
 	if (emptyNow) {
-		if (isOnline) {
+		if (_section == Section::Recap) {
+			_empty->entity()->setText(PlayerStats()
+				? TrNow("player_recap_empty")
+				: TrNow("player_stats_disabled_note"));
+		} else if (isOnline) {
 			_empty->entity()->setText(!_loaded
 				? TrNow("player_loading")
 				: _query.isEmpty()
@@ -3195,6 +3573,9 @@ void Music::refreshTexts() {
 	case Section::Folders:
 		_heading->setText(TrNow("player_tab_folders"));
 		break;
+	case Section::Recap:
+		_heading->setText(TrNow("player_recap"));
+		break;
 	}
 }
 
@@ -3259,8 +3640,16 @@ void Music::keyPressEvent(QKeyEvent *e) {
 		_search->setFocusFast();
 		return;
 	}
+	if (e->key() == Qt::Key_Space && !_search->hasFocus()) {
+		if (const auto current = ::Media::Player::instance()->current(AudioMsgId::Type::Song)) {
+			::Media::Player::instance()->playPause(current);
+			return;
+		}
+	}
 	if (e->key() == Qt::Key_Escape) {
-		if (!_query.isEmpty()) {
+		if (_list && _list->selectionMode()) {
+			_list->clearSelection();
+		} else if (!_query.isEmpty()) {
 			_search->clear();
 			applyQuery();
 		} else if (_detailKind != DetailKind::None) {

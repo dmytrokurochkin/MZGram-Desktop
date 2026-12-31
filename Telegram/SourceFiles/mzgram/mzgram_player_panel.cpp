@@ -1197,6 +1197,29 @@ void Panel::resizeEvent(QResizeEvent *e) {
 	update();
 }
 
+void Panel::keyPressEvent(QKeyEvent *e) {
+	const auto key = e->key();
+	if (key == Qt::Key_Escape) {
+		_closeRequests.fire({});
+		return;
+	}
+	if (key == Qt::Key_Space && _track) {
+		Instance()->playPause(_track);
+		return;
+	}
+	if ((key == Qt::Key_Left || key == Qt::Key_Right) && _duration > 0) {
+		const auto step = (key == Qt::Key_Right) ? crl::time(5000) : crl::time(-5000);
+		const auto currentPos = crl::time(
+			std::clamp(_seek->value(), 0., 1.) * double(_duration));
+		const auto nextPos = std::clamp(currentPos + step, crl::time(0), _duration);
+		const auto ratio = double(nextPos) / double(_duration);
+		Instance()->startSeeking(kSong);
+		Instance()->finishSeeking(kSong, ratio, nextPos);
+		return;
+	}
+	e->ignore();
+}
+
 void Panel::updateLayout() {
 	const auto outer = width();
 	if (outer <= 0 || height() <= 0 || !_queue || !_about) {

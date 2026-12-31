@@ -1965,6 +1965,10 @@ PRIVATE
     mzgram/mzgram_player_widgets.h
     mzgram/mzgram_player_downloads.cpp
     mzgram/mzgram_player_downloads.h
+    mzgram/mzgram_player_stats.cpp
+    mzgram/mzgram_player_stats.h
+    mzgram/mzgram_player_stats_rules.cpp
+    mzgram/mzgram_player_stats_rules.h
     mzgram/mzgram_player_tags.cpp
     mzgram/mzgram_player_tags.h
     mzgram/mzgram_player_youtube.cpp

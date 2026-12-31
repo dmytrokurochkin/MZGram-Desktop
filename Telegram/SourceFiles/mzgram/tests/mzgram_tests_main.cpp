@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_scheme.h"
 #include "mzgram/mzgram_player_search_rules.h"
+#include "mzgram/mzgram_player_stats_rules.h"
 #include "mzgram/mzgram_player_tags.h"
 #include "mzgram/mzgram_player_upscale.h"
 #include "mzgram/mzgram_player_youtube_rules.h"
@@ -901,7 +902,7 @@ void TestSettingsAreTopicPages() {
 	}
 	std::printf("settings topic pages: %d switches and buttons\n", toggles);
 	Check(
-		problems.isEmpty() && toggles == 61,
+		problems.isEmpty() && toggles == 63,
 		"settings are a list of topic pages, every switch on one",
 		problems.join(u", "_q).toStdString().c_str());
 }
@@ -5435,6 +5436,88 @@ void TestPlayerDownloadsAndTags() {
 		"mp3 injection mismatch");
 }
 
+void TestPlayerStatsAndLargeLibrary() {
+	using namespace MZGram::Player;
+
+	// 1. Android ListeningStatsTest port: case merging, Topic stripping, period filtering.
+	const qint64 nowMs = 1770000000000LL;
+	const qint64 dayMs = 86400000LL;
+	std::vector<PlayEvent> events = {
+		{ nowMs - 3600000LL, FormatStatDayKey(nowMs), u"Walk"_q, u"PANTERA"_q, u"Vulgar Display"_q, u"Metal"_q, 315, QString(), QString() },
+		{ nowMs - 2 * dayMs, FormatStatDayKey(nowMs - 2 * dayMs), u"walk"_q, u"Pantera"_q, u"Vulgar Display"_q, u"Metal"_q, 315, QString(), QString() },
+		{ nowMs - 4 * dayMs, FormatStatDayKey(nowMs - 4 * dayMs), u"Cemetery Gates"_q, u"Pantera - Topic"_q, u"Cowboys"_q, u"Metal"_q, 420, QString(), QString() },
+		{ nowMs - 20 * dayMs, FormatStatDayKey(nowMs - 20 * dayMs), u"Old Track"_q, u"Another Band"_q, u"Older"_q, u"Rock"_q, 200, QString(), QString() },
+	};
+	const auto week = AggregateRecap(events, ListeningPeriod::Week, nowMs);
+	const auto month = AggregateRecap(events, ListeningPeriod::Month, nowMs);
+	Check(
+		week.totalPlays == 3
+			&& week.uniqueArtists == 1
+			&& week.topArtists.size() == 1
+			&& week.topArtists[0].title == u"Pantera"_q
+			&& week.topArtists[0].plays == 3
+			&& week.topTracks.size() == 2
+			&& week.topTracks[0].title == u"Walk"_q
+			&& week.topTracks[0].plays == 2
+			&& month.totalPlays == 4
+			&& month.uniqueArtists == 2,
+		"player stats: Recap merges artist/title casing, strips Topic, and filters periods",
+		"recap aggregation mismatch");
+
+	// JSONL round-trip & 6000-event trimming.
+	QByteArray jsonl;
+	for (const auto &ev : events) {
+		jsonl.append(SerializePlayEventLine(ev));
+		jsonl.append('\n');
+	}
+	const auto parsed = ParsePlayEventsJsonl(jsonl);
+	Check(
+		parsed.size() == events.size() && parsed[2].artist == u"Pantera - Topic"_q,
+		"player stats: JSONL serialization round-trips cleanly",
+		"jsonl parse mismatch");
+
+	std::vector<PlayEvent> bigEvents(6250);
+	for (auto i = 0; i != 6250; ++i) {
+		bigEvents[i].timestampMs = nowMs + i;
+		bigEvents[i].title = QStringLiteral("Track %1").arg(i);
+	}
+	const auto trimmed = TrimPlayEvents(std::move(bigEvents), kMaxListeningEvents);
+	Check(
+		int(trimmed.size()) == kMaxListeningEvents
+			&& trimmed.front().title == u"Track 250"_q
+			&& trimmed.back().title == u"Track 6249"_q,
+		"player stats: trims event log to 6000 newest events",
+		"trim mismatch");
+
+	// 2. 5000-track library sorting, grouping, and virtualized visible range check.
+	std::vector<LocalTrack> fiveK;
+	fiveK.reserve(5000);
+	for (auto i = 0; i != 5000; ++i) {
+		LocalTrack t;
+		t.id = QStringLiteral("local:%1").arg(i);
+		t.path = QStringLiteral("C:/Music/Album%1/Track%2.mp3").arg(i % 100).arg(i);
+		t.title = QStringLiteral("Song Title %1").arg(i, 4, 10, QLatin1Char('0'));
+		t.artist = QStringLiteral("Artist %1").arg(i % 50);
+		t.album = QStringLiteral("Album %1").arg(i % 100);
+		t.folderPath = QStringLiteral("C:/Music/Album%1").arg(i % 100);
+		t.durationMs = (120 + (i % 240)) * 1000;
+		t.addedSec = 1700000000 + i;
+		fiveK.push_back(std::move(t));
+	}
+	const auto sorted = SelectLibraryTracks(fiveK, LibrarySort::Title, QString());
+	const auto albums = GroupAlbums(fiveK);
+	const auto artists = GroupArtists(fiveK);
+	const auto vis = VisibleRows(150000, 150800, 56, int(sorted.size()));
+	Check(
+		sorted.size() == 5000
+			&& albums.size() == 100
+			&& artists.size() == 50
+			&& (vis.till - vis.from) > 0
+			&& (vis.till - vis.from) <= 20,
+		"player virtualization: 5000 tracks sort/group cleanly and paint only visible rows",
+		"5000-track check failed");
+}
+
 int main() {
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
@@ -5476,6 +5559,7 @@ int main() {
 		TestPlayerUnifiedSearch,
 		TestPlayerYouTubeParsingAndCache,
 		TestPlayerDownloadsAndTags,
+		TestPlayerStatsAndLargeLibrary,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

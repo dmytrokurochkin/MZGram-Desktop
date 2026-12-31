@@ -173,6 +173,14 @@ base::options::toggle OptionPlayerYouTube({
 	.description = "Search and stream music from YouTube Music without signing in",
 });
 
+// Local-only listening statistics stored strictly on this computer.
+base::options::toggle OptionPlayerStats({
+	.id = kOptionPlayerStats,
+	.name = "Listening statistics",
+	.description = "Keep private listening statistics and Recap strictly on this computer",
+	.defaultValue = true,
+});
+
 // As on MZGram Android (showSetReminder).
 base::options::toggle OptionSetReminder({
 	.id = kOptionSetReminder,
@@ -246,6 +254,7 @@ const char kOptionSetReminder[] = "mzgram-set-reminder";
 const char kOptionOpenIn[] = "mzgram-open-in";
 const char kOptionPlayerOnline[] = "mzgram-player-online";
 const char kOptionPlayerYouTube[] = "mzgram-player-youtube";
+const char kOptionPlayerStats[] = "mzgram-player-stats";
 const char kOptionCopyPhoto[] = "mzgram-copy-photo";
 const char kOptionDeleteDownloadedFile[] = "mzgram-delete-downloaded-file";
 const char kOptionForwardNoQuote[] = "mzgram-forward-no-quote";
@@ -402,6 +411,10 @@ bool PlayerYouTube() {
 
 void SetPlayerYouTube(bool enabled) {
 	OptionPlayerYouTube.set(enabled);
+}
+
+bool PlayerStats() {
+	return OptionPlayerStats.value();
 }
 
 bool SetReminderAction() {

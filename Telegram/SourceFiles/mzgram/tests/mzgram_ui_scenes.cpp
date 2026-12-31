@@ -49,6 +49,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_music.h"
+#include "mzgram/mzgram_player_stats.h"
 #include "mzgram/mzgram_settings.h"
 #include "settings/sections/settings_active_sessions.h"
 #include "settings/sections/settings_advanced.h"
@@ -1163,6 +1164,61 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::DownloadManager::Instance().clearDemoDownloads();
 			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
+		.name = u"music_recap"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			const auto nowMs = qint64(1770000000000LL);
+			const auto dayMs = qint64(86400000LL);
+			MZGram::Player::ListeningStats::Instance().setDemoEvents({
+				{ nowMs - 3600000LL, u"2026-02-01"_q, u"Midnight Highway"_q, u"Neon Pulse"_q, u"Night Drive"_q, u"Synth"_q, 265, QString(), QString() },
+				{ nowMs - 7200000LL, u"2026-02-01"_q, u"Midnight Highway"_q, u"Neon Pulse"_q, u"Night Drive"_q, u"Synth"_q, 265, QString(), QString() },
+				{ nowMs - dayMs, u"2026-01-31"_q, u"Distant Echoes"_q, u"Neon Pulse"_q, u"Night Drive"_q, u"Synth"_q, 241, QString(), QString() },
+				{ nowMs - 2 * dayMs, u"2026-01-30"_q, u"City Rain"_q, u"Acoustic Duo"_q, u"Quiet Streets"_q, u"Indie"_q, 198, QString(), QString() },
+				{ nowMs - 3 * dayMs, u"2026-01-29"_q, u"Morning Breeze"_q, u"Acoustic Duo"_q, u"Quiet Streets"_q, u"Indie"_q, 214, QString(), QString() },
+				{ nowMs - 5 * dayMs, u"2026-01-27"_q, u"Golden Gate"_q, u"Urban Folk"_q, u"Kyiv Dawn"_q, u"Folk"_q, 232, QString(), QString() },
+			});
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Recap);
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::ListeningStats::Instance().clearDemoEvents();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
+		.name = u"music_narrow"_q,
+		.size = QSize(520, 780),
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Tracks);
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			MZGram::Player::Library::Instance().clearDemoData();
+		},
+	});
+	pages.push_back({
+		.name = u"player_narrow"_q,
+		.size = QSize(520, 780),
+		.open = [] {
+			StartDemoSong();
+		},
+		.afterSettle = [] {
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			Media::Player::instance()->stopAndClose();
 		},
 	});
 	pages.push_back({

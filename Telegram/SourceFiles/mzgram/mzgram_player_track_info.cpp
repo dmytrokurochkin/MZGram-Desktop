@@ -555,12 +555,14 @@ void TrackInfo::publishCover(QImage cover) {
 	_coverPreparing = false;
 	_cover = std::move(cover);
 	_original = QImage();
-	if (const auto known = FindKnown(document->id)) {
-		known->cover = _cover;
-		known->coverSide = _coverSide;
-	}
-	if (!document->isSongWithCover()) {
-		RememberSmallCover(document->id, _cover);
+	if (document) {
+		if (const auto known = FindKnown(document->id)) {
+			known->cover = _cover;
+			known->coverSide = _coverSide;
+		}
+		if (!document->isSongWithCover()) {
+			RememberSmallCover(document->id, _cover);
+		}
 	}
 	_coverChanges.fire({});
 	_progress.fire({});

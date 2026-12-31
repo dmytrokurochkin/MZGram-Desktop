@@ -171,6 +171,8 @@ private:
 	bool _restoredOnce = false;
 	int _consecutiveErrors = 0;
 	int _youtubeRequestToken = 0;
+	QString _statsTrackId;
+	bool _statsRecorded = false;
 
 	AudioMsgId _activeExternalId;
 	std::optional<QueueTrack> _activeExternalTrack;

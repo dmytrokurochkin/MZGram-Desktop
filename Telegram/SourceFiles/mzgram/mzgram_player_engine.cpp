@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
+#include "mzgram/mzgram_player_stats.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_youtube.h"
@@ -123,6 +124,7 @@ void Engine::Shutdown() {
 		SingleEngine.reset();
 	}
 	DownloadManager::Shutdown();
+	ListeningStats::Shutdown();
 	YouTubeClient::Shutdown();
 	Library::Shutdown();
 }
@@ -159,6 +161,26 @@ void Engine::ensureSubscribed() {
 				&& (now - _lastPeriodicSave >= kPeriodicSaveInterval)) {
 				_lastPeriodicSave = now;
 				scheduleSave();
+			}
+			if (state.frequency > 0) {
+				if (const auto track = trackForAudioId(state.id)) {
+					if (_statsTrackId != track->id) {
+						_statsTrackId = track->id;
+						_statsRecorded = false;
+					}
+					const auto posSec = state.position / state.frequency;
+					const auto lenSec = (state.length > 0)
+						? (state.length / state.frequency)
+						: (track->durationMs / 1000);
+					if (!_statsRecorded
+						&& (posSec >= 15
+							|| (lenSec > 0 && posSec >= 5 && posSec * 2 >= lenSec))) {
+						_statsRecorded = true;
+						ListeningStats::Instance().recordPlay(
+							*track,
+							int(std::max<qint64>(posSec, lenSec)));
+					}
+				}
 			}
 		} else if (::Media::Player::IsPaused(state.state)
 			&& _customQueueActive) {

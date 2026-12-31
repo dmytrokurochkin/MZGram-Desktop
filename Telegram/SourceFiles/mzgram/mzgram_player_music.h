@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_library_rules.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_search_rules.h"
+#include "mzgram/mzgram_player_stats_rules.h"
 #include "mzgram/mzgram_player_youtube_rules.h"
 #include "ui/rp_widget.h"
 
@@ -56,6 +57,7 @@ public:
 		Albums,
 		Artists,
 		Folders,
+		Recap,
 	};
 
 	Music(
@@ -85,6 +87,7 @@ private:
 	class GroupList;
 	class PeerGrid;
 	class RailButton;
+	class RecapCard;
 
 	enum class OnlineSub {
 		YouTube,
@@ -144,6 +147,10 @@ private:
 	void refreshActionRow();
 	void refreshDownloadsCard();
 	void refreshMultiSelectBar();
+	void refreshRecap();
+	void setRecapPeriod(ListeningPeriod period);
+	void saveRecapPng();
+	void confirmClearRecap();
 	void refreshPeers();
 	void refreshTexts();
 	[[nodiscard]] std::vector<QueueTrack> collectSelectedTracks() const;
@@ -211,6 +218,15 @@ private:
 	ActionPill *_msAddPlaylistBtn = nullptr;
 	ActionPill *_msDownloadBtn = nullptr;
 	ActionPill *_msCancelBtn = nullptr;
+
+	// Listening stats & Recap section.
+	Ui::SlideWrap<Ui::RpWidget> *_recapBarWrap = nullptr;
+	std::array<ActionPill*, 5> _recapPeriodBtns = {};
+	ActionPill *_recapSaveBtn = nullptr;
+	ActionPill *_recapClearBtn = nullptr;
+	Ui::SlideWrap<RecapCard> *_recapCardWrap = nullptr;
+	RecapCard *_recapCard = nullptr;
+	ListeningPeriod _recapPeriod = ListeningPeriod::Season;
 
 	Ui::SlideWrap<Ui::VerticalLayout> *_peersWrap = nullptr;
 	PeerGrid *_peers = nullptr;

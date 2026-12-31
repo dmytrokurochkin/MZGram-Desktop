@@ -117,6 +117,10 @@ extern const char kOptionPlayerYouTube[];
 [[nodiscard]] bool PlayerYouTube();
 void SetPlayerYouTube(bool enabled);
 
+// Local-only listening statistics stored strictly on this computer.
+extern const char kOptionPlayerStats[];
+[[nodiscard]] bool PlayerStats();
+
 // As on MZGram Android (showCopyPhoto, showDeleteDownloadedFile,
 // showNoQuoteForward): Copy Photo for photos and pictures sent as files,
 // Delete Downloaded File for a document on this computer, Forward without
