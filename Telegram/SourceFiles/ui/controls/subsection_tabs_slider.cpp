@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_dialogs.h"
 #include "styles/style_filter_icons.h"
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Ui {
 namespace {
@@ -110,7 +111,7 @@ VerticalButton::VerticalButton(
 : SubsectionButton(parent, delegate, std::move(data))
 , _st(st::chatTabsVertical)
 , _text(_st.nameStyle, _data.text, kDefaultTextOptions, _st.nameWidth)
-, _roundRect(st::boxRadius, st::windowBgOver) {
+, _roundRect(st::mzMaterialRadiusSm, st::windowBgOver) {
 	updateSize();
 }
 
@@ -175,7 +176,7 @@ void VerticalButton::paintPinnedBackground(QPainter &p, const QRect &bgRect) {
 QPainterPath VerticalButton::createClipPath(const QRect &rect) const {
 	QPainterPath path;
 	path.setFillRule(Qt::WindingFill);
-	const auto radius = st::boxRadius;
+	const auto radius = st::mzMaterialRadiusSm;
 	if (isFirstPinned() && isLastPinned()) {
 		path.addRoundedRect(rect, radius, radius);
 	} else if (isFirstPinned()) {
@@ -279,7 +280,7 @@ HorizontalButton::HorizontalButton(
 	SubsectionTab &&data)
 : SubsectionButton(parent, delegate, std::move(data))
 , _st(st)
-, _roundRect(st::boxRadius, st::windowBgOver) {
+, _roundRect(st::mzMaterialRadiusSm, st::windowBgOver) {
 	dataUpdatedHook();
 }
 
@@ -334,7 +335,7 @@ void HorizontalButton::paintPinnedBackground(
 QPainterPath HorizontalButton::createClipPath(const QRect &rect) const {
 	QPainterPath path;
 	path.setFillRule(Qt::WindingFill);
-	const auto radius = st::boxRadius;
+	const auto radius = st::mzMaterialRadiusSm;
 	if (isFirstPinned() && isLastPinned()) {
 		path.addRoundedRect(rect, radius, radius);
 	} else if (isFirstPinned()) {

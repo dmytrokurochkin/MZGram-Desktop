@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+#include "styles/style_mzgram_material.h"
 
 namespace UserpicBuilder {
 namespace {
@@ -376,10 +377,10 @@ void EmojiSelector::createSelector(Type type) {
 			s.width(),
 			st::lineWidth);
 
-		const auto listWidth = s.width() - st::boxRadius * 2;
+		const auto listWidth = s.width() - st::mzMaterialRadiusSm * 2;
 		selector.list->resizeToWidth(listWidth);
 		scroll->setGeometry(
-			st::boxRadius,
+			st::mzMaterialRadiusSm,
 			rect::bottom(separator),
 			selector.list->width() + scrollWidth,
 			s.height() - rect::bottom(separator));

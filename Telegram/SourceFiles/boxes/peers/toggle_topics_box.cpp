@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
 #include "styles/style_settings.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Ui {
 namespace {
@@ -134,7 +135,7 @@ void LayoutButton::paintEvent(QPaintEvent *e) {
 }
 
 QImage LayoutButton::prepareRippleMask() const {
-	return Ui::RippleAnimation::RoundRectMask(size(), st::boxRadius);
+	return Ui::RippleAnimation::RoundRectMask(size(), st::mzMaterialRadiusSm);
 }
 
 } // namespace
@@ -199,7 +200,7 @@ void ToggleTopicsBox(
 
 	buttons->resize(container->width(), tabsButton->height());
 	buttons->widthValue() | rpl::on_next([=](int outer) {
-		const auto skip = st::boxRowPadding.left() - st::boxRadius;
+		const auto skip = st::boxRowPadding.left() - st::mzMaterialRadiusSm;
 		tabsButton->moveToLeft(skip, 0, outer);
 		listButton->moveToRight(skip, 0, outer);
 	}, buttons->lifetime());

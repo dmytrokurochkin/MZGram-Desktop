@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_calls.h"
 #include "styles/style_editor.h"
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Editor {
 namespace {
@@ -624,7 +625,7 @@ void PreviewWidget::paintLoading(QPainter &p, QRectF plate) {
 
 void PreviewWidget::paintFrame(QPainter &p) {
 	auto clip = QPainterPath();
-	clip.addRoundedRect(rect(), st::boxRadius, st::boxRadius);
+	clip.addRoundedRect(rect(), st::mzMaterialRadiusSm, st::mzMaterialRadiusSm);
 	p.setClipPath(clip);
 	paintContent(p);
 	if (!_progress.animating() || _from.isNull()) {

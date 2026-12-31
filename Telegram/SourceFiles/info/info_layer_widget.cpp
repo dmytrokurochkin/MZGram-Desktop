@@ -378,9 +378,12 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 			// MZGram: one tone with the Settings page above.
 			if (const auto tone = MZGram::Material::PageTone(_contentWrap)) {
 				auto hq = PainterHighQualityEnabler(p);
+				p.save();
+				p.setClipRect(bottom, Qt::IntersectClip);
 				p.fillPath(
-					Ui::ComplexRoundedRectPath(bottom, 0, 0, radius, radius),
+					Ui::ComplexRoundedRectPath(rect(), 0, 0, radius, radius),
 					*tone);
+				p.restore();
 			} else if (const auto rounding
 				= _contentWrap->bottomSkipRounding()) {
 				rounding->paint(p, rect(), RectPart::FullBottom);

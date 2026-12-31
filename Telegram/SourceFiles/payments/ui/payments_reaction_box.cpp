@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info_levels.h"
 #include "styles/style_layers.h"
 #include "styles/style_premium.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Settings {
 [[nodiscard]] not_null<Ui::RpWidget*> AddBalanceWidget(
@@ -406,7 +407,7 @@ void FillTopReactors(
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(dark ? st::groupCallMembersBgOver : st::windowBgOver);
-		const auto radius = st::boxRadius;
+		const auto radius = st::mzMaterialRadiusSm;
 		p.drawRoundedRect(result->rect(), radius, radius);
 	}, result->lifetime());
 

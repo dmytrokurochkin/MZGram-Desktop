@@ -784,7 +784,7 @@ private:
 NotifyPreview::NotifyPreview(bool nameShown, bool previewShown)
 : _nameShown(nameShown)
 , _previewShown(previewShown)
-, _roundRect(st::boxRadius, st::msgInBg)
+, _roundRect(st::mzMaterialRadiusSm, st::msgInBg)
 , _userpic(u":/gui/icons/settings/dino.svg"_q)
 , _logo(Window::LogoNoMargin()) {
 	const auto ratio = style::DevicePixelRatio();

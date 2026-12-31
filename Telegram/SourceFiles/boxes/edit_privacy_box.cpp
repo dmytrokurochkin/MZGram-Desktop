@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 #include "styles/style_window.h"
+#include "styles/style_mzgram_material.h"
 
 namespace {
 
@@ -1195,7 +1196,7 @@ void EditMessagesPrivacyBox(
 			if (highlightControlId == u"privacy/set-price"_q) {
 				Settings::HighlightWidget(
 					highlightCharged,
-					{ .radius = st::boxRadius });
+					{ .radius = st::mzMaterialRadiusSm });
 			} else if (highlightControlId == u"privacy/remove-fee"_q) {
 				Settings::HighlightWidget(highlightRemoveFee);
 			}

@@ -18,9 +18,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/cached_round_corners.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
+#include "ui/round_rect.h"
 
 #include "styles/style_layers.h"
 #include "styles/style_statistics.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtCore/QDateTime>
 #include <QtCore/QLocale>
@@ -108,8 +110,8 @@ void PaintDetails(
 
 	p.setBrush(st::shadowFg);
 	p.setPen(Qt::NoPen);
-	PaintShadow(p, st::boxRadius, innerRect);
-	Ui::FillRoundRect(p, innerRect, st::boxBg, Ui::BoxCorners);
+	PaintShadow(p, st::mzMaterialRadiusSm, innerRect);
+	Ui::RoundRect(st::mzMaterialRadiusSm, st::boxBg).paint(p, innerRect);
 
 	const auto lineY = textRect.y();
 	const auto valueContext = Ui::Text::PaintContext{
@@ -425,7 +427,7 @@ void PointDetailsWidget::mousePressEvent(QMouseEvent *e) {
 			st::defaultRippleAnimation,
 			Ui::RippleAnimation::RoundRectMask(
 				_innerRect.size(),
-				st::boxRadius),
+				st::mzMaterialRadiusSm),
 			[=] { update(); });
 	}
 	_ripple->add(position);
@@ -452,8 +454,8 @@ void PointDetailsWidget::paintEvent(QPaintEvent *e) {
 
 		p.setBrush(st::shadowFg);
 		p.setPen(Qt::NoPen);
-		PaintShadow(p, st::boxRadius, _innerRect);
-		Ui::FillRoundRect(p, _innerRect, st::boxBg, Ui::BoxCorners);
+		PaintShadow(p, st::mzMaterialRadiusSm, _innerRect);
+		Ui::RoundRect(st::mzMaterialRadiusSm, st::boxBg).paint(p, _innerRect);
 
 		if (_ripple) {
 			_ripple->paint(p, _innerRect.left(), _innerRect.top(), width());

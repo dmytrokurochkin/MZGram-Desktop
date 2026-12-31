@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_layers.h"
 #include "styles/style_statistics.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Statistic {
 
@@ -376,7 +377,7 @@ int ChartWidget::Footer::resizeGetHeight(int newWidth) {
 	_widthBetweenSides = newWidth - w * 2.;
 	_mask = Ui::RippleAnimation::RoundRectMask(
 		QSize(newWidth, h - st::lineWidth * 2),
-		st::boxRadius);
+		st::mzMaterialRadiusSm);
 	_frame = _mask;
 	if (_widthBetweenSides && was.max) {
 		setXPercentageLimits(was);

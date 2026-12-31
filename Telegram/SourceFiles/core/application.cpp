@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_branding.h"
 #include "mzgram/mzgram_update.h"
 #include "mzgram/mzgram_url_scheme.h"
+#include "mzgram/mzgram_material.h"
 
 #include "data/data_abstract_structure.h"
 #include "data/data_channel.h"
@@ -364,6 +365,7 @@ void Application::run() {
 	QCoreApplication::instance()->installTranslator(_translator.get());
 
 	style::StartManager(cScale());
+	MZGram::Material::ApplyDialogShape();
 	Ui::Accessible::Init();
 	Ui::InitTextOptions();
 	Ui::StartCachedCorners();

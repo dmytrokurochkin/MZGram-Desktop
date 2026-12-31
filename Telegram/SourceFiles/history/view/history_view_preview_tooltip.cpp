@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_history_view_settings_preview.h"
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtGui/QPainterPath>
 
@@ -24,7 +25,7 @@ const style::ImportantTooltip &PreviewTooltip::Style() {
 		auto st = st::defaultImportantTooltip;
 		const auto vertical = st::historyPreviewTooltipPaddingY;
 		st.bg = st::boxBg;
-		st.radius = st::boxRadius;
+		st.radius = st::mzMaterialRadiusSm;
 		st.arrow = st::historyPreviewTooltipArrowSize;
 		st.shift = 0;
 		st.padding = QMargins(0, vertical, 0, st.radius);

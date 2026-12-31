@@ -117,6 +117,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info_profile_top_bar.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtGui/QClipboard>
 #include <QtGui/QDragMoveEvent>
@@ -923,7 +924,7 @@ void TopBar::finalizeActions(
 			const auto buttonRect = button->geometry().translated(
 				extend.left(),
 				extend.top());
-			shadow->paint(p, buttonRect, st::boxRadius, opacity);
+			shadow->paint(p, buttonRect, st::mzMaterialRadiusSm, opacity);
 		}
 	}, shadowRaw->lifetime());
 

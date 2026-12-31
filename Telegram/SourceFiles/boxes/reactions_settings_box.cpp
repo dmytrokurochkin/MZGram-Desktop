@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
+#include "styles/style_mzgram_material.h"
 
 namespace {
 
@@ -707,10 +708,10 @@ void ReactionsSettingsBox(
 				? TabbedSelector::Mode::FullReactions
 				: TabbedSelector::Mode::RecentReactions)),
 		QMargins(
-			st::boxRadius,
-			st::boxRadius,
-			st::boxRadius,
-			st::boxRadius));
+			st::mzMaterialRadiusSm,
+			st::mzMaterialRadiusSm,
+			st::mzMaterialRadiusSm,
+			st::mzMaterialRadiusSm));
 	if (premium) {
 		selector->setAllowEmojiWithoutPremium(false);
 	}
@@ -719,7 +720,7 @@ void ReactionsSettingsBox(
 		st::boxWideWidth
 			- st::localStorageIslandMargin.left()
 			- st::localStorageIslandMargin.right()
-			- 2 * st::boxRadius,
+			- 2 * st::mzMaterialRadiusSm,
 		st::emojiPanMinHeight);
 	Ui::AddSkip(container, st::localStorageIslandMargin.top());
 

@@ -76,6 +76,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
 #include "styles/style_premium.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtGui/QGuiApplication>
 
@@ -1170,7 +1171,7 @@ void GiveawayInfoBox(
 			auto p = QPainter(result);
 			p.setPen(Qt::NoPen);
 			p.setBrush(st::boxDividerBg);
-			p.drawRoundedRect(result->rect(), st::boxRadius, st::boxRadius);
+			p.drawRoundedRect(result->rect(), st::mzMaterialRadiusSm, st::mzMaterialRadiusSm);
 		}, result->lifetime());
 		Ui::AddSkip(box->verticalLayout());
 	}
@@ -1359,7 +1360,7 @@ void GiveawayInfoBox(
 			{ padding.left(), 0, padding.right(), padding.bottom() },
 			style::al_top);
 		const auto bg = wrap->lifetime().make_state<Ui::RoundRect>(
-			st::boxRadius,
+			st::mzMaterialRadiusSm,
 			st::attentionBoxButton.textBgOver);
 		wrap->paintRequest() | rpl::on_next([=] {
 			auto p = QPainter(wrap);

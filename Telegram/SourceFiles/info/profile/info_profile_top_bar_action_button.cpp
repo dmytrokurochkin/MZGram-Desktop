@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Info::Profile {
 namespace {
@@ -153,7 +154,7 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 	p.setBrush(_bgColor);
 	{
 		auto hq = PainterHighQualityEnabler(p);
-		p.drawRoundedRect(rect(), st::boxRadius, st::boxRadius);
+		p.drawRoundedRect(rect(), st::mzMaterialRadiusSm, st::mzMaterialRadiusSm);
 
 		const auto hovered = _rippleColor
 			? _overAnimation.value((isOver() || _dragHover) ? 1. : 0.)
@@ -161,7 +162,7 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 		if (hovered > 0.) {
 			p.setOpacity(progress * hovered);
 			p.setBrush(*_rippleColor);
-			p.drawRoundedRect(rect(), st::boxRadius, st::boxRadius);
+			p.drawRoundedRect(rect(), st::mzMaterialRadiusSm, st::mzMaterialRadiusSm);
 			p.setOpacity(progress);
 		}
 		if (_dragHover) {
@@ -174,8 +175,8 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 			p.drawRoundedRect(
 				QRectF(rect()).marginsRemoved(
 					{ half, half, half, half }),
-				st::boxRadius - half,
-				st::boxRadius - half);
+				st::mzMaterialRadiusSm - half,
+				st::mzMaterialRadiusSm - half);
 		}
 	}
 
@@ -255,7 +256,7 @@ void TopBarActionButton::onStateChanged(
 }
 
 QImage TopBarActionButton::prepareRippleMask() const {
-	return Ui::RippleAnimation::RoundRectMask(size(), st::boxRadius);
+	return Ui::RippleAnimation::RoundRectMask(size(), st::mzMaterialRadiusSm);
 }
 
 QPoint TopBarActionButton::prepareRippleStartPosition() const {

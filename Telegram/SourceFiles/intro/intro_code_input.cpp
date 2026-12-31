@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_basic.h"
 #include "styles/style_intro.h"
 #include "styles/style_layers.h" // boxRadius
+#include "styles/style_mzgram_material.h"
 
 #include <QtCore/QRegularExpression>
 #include <QtGui/QClipboard>
@@ -127,7 +128,7 @@ void CodeDigit::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 
 	auto clipPath = QPainterPath();
-	clipPath.addRoundedRect(rect(), st::boxRadius, st::boxRadius);
+	clipPath.addRoundedRect(rect(), st::mzMaterialRadiusSm, st::mzMaterialRadiusSm);
 	p.setClipPath(clipPath);
 
 	p.fillRect(rect(), st::windowBgOver);

@@ -39,6 +39,10 @@ void SetOptionEnabled(bool enabled);
 // switches and sliders. Call when the theme is loaded, before any window.
 void ApplyControlTones();
 
+// The corners and the shadow of every dialog. Called once, right after the
+// styles are ready and before the first corner is cached.
+void ApplyDialogShape();
+
 // Boxes keep the side margins of Telegram's own rows, there are no cards.
 [[nodiscard]] bool IsInBox(const QWidget *widget);
 

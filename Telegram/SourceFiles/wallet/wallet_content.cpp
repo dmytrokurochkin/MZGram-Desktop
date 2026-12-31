@@ -161,6 +161,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_wallet.h"
 #include "styles/style_widgets.h"
 #include "styles/style_window.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Wallet {
 namespace {
@@ -3777,7 +3778,7 @@ object_ptr<Ui::RpWidget> MakeCommentBubble(
 		st::giveawayGiftCodeValueMargin);
 	const auto raw = result.data();
 	const auto background = raw->lifetime().make_state<Ui::RoundRect>(
-		st::boxRadius,
+		st::mzMaterialRadiusSm,
 		bg);
 	raw->paintRequest() | rpl::on_next([=] {
 		auto p = QPainter(raw);
@@ -12768,15 +12769,15 @@ void WalletImportBox(
 		auto p = QPainter(suggestions);
 		auto hq = PainterHighQualityEnabler(p);
 		const auto inner = suggestions->rect().marginsRemoved(
-			st::boxRoundShadow.extend);
+			st::roundShadowRadius8px.extend);
 		Ui::Shadow::paint(
 			p,
 			inner,
 			suggestions->width(),
-			st::boxRoundShadow);
+			st::roundShadowRadius8px);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		p.drawRoundedRect(inner, st::boxRadius, st::boxRadius);
+		p.drawRoundedRect(inner, st::mzMaterialRadiusSm, st::mzMaterialRadiusSm);
 	}, suggestions->lifetime());
 
 	const auto hideSuggestions = [=] {
@@ -12790,7 +12791,7 @@ void WalletImportBox(
 			return;
 		}
 		const auto field = state->fields[index];
-		const auto &extend = st::boxRoundShadow.extend;
+		const auto &extend = st::roundShadowRadius8px.extend;
 		const auto &padding = st::walletImportSuggestionsPadding;
 		const auto &rowPadding = st::walletImportSuggestionRowPadding;
 		auto textWidth = 0;

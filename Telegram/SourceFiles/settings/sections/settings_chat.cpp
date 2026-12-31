@@ -79,6 +79,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 #include "styles/style_window.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Settings {
 namespace {
@@ -1259,7 +1260,7 @@ void SetupMessages(
 	if (highlights) {
 		highlights->push_back({ u"chat/send-enter"_q, {
 			.widget = sendEnter,
-			.args = { .radius = st::boxRadius },
+			.args = { .radius = st::mzMaterialRadiusSm },
 		} });
 	}
 	const auto sendModified = addSend(
@@ -1304,7 +1305,7 @@ void SetupMessages(
 	if (highlights) {
 		highlights->push_back({ u"chat/quick-reaction"_q, {
 			.widget = react,
-			.args = { .radius = st::boxRadius },
+			.args = { .radius = st::mzMaterialRadiusSm },
 		} });
 	}
 
@@ -1423,7 +1424,7 @@ void SetupMessages(
 	if (highlights) {
 		highlights->push_back({ u"chat/corner-reply"_q, {
 			.widget = cornerReply,
-			.args = { .radius = st::boxRadius },
+			.args = { .radius = st::mzMaterialRadiusSm },
 		} });
 	}
 
@@ -1442,7 +1443,7 @@ void SetupMessages(
 	if (highlights) {
 		highlights->push_back({ u"chat/corner-reaction"_q, {
 			.widget = cornerReaction,
-			.args = { .radius = st::boxRadius },
+			.args = { .radius = st::mzMaterialRadiusSm },
 		} });
 	}
 
@@ -1565,7 +1566,7 @@ void SetupChatBackground(
 	if (highlights) {
 		highlights->push_back({ u"chat/adaptive-layout"_q, {
 			adaptive->entity(),
-			{ .radius = st::boxRadius },
+			{ .radius = st::mzMaterialRadiusSm },
 		} });
 	}
 }
@@ -1972,7 +1973,7 @@ void SetupDefaultThemes(
 		if (IsSystemAccentColorSupported()) {
 			highlights->push_back({ u"chat/themes-system-accent"_q, {
 				.widget = systemAccentWrap->entity(),
-				.args = { .radius = st::boxRadius },
+				.args = { .radius = st::mzMaterialRadiusSm },
 			} });
 		}
 	}

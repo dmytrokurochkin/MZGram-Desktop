@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <variant>
 #include <vector>
+#include "styles/style_mzgram_material.h"
 
 class EditPrivacyController;
 
@@ -253,7 +254,7 @@ public:
 		rpl::producer<QString> title;
 		bool checked = false;
 		QStringList keywords;
-		HighlightArgs highlight = { .radius = st::boxRadius };
+		HighlightArgs highlight = { .radius = st::mzMaterialRadiusSm };
 		rpl::producer<bool> shown;
 	};
 	Ui::Checkbox *addCheckbox(CheckboxArgs &&args);

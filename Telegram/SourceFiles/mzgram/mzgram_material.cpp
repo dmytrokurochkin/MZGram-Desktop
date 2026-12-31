@@ -116,6 +116,18 @@ void ApplyControlTones() {
 	rights.toggleOver.toggledFg = kPrimary.color();
 }
 
+void ApplyDialogShape() {
+	if (!Enabled()) {
+		return;
+	}
+	const auto radius = st::mzMaterialDialogRadius;
+	const_cast<int&>(st::boxRadius) = radius;
+	const_cast<style::Shadow&>(st::boxRoundShadow)
+		= st::mzMaterialDialogShadow;
+	const_cast<style::InfoTopBar&>(st::infoLayerTopBar).radius = radius;
+	const_cast<style::ShortInfoCover&>(st::shortInfoCover).radius = radius;
+}
+
 bool IsInBox(const QWidget *widget) {
 	for (auto p = widget; p != nullptr; p = p->parentWidget()) {
 		if (dynamic_cast<const Ui::BoxContent*>(p)) {

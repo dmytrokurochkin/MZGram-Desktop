@@ -68,6 +68,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_calls.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtWidgets/QApplication>
 #include <QtGui/QWindow>
@@ -3027,7 +3028,7 @@ void Panel::refreshTitleGeometry() {
 		? _wideControlsAnimation.value(_wideControlsShown ? 1. : 0.)
 		: 1.;
 	const auto top = anim::interpolate(
-		-_title->height() - st::boxRadius,
+		-_title->height() - st::mzMaterialRadiusSm,
 		shownTop,
 		shown);
 	const auto left = titleRect.x();
@@ -3065,16 +3066,16 @@ void Panel::refreshTitleGeometry() {
 		if (_titleBackground) {
 			const auto bottom = _title->y()
 				+ _title->height()
-				+ (st::boxRadius / 2);
-			const auto height = std::max(bottom, st::boxRadius * 2);
+				+ (st::mzMaterialRadiusSm / 2);
+			const auto height = std::max(bottom, st::mzMaterialRadiusSm * 2);
 			_titleBackground->setGeometry(
-				_title->x() - st::boxRadius,
+				_title->x() - st::mzMaterialRadiusSm,
 				bottom - height,
 				(position - _title->x()
-					+ st::boxRadius
+					+ st::mzMaterialRadiusSm
 					+ (_recordingMark
-						? (_recordingMark->width() + st::boxRadius / 2)
-						: st::boxRadius)),
+						? (_recordingMark->width() + st::mzMaterialRadiusSm / 2)
+						: st::mzMaterialRadiusSm)),
 				height);
 		}
 	};

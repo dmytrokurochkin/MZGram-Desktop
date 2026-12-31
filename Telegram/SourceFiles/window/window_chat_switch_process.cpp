@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_userpic_button.h"
 #include "styles/style_window.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Window {
 namespace {
@@ -191,7 +192,7 @@ void Button::paintEvent(QPaintEvent *e) {
 
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
-	const auto radius = st::boxRadius;
+	const auto radius = st::mzMaterialRadiusSm;
 	const auto line = st::chatSwitchSelectLine;
 	auto pen = st::defaultRoundCheckbox.bgActive->p;
 	pen.setWidthF(line * selection);

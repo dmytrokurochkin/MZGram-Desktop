@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "webrtc/webrtc_video_track.h"
 
 #include "styles/style_layers.h"
+#include "styles/style_widgets.h"
 
 namespace Calls {
 
@@ -122,9 +123,9 @@ void VideoBubble::paint() {
 
 	prepareFrame();
 	if (!_frame.isNull()) {
-		const auto padding = st::boxRoundShadow.extend;
+		const auto padding = st::roundShadowRadius8px.extend;
 		const auto inner = _content.rect().marginsRemoved(padding);
-		Ui::Shadow::paint(p, inner, _content.width(), st::boxRoundShadow);
+		Ui::Shadow::paint(p, inner, _content.width(), st::roundShadowRadius8px);
 		const auto factor = style::DevicePixelRatio();
 		const auto left = _mirrored
 			? (_frame.width() - (inner.width() * factor))
@@ -143,7 +144,7 @@ void VideoBubble::prepareFrame() {
 		_frame = QImage();
 		return;
 	}
-	const auto padding = st::boxRoundShadow.extend;
+	const auto padding = st::roundShadowRadius8px.extend;
 	const auto size = (_content.rect() - padding).size()
 		* style::DevicePixelRatio();
 
@@ -251,7 +252,7 @@ void VideoBubble::setInnerSize(QSize size) {
 		Unexpected("Corner value in VideoBubble::setInnerSize.");
 	}();
 	const auto inner = QRect(topLeft, size);
-	_content.setGeometry(inner.marginsAdded(st::boxRoundShadow.extend));
+	_content.setGeometry(inner.marginsAdded(st::roundShadowRadius8px.extend));
 }
 
 void VideoBubble::updateVisibility() {
