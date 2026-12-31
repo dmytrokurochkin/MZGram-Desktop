@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "history/history.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "main/main_session.h"
 #include "menu/menu_mute.h"
 #include "platform/platform_notifications_manager.h"
@@ -591,7 +592,9 @@ void SetupExceptions(
 	auto controller = std::make_unique<ExceptionsController>(window, type);
 	controller->setStyleOverrides(&st::settingsBlockedList);
 	const auto content = container->add(
-		object_ptr<PeerListContent>(container, controller.get()));
+		object_ptr<PeerListContent>(container, controller.get()),
+		MZGram::Material::ListCardMargins());
+	MZGram::Material::MakeListCard(content);
 
 	struct State {
 		std::unique_ptr<ExceptionsController> controller;

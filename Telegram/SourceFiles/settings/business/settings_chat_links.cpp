@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/business/settings_recipients_helper.h"
@@ -323,9 +324,10 @@ LinksList AddLinksList(
 		window->uiShow());
 	const auto controller = lifetime.make_state<LinksController>(window);
 	controller->setStyleOverrides(&st::inviteLinkList);
-	const auto content = container->add(object_ptr<PeerListContent>(
-		container,
-		controller));
+	const auto content = container->add(
+		object_ptr<PeerListContent>(container, controller),
+		MZGram::Material::ListCardMargins());
+	MZGram::Material::MakeListCard(content);
 	delegate->setContent(content);
 	controller->setDelegate(delegate);
 

@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/peer_list_box.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_active_sessions.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -735,7 +736,8 @@ auto Content::ListController::Add(
 		object_ptr<PeerListContent>(
 			container,
 			controller.get()),
-		margins);
+		MZGram::Material::ListCardMargins(margins));
+	MZGram::Material::MakeListCard(content);
 	delegate->setContent(content);
 	controller->setDelegate(delegate);
 	return controller;

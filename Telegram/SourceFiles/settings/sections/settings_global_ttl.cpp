@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "history/history.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl_validator.h"
@@ -291,9 +292,17 @@ void RebuildButtons(
 		const auto padding = button->st().padding;
 		button->sizeValue(
 		) | rpl::on_next([=](QSize s) {
+			const auto check = radio->checkRect();
+			const auto position = MZGram::Material::RowRadioPosition(
+				button,
+				check);
+			if (position) {
+				radio->move(*position);
+				return;
+			}
 			radio->moveToLeft(
-				s.width() - radio->checkRect().width() - padding.left(),
-				radio->checkRect().top());
+				s.width() - check.width() - padding.left(),
+				check.top());
 		}, radio->lifetime());
 	}
 	state->buttons->resizeToWidth(state->buttons->width());

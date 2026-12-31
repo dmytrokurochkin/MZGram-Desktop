@@ -36,6 +36,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "main/main_session_settings.h"
 #include "menu/menu_mark_as_read.h"
 #include "mtproto/mtproto_dc_options.h"
@@ -704,7 +706,8 @@ void SetupBio(
 			Ui::InputField::Mode::MultiLine,
 			tr::lng_bio_placeholder(),
 			*current),
-		st::settingsBioMargins);
+		MZGram::Material::ContentPadding(st::settingsBioMargins));
+	MZGram::Material::MarkOwnCard(bio);
 	if (targets) {
 		targets->bio = bio;
 	}
@@ -800,6 +803,9 @@ void SetupBio(
 		&self->session());
 	updated();
 
+	if (MZGram::Material::Enabled()) {
+		Ui::AddSkip(container);
+	}
 	Ui::AddDividerText(container, tr::lng_settings_about_bio());
 }
 

@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "main/main_session.h"
 #include "settings/settings_common_session.h"
 #include "ui/widgets/fields/input_field.h"
@@ -358,7 +359,9 @@ void HiddenChannels::setupContent() {
 	controller->setStyleOverrides(&st::settingsBlockedList);
 	_total = controller->totalValue();
 	const auto content = _container->add(
-		object_ptr<PeerListContent>(_container, controller.get()));
+		object_ptr<PeerListContent>(_container, controller.get()),
+		MZGram::Material::ListCardMargins());
+	MZGram::Material::MakeListCard(content);
 
 	const auto state = content->lifetime().make_state<State>();
 	state->controller = std::move(controller);

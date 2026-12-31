@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_changes.h"
 #include "data/data_peer.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -124,6 +125,10 @@ rpl::producer<QString> Blocked::title() {
 base::weak_qptr<Ui::RpWidget> Blocked::createPinnedToTop(
 		not_null<QWidget*> parent) {
 	const auto content = Ui::CreateChild<Ui::VerticalLayout>(parent.get());
+	MZGram::Material::DecorateSettingsPage(
+		content,
+		content,
+		MZGram::Material::PageKind::Settings);
 
 	Ui::AddSkip(content);
 
@@ -191,7 +196,9 @@ void Blocked::setupContent() {
 			this->controller());
 		controller->setStyleOverrides(&st::settingsBlockedList);
 		const auto content = listWrap->entity()->add(
-			object_ptr<PeerListContent>(this, controller.get()));
+			object_ptr<PeerListContent>(this, controller.get()),
+			MZGram::Material::ListCardMargins());
+		MZGram::Material::MakeListCard(content);
 
 		const auto state = content->lifetime().make_state<State>();
 		state->controller = std::move(controller);

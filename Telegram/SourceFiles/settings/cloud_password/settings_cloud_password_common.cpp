@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/qt_signal_producer.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/settings_common.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/fields/password_input.h"
@@ -196,7 +197,7 @@ not_null<Ui::PasswordInput*> AddPasswordField(
 	container->resize(container->width(), st.heightMin);
 	const auto field = Ui::CreateChild<Ui::PasswordInput>(
 		container.data(),
-		st,
+		MZGram::Material::PageInputStyle(content, st),
 		std::move(placeholder),
 		text);
 
@@ -216,7 +217,9 @@ not_null<Ui::InputField*> AddWrappedField(
 	return content->add(
 		object_ptr<Ui::InputField>(
 			content,
-			st::settingLocalPasscodeInputField,
+			MZGram::Material::PageInputStyle(
+				content,
+				st::settingLocalPasscodeInputField),
 			std::move(placeholder),
 			text),
 		style::al_top);

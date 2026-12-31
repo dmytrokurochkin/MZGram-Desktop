@@ -18,6 +18,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -37,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_settings.h"
 #include "styles/style_settings_active_sessions.h"
 
@@ -930,6 +933,15 @@ void SessionsContent::Inner::setupContent() {
 		content->sizeValue(),
 		_currentHeader->positionValue()
 	) | rpl::on_next([=](QSize outer, QPoint position) {
+		if (MZGram::Material::Enabled()) {
+			rename->moveToRight(
+				st::mzMaterialRowRightPadding,
+				(position.y()
+					+ st::defaultSubsectionTitle.style.font->ascent
+					- st::defaultLinkButton.font->ascent),
+				outer.width());
+			return;
+		}
 		const auto x = st::sessionTerminateSkip
 			+ st::sessionTerminate.iconPosition.x();
 		const auto y = st::defaultSubsectionTitlePadding.top()
@@ -945,7 +957,9 @@ void SessionsContent::Inner::setupContent() {
 	_current = ListController::Add(
 		content,
 		session,
-		style::margins{ 0, 0, 0, st::sessionCurrentSkip });
+		(MZGram::Material::Enabled()
+			? style::margins()
+			: style::margins{ 0, 0, 0, st::sessionCurrentSkip }));
 	const auto terminateWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			content,
@@ -1160,7 +1174,8 @@ auto SessionsContent::ListController::Add(
 		object_ptr<PeerListContent>(
 			container,
 			controller.get()),
-		margins);
+		MZGram::Material::ListCardMargins(margins));
+	MZGram::Material::MakeListCard(content);
 	delegate->setContent(content);
 	controller->setDelegate(delegate);
 	return controller;
