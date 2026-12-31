@@ -48,6 +48,7 @@ mzMaterialTwoLineTop: 8px;
 mzMaterialTwoLineBottom: 28px;
 mzMaterialTwoLineSubGap: 2px;
 mzMaterialRowSubtitle: FlatLabel(defaultFlatLabel) {
+	minWidth: 1px;
 	style: TextStyle(defaultTextStyle) {
 		font: font(12px);
 	}

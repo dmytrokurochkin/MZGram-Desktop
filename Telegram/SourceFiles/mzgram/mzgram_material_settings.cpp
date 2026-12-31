@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <algorithm>
 #include <cmath>
+#include <typeinfo>
 
 namespace MZGram::Material {
 namespace {
@@ -678,6 +679,59 @@ void AttachToSlider(not_null<Ui::ContinuousSlider*> slider) {
 	Ui::CreateChild<SliderOverlay>(slider.get());
 }
 
+// Replaces stock gray Divider strips (e.g. on Info::Profile) with clean
+// surfaceLow spacing so cards are separated by tone without horizontal bars.
+class DividerMaskOverlay final : public Ui::RpWidget {
+public:
+	explicit DividerMaskOverlay(not_null<QWidget*> target);
+
+protected:
+	bool eventFilter(QObject *o, QEvent *e) override;
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	const not_null<QWidget*> _target;
+
+};
+
+DividerMaskOverlay::DividerMaskOverlay(not_null<QWidget*> target)
+: RpWidget(target.get())
+, _target(target) {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
+	setGeometry(_target->rect());
+	_target->installEventFilter(this);
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		update();
+	}, lifetime());
+	show();
+	raise();
+}
+
+bool DividerMaskOverlay::eventFilter(QObject *o, QEvent *e) {
+	if (o == _target.get() && e->type() == QEvent::Resize) {
+		setGeometry(_target->rect());
+	}
+	return false;
+}
+
+void DividerMaskOverlay::paintEvent(QPaintEvent *e) {
+	QPainter(this).fillRect(e->rect(), Color(Colors().surfaceLow));
+}
+
+[[nodiscard]] bool IsPlainProfileDivider(not_null<QWidget*> widget) {
+	const auto name = QByteArray(typeid(*widget).name());
+	if (!name.contains("::Divider")) {
+		return false;
+	}
+	for (const auto child : widget->children()) {
+		if (dynamic_cast<Ui::FlatLabel*>(child)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 // Watches a Settings page widget tree and decorates existing and newly added
 // SettingsButtons, plus paints the tonal surfaceLow backdrop on the container.
 class SettingsTreeWatcher final : public QObject {
@@ -708,6 +762,12 @@ void SettingsTreeWatcher::scan(not_null<QWidget*> widget) {
 	}
 	if (const auto slider = dynamic_cast<Ui::ContinuousSlider*>(widget.get())) {
 		AttachToSlider(slider);
+		return;
+	}
+	if (IsPlainProfileDivider(widget)
+		&& !widget->property(kRowDecoratedProp).toBool()) {
+		widget->setProperty(kRowDecoratedProp, true);
+		Ui::CreateChild<DividerMaskOverlay>(widget.get());
 		return;
 	}
 	for (const auto child : widget->children()) {

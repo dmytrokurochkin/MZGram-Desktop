@@ -763,27 +763,6 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 				.title = u"Delete message"_q,
 			}));
 		} },
-		{ u"search"_q, wide, [] {
-			Controller()->searchMessages(u"Olena"_q, Dialogs::Key());
-		}, false, nullptr, [] {
-			if (const auto focused = QApplication::focusWidget()) {
-				auto esc = QKeyEvent(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-				QApplication::sendEvent(focused, &esc);
-			}
-		} },
-		{ u"music"_q, wide, [] {
-			Core::App().activePrimaryWindow()->widget()->showMusic();
-		}, false, nullptr, [] {
-			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
-		} },
-		{ u"player"_q, wide, [] {
-			StartDemoSong();
-		}, false, [] {
-			Core::App().activePrimaryWindow()->widget()->showPlayer();
-		}, [] {
-			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
-			::Media::Player::instance()->stop(AudioMsgId::Type::Song);
-		} },
 		{ u"menu_chat"_q, wide, [] {
 			ContextMenu({ u"Dialogs::InnerWidget"_q }, QPoint(120, 40));
 		}, true },
@@ -828,6 +807,44 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			});
 		}
 	}
+	pages.push_back({
+		.name = u"music"_q,
+		.size = wide,
+		.open = [] {
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+		},
+	});
+	pages.push_back({
+		.name = u"player"_q,
+		.size = wide,
+		.open = [] {
+			StartDemoSong();
+		},
+		.afterSettle = [] {
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+		},
+		.cleanup = [] {
+			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+			::Media::Player::instance()->stopAndClose();
+		},
+	});
+	pages.push_back({
+		.name = u"search"_q,
+		.size = wide,
+		.open = [] {
+			Controller()->searchMessages(u"Olena"_q, Dialogs::Key());
+		},
+		.cleanup = [] {
+			Controller()->searchMessages(QString(), Dialogs::Key());
+			if (const auto focused = QApplication::focusWidget()) {
+				auto esc = QKeyEvent(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+				QApplication::sendEvent(focused, &esc);
+			}
+		},
+	});
 	result.insert(menus, pages.begin(), pages.end());
 	return result;
 }
