@@ -63,6 +63,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtGui/QPainter>
 
@@ -630,7 +631,7 @@ void ShortcutMessages::outerResized() {
 void ShortcutMessages::updateComposeControlsPosition() {
 	const auto bottom = _scroll->parentWidget()->height();
 	const auto controlsHeight = _composeControls->heightCurrent();
-	_composeControls->move(0, bottom - controlsHeight + st::boxRadius);
+	_composeControls->move(0, bottom - controlsHeight + st::mzMaterialRadiusSm);
 	_composeControls->setAutocompleteBoundingRect(_scroll->geometry());
 }
 
@@ -794,7 +795,7 @@ void ShortcutMessages::setupComposeControls() {
 	_composeControls->height(
 	) | rpl::on_next([=](int height) {
 		const auto wasMax = (_scroll->scrollTop() >= _scroll->scrollTopMax());
-		_controlsWrap->resize(width(), height - st::boxRadius);
+		_controlsWrap->resize(width(), height - st::mzMaterialRadiusSm);
 		updateComposeControlsPosition();
 		if (wasMax) {
 			listScrollTo(_scroll->scrollTopMax());

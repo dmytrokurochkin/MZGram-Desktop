@@ -119,6 +119,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_premium.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
@@ -4342,7 +4343,7 @@ void UpgradeBox(
 		button->geometryValue() | rpl::on_next([=](QRect geometry) {
 			const auto outer = button->parentWidget()->height();
 			const auto top = geometry.y() + geometry.height();
-			const auto available = outer - top - st::boxRadius;
+			const auto available = outer - top - st::mzMaterialRadiusSm;
 			link->resizeToWidth(geometry.width());
 			link->move(geometry.x(), top + (available - link->height()) / 2);
 		}, link->lifetime());

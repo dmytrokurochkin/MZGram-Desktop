@@ -81,6 +81,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_window.h"
 
 #include <QtWidgets/QApplication>
@@ -3322,8 +3323,8 @@ void Suggestions::updateControlsGeometry() {
 	const auto contentTillBottom = true;
 	for (const auto &[key, list] : _mediaLists) {
 		const auto full = !list.wrap->scrollBottomSkip();
-		const auto additionalScroll = (full ? st::boxRadius : 0);
-		const auto height = content.height() - (full ? 0 : st::boxRadius);
+		const auto additionalScroll = (full ? st::mzMaterialRadiusSm : 0);
+		const auto height = content.height() - (full ? 0 : st::mzMaterialRadiusSm);
 		const auto wrapGeometry = QRect{ 0, tabs, w, height};
 		list.wrap->updateGeometry(
 			wrapGeometry,

@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtCore/QCoreApplication>
 
@@ -260,7 +261,7 @@ std::unique_ptr<Ui::RpWidget> Widget::setupAddChatButton() {
 		heightValue(),
 		this->controller()->contentTillBottomValue()
 	) | rpl::on_next([=](int height, int fullHeight, bool tillBottom) {
-		const auto shift = tillBottom ? 0 : st::boxRadius;
+		const auto shift = tillBottom ? 0 : st::mzMaterialRadiusSm;
 		wrap->move(0, fullHeight - height + shift);
 
 		const auto scrollSkip = st::communityAddChatButtonMargin.top()

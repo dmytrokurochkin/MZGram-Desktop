@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 
 namespace Info {
 
@@ -62,8 +63,8 @@ void SectionWidget::init() {
 		const auto expanding = false;
 		const auto contentTillBottom = true;
 		const auto full = !_content->scrollBottomSkip();
-		const auto additionalScroll = (full ? st::boxRadius : 0);
-		const auto height = size.height() - (full ? 0 : st::boxRadius);
+		const auto additionalScroll = (full ? st::mzMaterialRadiusSm : 0);
+		const auto height = size.height() - (full ? 0 : st::mzMaterialRadiusSm);
 		const auto wrapGeometry = QRect{ 0, 0, size.width(), height };
 		_content->updateGeometry(
 			wrapGeometry,

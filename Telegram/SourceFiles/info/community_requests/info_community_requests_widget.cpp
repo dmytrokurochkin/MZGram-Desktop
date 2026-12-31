@@ -53,6 +53,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_edit_peer_members.h"
 #include "styles/style_info_community_requests_widget.h"
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_premium.h"
 
 namespace {
@@ -1414,8 +1415,8 @@ void Widget::updateBottomBarGeometry() {
 	}
 	const auto height = _bottom->height();
 	const auto fullHeight = this->height();
-	setScrollBottomSkip(height - st::boxRadius);
-	_bottom->move(0, fullHeight - height + st::boxRadius);
+	setScrollBottomSkip(height - st::mzMaterialRadiusSm);
+	_bottom->move(0, fullHeight - height + st::mzMaterialRadiusSm);
 }
 
 void Widget::processAll(bool reject) {

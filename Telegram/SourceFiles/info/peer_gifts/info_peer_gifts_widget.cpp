@@ -46,9 +46,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_credits.h" // giftBoxPadding
 #include "styles/style_info.h"
-#include "styles/style_layers.h" // boxRadius
+#include "styles/style_layers.h"
 #include "styles/style_media_player.h" // mediaPlayerMenuCheck
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 
 #include <QtWidgets/QApplication>
 
@@ -2594,7 +2595,7 @@ void Widget::setupBottomButton(int wasBottomHeight) {
 		}
 	});
 
-	const auto buttonTop = st::boxRadius;
+	const auto buttonTop = st::mzMaterialRadiusSm;
 	bottom->widthValue() | rpl::on_next([=](int width) {
 		const auto normal = width - 2 * buttonTop;
 		button->resizeToWidth(normal);
@@ -2603,7 +2604,7 @@ void Widget::setupBottomButton(int wasBottomHeight) {
 	}, button->lifetime());
 
 	button->heightValue() | rpl::on_next([=](int height) {
-		bottom->resize(bottom->width(), st::boxRadius + height);
+		bottom->resize(bottom->width(), st::mzMaterialRadiusSm + height);
 	}, button->lifetime());
 
 	const auto processHeight = [=] {
@@ -2666,7 +2667,7 @@ void Widget::setupNotifyCheckbox(int wasBottomHeight, bool enabled) {
 	}, notify->lifetime());
 
 	const auto &checkSt = st::defaultCheckbox;
-	const auto checkTop = st::boxRadius + checkSt.margin.top();
+	const auto checkTop = st::mzMaterialRadiusSm + checkSt.margin.top();
 	bottom->widthValue() | rpl::on_next([=](int width) {
 		const auto normal = notify->naturalWidth()
 			- checkSt.margin.left()
@@ -2677,7 +2678,7 @@ void Widget::setupNotifyCheckbox(int wasBottomHeight, bool enabled) {
 	}, notify->lifetime());
 
 	notify->heightValue() | rpl::on_next([=](int height) {
-		bottom->resize(bottom->width(), st::boxRadius + height);
+		bottom->resize(bottom->width(), st::mzMaterialRadiusSm + height);
 	}, notify->lifetime());
 
 	const auto processHeight = [=] {
