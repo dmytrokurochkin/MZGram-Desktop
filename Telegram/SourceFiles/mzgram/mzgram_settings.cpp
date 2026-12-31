@@ -18,8 +18,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_archive.h"
 #include "mzgram/mzgram_archive_rules.h"
 #include "mzgram/mzgram_archive_wipe.h"
+#include "mzgram/mzgram_branding.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "mzgram/mzgram_message_store.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_peer_id.h"
@@ -47,6 +49,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_widgets.h"
 
 #include <QtCore/QFile>
+#include <QtCore/QUrl>
+#include <QtGui/QDesktopServices>
 #include <QtGui/QPainterPath>
 
 #include <array>
@@ -1303,6 +1307,7 @@ void BuildOther(SectionBuilder &builder) {
 
 struct Topic {
 	const char *title = nullptr;
+	const char *subtitle = nullptr;
 	const style::icon *icon = nullptr;
 	void (*build)(SectionBuilder &builder) = nullptr;
 };
@@ -1310,14 +1315,14 @@ struct Topic {
 // The topics, in the order the MZGram page lists them.
 [[nodiscard]] const std::array<Topic, 8> &Topics() {
 	static const auto result = std::array<Topic, 8>{ {
-		{ "section_archive", &st::menuIconArchive, BuildArchive },
-		{ "section_ghost_mode", &st::menuIconStealth, BuildGhostMode },
-		{ "section_message_menu", &st::menuIconChatBubble, BuildMessageMenu },
-		{ "section_media_calls", &st::menuIconPhone, BuildMediaCalls },
-		{ "section_interface", &st::menuIconPalette, BuildInterface },
-		{ "section_ads_filters", &st::menuIconBlock, BuildAdsFilters },
-		{ "section_ai", &st::menuIconBot, BuildAi },
-		{ "section_other", &st::menuIconInfo, BuildOther },
+		{ "section_archive", "section_archive_sub", &st::menuIconArchive, BuildArchive },
+		{ "section_ghost_mode", "section_ghost_mode_sub", &st::menuIconStealth, BuildGhostMode },
+		{ "section_message_menu", "section_message_menu_sub", &st::menuIconChatBubble, BuildMessageMenu },
+		{ "section_media_calls", "section_media_calls_sub", &st::menuIconPhone, BuildMediaCalls },
+		{ "section_interface", "section_interface_sub", &st::menuIconPalette, BuildInterface },
+		{ "section_ads_filters", "section_ads_filters_sub", &st::menuIconBlock, BuildAdsFilters },
+		{ "section_ai", "section_ai_sub", &st::menuIconBot, BuildAi },
+		{ "section_other", "section_other_sub", &st::menuIconInfo, BuildOther },
 	} };
 	return result;
 }
@@ -1327,15 +1332,66 @@ struct Topic {
 // Settings > MZGram: one row per topic; each opens the topic's own page.
 void BuildMZGramSection(SectionBuilder &builder) {
 	const auto &topics = Topics();
-	builder.addSkip();
+	const auto material = MZGram::Material::Enabled();
+	if (material) {
+		const auto current = MZGram::Branding::CurrentVersionText();
+		const auto base = MZGram::Branding::BaseVersionText();
+		const auto version = current.contains(base)
+			? current
+			: (current + u" · Telegram "_q + base);
+		builder.addControl({
+			.factory = [version](not_null<Ui::VerticalLayout*> parent) {
+				return MZGram::Material::CreateAboutHeader(
+					parent,
+					Text("settings_title"),
+					version,
+					[] {
+						MZGram::Update::CheckNow([](MZGram::Update::ManualOutcome outcome) {
+							using Result = MZGram::Update::ManualResult;
+							Ui::Toast::Show((outcome.result == Result::Available)
+								? MZGram::TrNow("update_check_available").arg(
+									outcome.release->version())
+								: (outcome.result == Result::Latest)
+								? MZGram::TrNow("update_check_latest")
+								: MZGram::TrNow("update_check_failed"));
+						});
+					});
+			},
+			.id = u"mzgram/about-header"_q,
+			.title = Text("settings_title"),
+		});
+		builder.addSubsectionTitle(Text("mzgram_categories"));
+	} else {
+		builder.addSkip();
+	}
 	for (auto i = 0; i != int(topics.size()); ++i) {
-		builder.addSectionButton({
+		const auto row = builder.addSectionButton({
 			.title = Text(topics[i].title),
 			.targetSection = TopicId(i),
 			.icon = { topics[i].icon },
 		});
+		if (material) {
+			MZGram::Material::StyleRowWithSubtitle(row, Text(topics[i].subtitle));
+		}
 	}
-	builder.addSkip();
+	if (material) {
+		builder.addSubsectionTitle(Text("mzgram_links"));
+		builder.addButton({
+			.id = u"mzgram/source-code"_q,
+			.title = Text("mzgram_source_code"),
+			.icon = { &st::menuIconLink },
+			.label = rpl::single(u"GitHub"_q),
+			.onClick = [] {
+				QDesktopServices::openUrl(
+					QUrl(QString::fromLatin1(MZGram::Branding::kRepositoryUrl)));
+			},
+			.keywords = { u"github"_q, u"source"_q, u"code"_q },
+		});
+		builder.addSkip();
+		builder.addSkip();
+	} else {
+		builder.addSkip();
+	}
 }
 
 class MZGramSection : public Section<MZGramSection> {

@@ -339,6 +339,17 @@ const std::vector<Translation> kru = {
 	{ "settings_advanced_sub", "Данные, сеть, обновления" },
 	{ "settings_calls_sub", "Микрофон, камера, звонки" },
 	{ "settings_power_sub", "Анимации, энергосбережение" },
+	{ "mzgram_categories", "Категории" },
+	{ "mzgram_links", "Ссылки" },
+	{ "mzgram_source_code", "Исходный код" },
+	{ "section_archive_sub", "Удалённые сообщения, история изменений, медиа" },
+	{ "section_ghost_mode_sub", "Невидимость, прочтение, отложенная отправка" },
+	{ "section_message_menu_sub", "Повтор, детали, QR-код, защищённый контент" },
+	{ "section_media_calls_sub", "Пауза видео, подтверждения, музыкальный плеер" },
+	{ "section_interface_sub", "Material 3, язык, секунды, скрытые строки" },
+	{ "section_ads_filters_sub", "Отключение рекламы, фильтр Zalgo" },
+	{ "section_ai_sub", "Спросить ИИ в меню сообщения и главном меню" },
+	{ "section_other_sub", "Обновления и инструменты" },
 };
 
 const std::vector<Translation> kpl = {
@@ -666,6 +677,17 @@ const std::vector<Translation> kpl = {
 	{ "settings_advanced_sub", "Dane, sieć, aktualizacje" },
 	{ "settings_calls_sub", "Mikrofon, kamera, połączenia" },
 	{ "settings_power_sub", "Animacje, oszczędzanie energii" },
+	{ "mzgram_categories", "Kategorie" },
+	{ "mzgram_links", "Linki" },
+	{ "mzgram_source_code", "Kod źródłowy" },
+	{ "section_archive_sub", "Usunięte wiadomości, historia edycji, media" },
+	{ "section_ghost_mode_sub", "Niewidoczność, potwierdzenia, opóźnione wysyłanie" },
+	{ "section_message_menu_sub", "Powtórz, szczegóły, skan QR, chroniona treść" },
+	{ "section_media_calls_sub", "Pauza wideo, potwierdzenia, odtwarzacz muzyki" },
+	{ "section_interface_sub", "Material 3, język, sekundy, ukryte wiersze" },
+	{ "section_ads_filters_sub", "Wyłącz reklamy, filtr Zalgo" },
+	{ "section_ai_sub", "Zapytaj AI w menu wiadomości i menu głównym" },
+	{ "section_other_sub", "Aktualizacje i narzędzia" },
 };
 
 const std::vector<Translation> kes = {
@@ -993,6 +1015,17 @@ const std::vector<Translation> kes = {
 	{ "settings_advanced_sub", "Datos, red, actualizaciones" },
 	{ "settings_calls_sub", "Micrófono, cámara, llamadas" },
 	{ "settings_power_sub", "Animaciones, ahorro de energía" },
+	{ "mzgram_categories", "Categorías" },
+	{ "mzgram_links", "Enlaces" },
+	{ "mzgram_source_code", "Código fuente" },
+	{ "section_archive_sub", "Mensajes eliminados, historial de edición, medios" },
+	{ "section_ghost_mode_sub", "Invisible, confirmaciones, envío diferido" },
+	{ "section_message_menu_sub", "Repetir, detalles, escaneo QR, contenido protegido" },
+	{ "section_media_calls_sub", "Pausa de vídeo, confirmaciones, reproductor" },
+	{ "section_interface_sub", "Material 3, idioma, segundos, filas ocultas" },
+	{ "section_ads_filters_sub", "Desactivar anuncios, filtro Zalgo" },
+	{ "section_ai_sub", "Preguntar a la IA en el menú de mensajes y principal" },
+	{ "section_other_sub", "Actualizaciones y herramientas" },
 };
 
 const std::vector<Translation> kde = {
@@ -1320,6 +1353,17 @@ const std::vector<Translation> kde = {
 	{ "settings_advanced_sub", "Daten, Netzwerk, Updates" },
 	{ "settings_calls_sub", "Mikrofon, Kamera, Anrufe" },
 	{ "settings_power_sub", "Animationen, Energiesparmodus" },
+	{ "mzgram_categories", "Kategorien" },
+	{ "mzgram_links", "Links" },
+	{ "mzgram_source_code", "Quellcode" },
+	{ "section_archive_sub", "Gelöschte Nachrichten, Verlauf, Medien" },
+	{ "section_ghost_mode_sub", "Unsichtbar bleiben, Lesebestätigung, Verzögerung" },
+	{ "section_message_menu_sub", "Wiederholen, Details, QR-Scan, geschützte Inhalte" },
+	{ "section_media_calls_sub", "Videopause, Bestätigungen, Musikplayer" },
+	{ "section_interface_sub", "Material 3, Sprache, Sekunden, ausgeblendete Zeilen" },
+	{ "section_ads_filters_sub", "Werbung ausblenden, Zalgo-Filter" },
+	{ "section_ai_sub", "KI im Nachrichten- und Hauptmenü fragen" },
+	{ "section_other_sub", "Updates und Werkzeuge" },
 };
 
 const std::vector<Translation> kfr = {
@@ -1647,6 +1691,17 @@ const std::vector<Translation> kfr = {
 	{ "settings_advanced_sub", "Données, réseau, mises à jour" },
 	{ "settings_calls_sub", "Microphone, caméra, appels" },
 	{ "settings_power_sub", "Animations, économie d'énergie" },
+	{ "mzgram_categories", "Catégories" },
+	{ "mzgram_links", "Liens" },
+	{ "mzgram_source_code", "Code source" },
+	{ "section_archive_sub", "Messages supprimés, historique, médias sauvegardés" },
+	{ "section_ghost_mode_sub", "Rester invisible, lecture, envoi différé" },
+	{ "section_message_menu_sub", "Répéter, détails, scan QR, contenu protégé" },
+	{ "section_media_calls_sub", "Pause vidéo, confirmations, lecteur musical" },
+	{ "section_interface_sub", "Material 3, langue, secondes, lignes masquées" },
+	{ "section_ads_filters_sub", "Désactiver les pubs, filtre Zalgo" },
+	{ "section_ai_sub", "Demander à l'IA dans le menu message et principal" },
+	{ "section_other_sub", "Mises à jour et outils" },
 };
 
 const std::vector<Translation> kptBR = {
@@ -1974,6 +2029,17 @@ const std::vector<Translation> kptBR = {
 	{ "settings_advanced_sub", "Dados, rede, atualizações" },
 	{ "settings_calls_sub", "Microfone, câmera, chamadas" },
 	{ "settings_power_sub", "Animações, economia de energia" },
+	{ "mzgram_categories", "Categorias" },
+	{ "mzgram_links", "Links" },
+	{ "mzgram_source_code", "Código-fonte" },
+	{ "section_archive_sub", "Mensagens apagadas, histórico de edição, mídia" },
+	{ "section_ghost_mode_sub", "Ficar invisível, leitura, envio atrasado" },
+	{ "section_message_menu_sub", "Repetir, detalhes, QR, conteúdo protegido" },
+	{ "section_media_calls_sub", "Pausa de vídeo, confirmações, player de música" },
+	{ "section_interface_sub", "Material 3, idioma, segundos, linhas ocultas" },
+	{ "section_ads_filters_sub", "Desativar anúncios, filtro Zalgo" },
+	{ "section_ai_sub", "Perguntar à IA no menu de mensagens e principal" },
+	{ "section_other_sub", "Atualizações e ferramentas" },
 };
 
 const std::vector<Translation> ktr = {
@@ -2301,6 +2367,17 @@ const std::vector<Translation> ktr = {
 	{ "settings_advanced_sub", "Veri, ağ, güncellemeler" },
 	{ "settings_calls_sub", "Mikrofon, kamera, aramalar" },
 	{ "settings_power_sub", "Animasyonlar, güç tasarrufu" },
+	{ "mzgram_categories", "Kategoriler" },
+	{ "mzgram_links", "Bağlantılar" },
+	{ "mzgram_source_code", "Kaynak kodu" },
+	{ "section_archive_sub", "Silinen mesajlar, düzenleme geçmişi, medya" },
+	{ "section_ghost_mode_sub", "Görünmez ol, okundu bilgisi, gecikmeli gönderim" },
+	{ "section_message_menu_sub", "Tekrarla, ayrıntılar, QR tarama, korumalı içerik" },
+	{ "section_media_calls_sub", "Video duraklatma, onaylar, müzik çalar" },
+	{ "section_interface_sub", "Material 3, dil, saniyeler, gizli satırlar" },
+	{ "section_ads_filters_sub", "Reklamları kapat, Zalgo filtresi" },
+	{ "section_ai_sub", "Mesaj ve ana menüde yapay zekaya sor" },
+	{ "section_other_sub", "Güncellemeler ve araçlar" },
 };
 
 const std::vector<Translation> kar = {
@@ -2628,6 +2705,17 @@ const std::vector<Translation> kar = {
 	{ "settings_advanced_sub", "البيانات، الشبكة، التحديثات" },
 	{ "settings_calls_sub", "الميكروفون، الكاميرا، المكالمات" },
 	{ "settings_power_sub", "الرسوم المتحركة، توفير الطاقة" },
+	{ "mzgram_categories", "الفئات" },
+	{ "mzgram_links", "الروابط" },
+	{ "mzgram_source_code", "الكود المصدري" },
+	{ "section_archive_sub", "الرسائل المحذوفة، سجل التعديلات، الوسائط المحفوظة" },
+	{ "section_ghost_mode_sub", "التخفي، إشعارات القراءة، الإرسال المؤجل" },
+	{ "section_message_menu_sub", "التكرار، التفاصيل، مسح QR، المحتوى المحمي" },
+	{ "section_media_calls_sub", "إيقاف الفيديو، التأكيدات، مشغل الموسيقى" },
+	{ "section_interface_sub", "Material 3، اللغة، الثواني، الصفوف المخفية" },
+	{ "section_ads_filters_sub", "إيقاف الإعلانات، فلتر Zalgo" },
+	{ "section_ai_sub", "اسأل الذكاء الاصطناعي في قائمة الرسائل والرئيسية" },
+	{ "section_other_sub", "التحديثات والأدوات" },
 };
 
 const std::vector<Translation> kbe = {
@@ -2955,6 +3043,17 @@ const std::vector<Translation> kbe = {
 	{ "settings_advanced_sub", "Даныя, сетка, абнаўленні" },
 	{ "settings_calls_sub", "Мікрафон, камера, званкі" },
 	{ "settings_power_sub", "Анімацыі, энергазберажэнне" },
+	{ "mzgram_categories", "Катэгорыі" },
+	{ "mzgram_links", "Спасылкі" },
+	{ "mzgram_source_code", "Зыходны код" },
+	{ "section_archive_sub", "Выдаленыя паведамленні, гісторыя змен, медыя" },
+	{ "section_ghost_mode_sub", "Нябачнасць, прачытанне, адкладзеная адпраўка" },
+	{ "section_message_menu_sub", "Паўтор, дэталі, QR-код, абаронены кантэнт" },
+	{ "section_media_calls_sub", "Паўза відэа, пацвярджэнні, музычны плэер" },
+	{ "section_interface_sub", "Material 3, мова, секунды, схаваныя радкі" },
+	{ "section_ads_filters_sub", "Адключэнне рэкламы, фільтр Zalgo" },
+	{ "section_ai_sub", "Спытаць ШІ ў меню паведамлення і галоўным меню" },
+	{ "section_other_sub", "Абнаўленні і інструменты" },
 };
 
 const std::vector<Translation> kkk = {
@@ -3282,6 +3381,17 @@ const std::vector<Translation> kkk = {
 	{ "settings_advanced_sub", "Деректер, желі, жаңартулар" },
 	{ "settings_calls_sub", "Микрофон, камера, қоңыраулар" },
 	{ "settings_power_sub", "Анимациялар, қуат үнемдеу" },
+	{ "mzgram_categories", "Санаттар" },
+	{ "mzgram_links", "Сілтемелер" },
+	{ "mzgram_source_code", "Бастапқы код" },
+	{ "section_archive_sub", "Жойылған хабарламалар, өзгерістер тарихы, медиа" },
+	{ "section_ghost_mode_sub", "Көрінбеу, оқылғаны, кешіктіріп жіберу" },
+	{ "section_message_menu_sub", "Қайталау, деректер, QR сканер, қорғалған мазмұн" },
+	{ "section_media_calls_sub", "Бейнені тоқтату, растаулар, музыка ойнатқыш" },
+	{ "section_interface_sub", "Material 3, тіл, секундтар, жасырын жолдар" },
+	{ "section_ads_filters_sub", "Жарнаманы өшіру, Zalgo сүзгісі" },
+	{ "section_ai_sub", "Хабарлама мен басты мәзірде ЖИ-ден сұрау" },
+	{ "section_other_sub", "Жаңартулар мен құралдар" },
 };
 
 const std::vector<Translation> kNone;

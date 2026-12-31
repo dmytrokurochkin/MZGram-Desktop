@@ -1024,6 +1024,114 @@ void StyleMainSettingsRow(
 	}
 }
 
+void StyleRowWithSubtitle(
+		Ui::SettingsButton *button,
+		rpl::producer<QString> subtitle) {
+	if (!Enabled() || !button || !subtitle) {
+		return;
+	}
+	const auto hasIcon = (button->st().padding.left()
+		>= st::settingsButton.padding.left());
+	const auto textLeft = hasIcon
+		? st::mzMaterialRowLeftWithIcon
+		: st::mzMaterialRowLeftNoIcon;
+	const auto rightPad = std::max(
+		button->st().padding.right(),
+		st::mzMaterialRowRightPadding);
+	button->setProperty(kCustomLayoutProp, true);
+	button->setPaddingOverride(style::margins(
+		textLeft,
+		st::mzMaterialTwoLineTop,
+		rightPad,
+		st::mzMaterialTwoLineBottom));
+	const auto sub = Ui::CreateChild<Ui::FlatLabel>(
+		button,
+		st::mzMaterialRowSubtitle);
+	sub->setAttribute(Qt::WA_TransparentForMouseEvents);
+	sub->show();
+	const auto subTop = st::mzMaterialTwoLineTop
+		+ button->st().height
+		+ st::mzMaterialTwoLineSubGap;
+	rpl::combine(
+		button->sizeValue(),
+		std::move(subtitle)
+	) | rpl::on_next([=](QSize size, const QString &text) {
+		const auto available = std::max(
+			size.width() - textLeft - rightPad,
+			0);
+		const auto &font = sub->st().style.font;
+		sub->setText(font->elided(text, available));
+		sub->moveToLeft(textLeft, subTop, size.width());
+	}, sub->lifetime());
+}
+
+object_ptr<Ui::RpWidget> CreateAboutHeader(
+		not_null<QWidget*> parent,
+		rpl::producer<QString> title,
+		QString version,
+		Fn<void()> onLogoClick) {
+	auto result = object_ptr<Ui::RpWidget>(parent);
+	const auto raw = result.data();
+	raw->setProperty("mzMaterialHeader", true);
+
+	const auto logoSide = st::mzMaterialAboutLogoSize;
+	const auto logo = Ui::CreateChild<Ui::AbstractButton>(raw);
+	logo->resize(logoSide, logoSide);
+	logo->setPointerCursor(onLogoClick != nullptr);
+	logo->paintRequest(
+	) | rpl::on_next([=] {
+		auto p = QPainter(logo);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(Color(kIconMZGramBlue));
+		p.drawEllipse(QRectF(logo->rect()));
+		st::mzMaterialAboutLogoGlyph.paintInCenter(
+			p,
+			logo->rect(),
+			QColor(0xFF, 0xFF, 0xFF));
+	}, logo->lifetime());
+	if (onLogoClick) {
+		logo->setClickedCallback(std::move(onLogoClick));
+	}
+	logo->show();
+
+	const auto titleLabel = Ui::CreateChild<Ui::FlatLabel>(
+		raw,
+		std::move(title),
+		st::mzMaterialAboutTitle);
+	titleLabel->show();
+
+	const auto versionLabel = Ui::CreateChild<Ui::FlatLabel>(
+		raw,
+		rpl::single(std::move(version)),
+		st::mzMaterialAboutVersion);
+	versionLabel->show();
+
+	const auto titleTop = st::mzMaterialAboutTop
+		+ logoSide
+		+ st::mzMaterialAboutTitleTop;
+	const auto versionTop = titleTop
+		+ st::mzMaterialAboutTitle.style.font->height
+		+ st::mzMaterialAboutVersionTop;
+	const auto totalHeight = versionTop
+		+ st::mzMaterialAboutVersion.style.font->height
+		+ st::mzMaterialAboutBottom;
+	raw->resize(raw->width(), totalHeight);
+
+	raw->widthValue(
+	) | rpl::on_next([=](int w) {
+		const auto side = st::mzMaterialRowRightPadding;
+		const auto maxW = std::max(0, w - side * 2);
+		logo->moveToLeft((w - logoSide) / 2, st::mzMaterialAboutTop, w);
+		titleLabel->resizeToNaturalWidth(maxW);
+		titleLabel->moveToLeft((w - titleLabel->width()) / 2, titleTop, w);
+		versionLabel->resizeToNaturalWidth(maxW);
+		versionLabel->moveToLeft((w - versionLabel->width()) / 2, versionTop, w);
+	}, raw->lifetime());
+
+	return result;
+}
+
 int SettingsRowIconLeft(
 		not_null<const Ui::AbstractButton*> button,
 		int stockLeft) {

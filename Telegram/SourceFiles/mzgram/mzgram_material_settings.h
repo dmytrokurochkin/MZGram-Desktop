@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/basic_types.h"
+#include "base/object_ptr.h"
 #include "mzgram/mzgram_material_rules.h"
 #include "ui/style/style_core_types.h"
 
@@ -68,6 +69,20 @@ void StyleMainSettingsRow(
 	Argb colorTop,
 	Argb colorBottom,
 	rpl::producer<QString> subtitle = nullptr);
+
+// Adds a quiet second line to a standard icon SettingsButton (56px 2-line row),
+// matching Android MZGramSettingsActivity topic rows. No-op when Material is off.
+void StyleRowWithSubtitle(
+	Ui::SettingsButton *button,
+	rpl::producer<QString> subtitle);
+
+// Creates the centered MZGram emblem + title + version header widget for the
+// MZGram hub page (matching Android AboutHeaderCell).
+[[nodiscard]] object_ptr<Ui::RpWidget> CreateAboutHeader(
+	not_null<QWidget*> parent,
+	rpl::producer<QString> title,
+	QString version,
+	Fn<void()> onLogoClick);
 
 // Returns true when Material 3 is enabled and widget lives inside a
 // decorated Settings page (false for dialogs/boxes or when Material is off).

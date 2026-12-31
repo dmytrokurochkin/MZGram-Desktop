@@ -591,6 +591,17 @@ const std::vector<Phrase> kPhrases = {
 	{ "settings_advanced_sub", "Data, network, updates", "Дані, мережа, оновлення" },
 	{ "settings_calls_sub", "Microphone, camera, calls", "Мікрофон, камера, дзвінки" },
 	{ "settings_power_sub", "Animations, power saving", "Анімації, енергозбереження" },
+	{ "mzgram_categories", "Categories", "Категорії" },
+	{ "mzgram_links", "Links", "Посилання" },
+	{ "mzgram_source_code", "Source code", "Вихідний код" },
+	{ "section_archive_sub", "Deleted messages, edit history, saved media", "Видалені повідомлення, історія змін, збережені медіа" },
+	{ "section_ghost_mode_sub", "Stay invisible, read receipts, delayed send", "Невидимість, прочитання, відкладене надсилання" },
+	{ "section_message_menu_sub", "Repeat, details, QR scan, protected content", "Повтор, деталі, QR-код, захищений вміст" },
+	{ "section_media_calls_sub", "Video pause, confirmations, music player", "Пауза відео, підтвердження, музичний плеєр" },
+	{ "section_interface_sub", "Material 3, language, seconds, hidden rows", "Material 3, мова, секунди, приховані рядки" },
+	{ "section_ads_filters_sub", "Disable ads, Zalgo text filter", "Вимкнення реклами, фільтр Zalgo" },
+	{ "section_ai_sub", "Ask AI in message menu and main menu", "Запитати ШІ в меню повідомлення й головному меню" },
+	{ "section_other_sub", "Updates and tools", "Оновлення та інструменти" },
 };
 
 const std::map<std::string, const Phrase*> &Index() {
