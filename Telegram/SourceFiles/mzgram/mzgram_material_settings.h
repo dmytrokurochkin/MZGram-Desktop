@@ -27,7 +27,12 @@ class AbstractButton;
 class InputField;
 class RpWidget;
 class SettingsButton;
+class VerticalLayout;
 } // namespace Ui
+
+namespace Window {
+class SessionController;
+} // namespace Window
 
 namespace MZGram::Material {
 
@@ -75,6 +80,24 @@ void StyleMainSettingsRow(
 void StyleRowWithSubtitle(
 	Ui::SettingsButton *button,
 	rpl::producer<QString> subtitle);
+
+// Decorates a topic SettingsButton with an optional inline short subtitle
+// (replacing long inter-card paragraphs) and an "(i)" button next to the title
+// that opens a dialog with the full explanation. No-op when Material is off.
+void DecorateTopicRow(
+	Ui::SettingsButton *button,
+	not_null<Window::SessionController*> controller,
+	rpl::producer<QString> title,
+	rpl::producer<QString> shortSubtitle,
+	rpl::producer<QString> fullInfoText);
+
+// Attaches an "(i)" info button next to the most recently added subsection
+// title in container. No-op when Material is off.
+void DecorateSubsectionTitle(
+	Ui::VerticalLayout *container,
+	not_null<Window::SessionController*> controller,
+	rpl::producer<QString> title,
+	rpl::producer<QString> fullInfoText);
 
 // Creates the centered MZGram emblem + title + version header widget for the
 // MZGram hub page (matching Android AboutHeaderCell).

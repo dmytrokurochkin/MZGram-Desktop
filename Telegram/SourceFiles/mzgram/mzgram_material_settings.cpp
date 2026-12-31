@@ -9,8 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/invoke_queued.h"
 #include "base/weak_qptr.h"
+#include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
 #include "ui/effects/animations.h"
+#include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
 #include "ui/style/style_core.h"
@@ -20,8 +22,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/tooltip.h"
+#include "ui/wrap/vertical_layout.h"
+#include "window/window_session_controller.h"
 
 #include "styles/palette.h"
+#include "styles/style_layers.h"
 #include "styles/style_mzgram_material.h"
 #include "styles/style_settings.h"
 
@@ -44,6 +50,9 @@ constexpr auto kCardRowProp = "mzMaterialCardRow";
 constexpr auto kCustomLayoutProp = "mzMaterialCustomLayout";
 constexpr auto kCircleLeftProp = "mzMaterialCircleLeft";
 constexpr auto kTonalCircleIconProp = "mzMaterialTonalCircleIcon";
+constexpr auto kPadTopProp = "mzMaterialPadTop";
+constexpr auto kPadBottomProp = "mzMaterialPadBottom";
+constexpr auto kInfoExtraRightProp = "mzMaterialInfoExtraRight";
 
 [[nodiscard]] QColor LerpColor(const QColor &a, const QColor &b, float64 t) {
 	const auto k = std::clamp(t, 0., 1.);
@@ -935,9 +944,18 @@ style::margins SettingsRowPadding(
 		: hasIcon
 		? st::mzMaterialRowLeftWithIcon
 		: st::mzMaterialRowLeftNoIcon;
-	const auto right = std::max(st.padding.right(), st::mzMaterialRowRightPadding);
-	const auto v = st::mzMaterialRowSinglePaddingV;
-	return style::margins(left, v, right, v);
+	const auto extraRight = button->property(kInfoExtraRightProp).toInt();
+	const auto right = std::max(st.padding.right(), st::mzMaterialRowRightPadding)
+		+ extraRight;
+	const auto topProp = button->property(kPadTopProp);
+	const auto botProp = button->property(kPadBottomProp);
+	const auto top = topProp.isValid()
+		? topProp.toInt()
+		: st::mzMaterialRowSinglePaddingV;
+	const auto bottom = botProp.isValid()
+		? botProp.toInt()
+		: st::mzMaterialRowSinglePaddingV;
+	return style::margins(left, top, right, bottom);
 }
 
 void StyleMainSettingsRow(
@@ -1130,6 +1148,327 @@ object_ptr<Ui::RpWidget> CreateAboutHeader(
 	}, raw->lifetime());
 
 	return result;
+}
+
+namespace {
+
+[[nodiscard]] not_null<Ui::AbstractButton*> CreateInfoButton(
+		not_null<QWidget*> parent,
+		not_null<Window::SessionController*> controller,
+		rpl::producer<QString> title,
+		Fn<QString()> fallbackTitle,
+		rpl::producer<QString> fullInfoText,
+		int hitHeight) {
+	const auto infoIcon = st::mzMaterialInfoIconSize;
+	const auto infoHit = st::mzMaterialInfoHitSize;
+	const auto infoBtn = Ui::CreateChild<Ui::AbstractButton>(parent.get());
+	infoBtn->resize(infoHit, hitHeight);
+	infoBtn->setPointerCursor(true);
+	infoBtn->setAccessibleName(u"Info"_q);
+
+	const auto infoTextState = infoBtn->lifetime().make_state<QString>();
+	const auto titleState = infoBtn->lifetime().make_state<QString>();
+	if (title) {
+		std::move(title) | rpl::on_next([=](QString value) {
+			*titleState = std::move(value);
+		}, infoBtn->lifetime());
+	}
+	std::move(fullInfoText) | rpl::on_next([=](QString value) {
+		*infoTextState = std::move(value);
+	}, infoBtn->lifetime());
+
+	Ui::InstallTooltip(infoBtn, [=] {
+		return infoTextState->left(160);
+	});
+	infoBtn->paintRequest(
+	) | rpl::on_next([=] {
+		const auto &colors = Colors();
+		const auto col = infoBtn->isOver()
+			? Color(colors.primary)
+			: Color(colors.onSurfaceVariant);
+		auto p = QPainter(infoBtn);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto cx = infoBtn->width() / 2.;
+		const auto cy = infoBtn->height() / 2.;
+		const auto r = float64(infoIcon) / 2. - 0.8;
+		auto stroke = QPen(col, std::max(1.2, style::ConvertScale(1.4)));
+		stroke.setCapStyle(Qt::RoundCap);
+		p.setPen(stroke);
+		p.setBrush(Qt::NoBrush);
+		p.drawEllipse(QPointF(cx, cy), r, r);
+
+		// Dot and stem of "i" (matching Android InfoSpan proportions).
+		p.setPen(Qt::NoPen);
+		p.setBrush(col);
+		const auto dotR = std::max(1.0, r * 0.145);
+		p.drawEllipse(QPointF(cx, cy - r * 0.43), dotR, dotR);
+
+		auto stem = QPen(col, std::max(1.4, style::ConvertScale(1.6)));
+		stem.setCapStyle(Qt::RoundCap);
+		p.setPen(stem);
+		p.drawLine(
+			QPointF(cx, cy - r * 0.10),
+			QPointF(cx, cy + r * 0.48));
+	}, infoBtn->lifetime());
+	infoBtn->setClickedCallback([=] {
+		const auto heading = !titleState->isEmpty()
+			? *titleState
+			: (fallbackTitle ? fallbackTitle() : QString());
+		const auto body = *infoTextState;
+		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(rpl::single(heading));
+			box->addRow(object_ptr<Ui::FlatLabel>(
+				box,
+				rpl::single(body),
+				st::boxLabel));
+			box->addButton(MZGram::Tr("button_close"), [=] {
+				box->closeBox();
+			});
+		}));
+	});
+	infoBtn->show();
+	return infoBtn;
+}
+
+} // namespace
+
+void DecorateTopicRow(
+		Ui::SettingsButton *button,
+		not_null<Window::SessionController*> controller,
+		rpl::producer<QString> title,
+		rpl::producer<QString> shortSubtitle,
+		rpl::producer<QString> fullInfoText) {
+	if (!Enabled() || !button) {
+		return;
+	}
+	const auto hasToggle = bool(button->toggledValue());
+	const auto hasInfo = bool(fullInfoText);
+	const auto hasSub = bool(shortSubtitle);
+	if (!hasInfo && !hasSub) {
+		return;
+	}
+
+	const auto hasIcon = (button->st().padding.left()
+		>= st::settingsButton.padding.left());
+	const auto textLeft = hasIcon
+		? st::mzMaterialRowLeftWithIcon
+		: st::mzMaterialRowLeftNoIcon;
+	const auto rightEdge = st::mzMaterialRowRightPadding;
+	const auto switchReserve = hasToggle
+		? (rightEdge + st::mzMaterialSwitchWidth + st::mzMaterialCardInnerPadding)
+		: rightEdge;
+	const auto infoIcon = st::mzMaterialInfoIconSize;
+	const auto infoHit = st::mzMaterialInfoHitSize;
+	const auto infoGap = st::mzMaterialInfoGap;
+
+	// Detect an existing right-side value label (from CreateRightLabel).
+	const auto findRightLabel = [button]() -> Ui::FlatLabel* {
+		for (const auto child : button->children()) {
+			if (const auto lbl = dynamic_cast<Ui::FlatLabel*>(child)) {
+				if (!lbl->property("mzMaterialSub").toBool()) {
+					return lbl;
+				}
+			}
+		}
+		return nullptr;
+	};
+
+	if (hasSub) {
+		button->setProperty(kCustomLayoutProp, true);
+	}
+
+	Ui::FlatLabel *sub = nullptr;
+	if (hasSub) {
+		sub = Ui::CreateChild<Ui::FlatLabel>(
+			button,
+			st::mzMaterialRowSubtitle);
+		sub->setProperty("mzMaterialSub", true);
+		sub->setAttribute(Qt::WA_TransparentForMouseEvents);
+		sub->show();
+	}
+
+	Ui::AbstractButton *infoBtn = nullptr;
+	if (hasInfo) {
+		infoBtn = CreateInfoButton(
+			button,
+			controller,
+			std::move(title),
+			[button] { return button->accessibilityName(); },
+			std::move(fullInfoText),
+			infoHit);
+	}
+
+	const auto lastPad = button->lifetime().make_state<style::margins>();
+	const auto relayout = [=](QSize size) {
+		if (size.width() <= 0) {
+			return;
+		}
+		const auto rightLbl = findRightLabel();
+		const auto rightLblW = (rightLbl && rightLbl->isVisible() && rightLbl->width() > 0)
+			? (rightLbl->width() + st::mzMaterialCardInnerPadding)
+			: 0;
+		const auto rightTaken = hasToggle
+			? switchReserve
+			: (rightEdge + rightLblW);
+		const auto infoReserve = hasInfo ? (infoGap + infoIcon + infoGap) : 0;
+
+		const auto stockToggleW = hasToggle
+			? (button->st().toggleSkip
+				+ 2 * button->st().toggle.border
+				+ button->st().toggle.diameter
+				+ button->st().toggle.width)
+			: 0;
+		const auto padRight = std::max(
+			rightEdge,
+			rightTaken + infoReserve - stockToggleW);
+
+		const auto maxTitleW = std::max(
+			1,
+			size.width() - textLeft - rightTaken - infoReserve);
+		const auto wrappedTitle = (button->fullTextWidth() > maxTitleW);
+
+		auto topPad = wrappedTitle
+			? st::mzMaterialMultiLinePaddingV
+			: st::mzMaterialRowSinglePaddingV;
+		auto botPad = wrappedTitle
+			? st::mzMaterialMultiLinePaddingV
+			: st::mzMaterialRowSinglePaddingV;
+		if (sub) {
+			const auto subAvail = std::max(
+				1,
+				size.width() - textLeft - rightTaken);
+			sub->resizeToWidth(subAvail);
+			const auto subH = sub->height();
+			const auto oneLineSub = (subH <= st::mzMaterialRowSubtitle.style.font->height + 4);
+			const auto standardTwoLine = oneLineSub && !wrappedTitle;
+			topPad = standardTwoLine
+				? st::mzMaterialTwoLineTop
+				: st::mzMaterialMultiLinePaddingV;
+			botPad = standardTwoLine
+				? st::mzMaterialTwoLineBottom
+				: (st::mzMaterialTwoLineSubGap
+					+ subH
+					+ st::mzMaterialMultiLinePaddingV);
+		}
+
+		if (hasSub || wrappedTitle) {
+			button->setProperty(kPadTopProp, topPad);
+			button->setProperty(kPadBottomProp, botPad);
+		}
+		if (hasInfo) {
+			button->setProperty(kInfoExtraRightProp, infoReserve);
+		}
+
+		const auto desired = style::margins(textLeft, topPad, padRight, botPad);
+		if (*lastPad != desired) {
+			*lastPad = desired;
+			button->setPaddingOverride(desired);
+		}
+
+		const auto rowH = button->height();
+		const auto actualTitleH = std::max(
+			button->st().height,
+			rowH - topPad - botPad);
+		if (sub) {
+			const auto subTop = topPad
+				+ actualTitleH
+				+ st::mzMaterialTwoLineSubGap;
+			sub->moveToLeft(textLeft, subTop, size.width());
+		}
+		if (rightLbl && rightLbl->isVisible()) {
+			rightLbl->moveToRight(
+				rightEdge,
+				(rowH - rightLbl->height()) / 2,
+				size.width());
+		}
+
+		if (infoBtn) {
+			const auto shownTitleW = std::min(button->fullTextWidth(), maxTitleW);
+			const auto iconLeft = textLeft + shownTitleW + infoGap;
+			const auto hitPadX = (infoHit - infoIcon) / 2;
+			const auto minX = textLeft;
+			const auto maxX = std::max(minX, size.width() - rightTaken - infoHit);
+			const auto hitLeft = std::clamp(iconLeft - hitPadX, minX, maxX);
+			const auto titleMidY = topPad + button->st().height / 2;
+			const auto maxY = std::max(0, rowH - infoHit);
+			const auto hitTop = std::clamp(titleMidY - infoHit / 2, 0, maxY);
+			infoBtn->moveToLeft(hitLeft, hitTop, size.width());
+		}
+	};
+
+	if (const auto rightLbl = findRightLabel()) {
+		rightLbl->widthValue(
+		) | rpl::on_next([=] {
+			relayout(button->size());
+		}, rightLbl->lifetime());
+	}
+	if (sub) {
+		rpl::combine(
+			button->sizeValue(),
+			std::move(shortSubtitle)
+		) | rpl::on_next([=](QSize size, const QString &text) {
+			sub->setText(text);
+			relayout(size);
+		}, sub->lifetime());
+	} else {
+		button->sizeValue(
+		) | rpl::on_next([=](QSize size) {
+			relayout(size);
+		}, button->lifetime());
+	}
+}
+
+void DecorateSubsectionTitle(
+		Ui::VerticalLayout *container,
+		not_null<Window::SessionController*> controller,
+		rpl::producer<QString> title,
+		rpl::producer<QString> fullInfoText) {
+	if (!Enabled() || !container || !bool(fullInfoText) || container->count() <= 0) {
+		return;
+	}
+	const auto titleLabel = dynamic_cast<Ui::FlatLabel*>(
+		container->widgetAt(container->count() - 1).get());
+	if (!titleLabel) {
+		return;
+	}
+	const auto infoIcon = st::mzMaterialInfoIconSize;
+	const auto infoHit = st::mzMaterialInfoHitSize;
+	const auto infoGap = st::mzMaterialInfoGap;
+	// Keep vertical hit height tight so the button never overlaps the card row below.
+	const auto hitHeight = std::min(infoHit, titleLabel->height() + style::ConvertScale(6));
+	const auto infoBtn = CreateInfoButton(
+		container,
+		controller,
+		std::move(title),
+		[titleLabel] { return titleLabel->accessibilityName(); },
+		std::move(fullInfoText),
+		std::max(infoIcon + style::ConvertScale(4), hitHeight));
+
+	const auto place = [=] {
+		const auto g = titleLabel->geometry();
+		const auto cw = container->width();
+		if (cw <= 0 || g.height() <= 0) {
+			return;
+		}
+		const auto textW = std::min(g.width(), titleLabel->textMaxWidth());
+		const auto maxIconLeft = std::max(
+			g.left(),
+			cw - st::mzMaterialRowRightPadding - infoIcon);
+		const auto iconLeft = std::min(g.left() + textW + infoGap, maxIconLeft);
+		const auto hitPadX = (infoHit - infoIcon) / 2;
+		const auto hitLeft = std::clamp(
+			iconLeft - hitPadX,
+			g.left(),
+			std::max(g.left(), cw - st::mzMaterialRowRightPadding - infoHit));
+		const auto hitTop = std::max(0, g.top() + (g.height() - infoBtn->height()) / 2);
+		infoBtn->moveToLeft(hitLeft, hitTop, cw);
+		infoBtn->raise();
+	};
+	rpl::merge(
+		titleLabel->geometryValue() | rpl::to_empty,
+		container->widthValue() | rpl::to_empty
+	) | rpl::on_next(place, infoBtn->lifetime());
+	place();
 }
 
 int SettingsRowIconLeft(

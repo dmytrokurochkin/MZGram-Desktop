@@ -45,6 +45,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
 
@@ -81,7 +82,7 @@ using namespace Builder;
 
 // The switches store their state in base::options, the same storage the
 // Experimental section used, so settings made there earlier carry over.
-void AddOptionToggle(
+Ui::SettingsButton *AddOptionToggle(
 		SectionBuilder &builder,
 		const QString &id,
 		const char *titleKey,
@@ -97,7 +98,7 @@ void AddOptionToggle(
 		.shown = std::move(shown),
 	});
 	if (!button) {
-		return;
+		return nullptr;
 	}
 	const auto option = &base::options::lookup<bool>(optionId);
 	button->toggledChanges(
@@ -106,10 +107,11 @@ void AddOptionToggle(
 	}) | rpl::on_next([=](bool toggled) {
 		option->set(toggled);
 	}, button->lifetime());
+	return button;
 }
 
 // A switch titled with a name shown as is in every language.
-void AddNamedOptionToggle(
+Ui::SettingsButton *AddNamedOptionToggle(
 		SectionBuilder &builder,
 		const QString &id,
 		const QString &title,
@@ -123,7 +125,7 @@ void AddNamedOptionToggle(
 		.keywords = std::move(keywords),
 	});
 	if (!button) {
-		return;
+		return nullptr;
 	}
 	const auto option = &base::options::lookup<bool>(optionId);
 	button->toggledChanges(
@@ -132,6 +134,56 @@ void AddNamedOptionToggle(
 	}) | rpl::on_next([=](bool toggled) {
 		option->set(toggled);
 	}, button->lifetime());
+	return button;
+}
+
+// With Material off, keeps the classic inter-card divider paragraph; with
+// Material on, replaces it with a clean card gap (full text lives behind "(i)").
+void AddInfoDivider(
+		SectionBuilder &builder,
+		rpl::producer<QString> infoText,
+		bool gapAfter = true) {
+	if (!MZGram::Material::Enabled()) {
+		builder.addSkip();
+		builder.addDividerText(std::move(infoText));
+	} else if (gapAfter) {
+		builder.addSkip(st::mzMaterialSectionGap);
+	}
+}
+
+void AddGroupTitle(
+		SectionBuilder &builder,
+		rpl::producer<QString> title,
+		const char *infoKey = nullptr) {
+	builder.addSubsectionTitle(rpl::duplicate(title));
+	if (infoKey && MZGram::Material::Enabled()) {
+		if (const auto controller = builder.controller()) {
+			MZGram::Material::DecorateSubsectionTitle(
+				builder.container(),
+				controller,
+				std::move(title),
+				Text(infoKey));
+		}
+	}
+}
+
+void DecorateRow(
+		Ui::SettingsButton *button,
+		SectionBuilder &builder,
+		rpl::producer<QString> title,
+		rpl::producer<QString> shortSubtitle,
+		rpl::producer<QString> fullInfoText = nullptr) {
+	if (!button || !MZGram::Material::Enabled()) {
+		return;
+	}
+	if (const auto controller = builder.controller()) {
+		MZGram::Material::DecorateTopicRow(
+			button,
+			controller,
+			std::move(title),
+			std::move(shortSubtitle),
+			std::move(fullInfoText));
+	}
 }
 
 // The current text of a mark option, kept up to date.
@@ -255,17 +307,33 @@ void LanguageBox(not_null<Ui::GenericBox*> box) {
 	auto result = object_ptr<Ui::RpWidget>(parent);
 	const auto raw = result.data();
 	const auto state = raw->lifetime().make_state<State>();
+	const auto material = MZGram::Material::Enabled();
 	const auto big = style::font(
 		style::ConvertScale(24),
 		style::FontFlag::Bold,
 		0);
+	const auto padV = material
+		? st::mzMaterialRowSinglePaddingV
+		: style::ConvertScale(8);
 	const auto skip = style::ConvertScale(8);
 	const auto bar = style::ConvertScale(8);
 	const auto row = style::ConvertScale(26);
 	const auto dot = style::ConvertScale(10);
-	raw->resize(
-		raw->width(),
-		skip + big->height + skip + bar + skip + 4 * row + skip);
+	const auto totalH = padV + big->height + skip + bar + skip + 4 * row + padV;
+	raw->resize(raw->width(), totalH);
+	Ui::RpWidget *canvas = raw;
+	if (material) {
+		MZGram::Material::MarkCardRow(raw);
+		canvas = Ui::CreateChild<Ui::RpWidget>(raw);
+		canvas->setAttribute(Qt::WA_TransparentForMouseEvents);
+		canvas->setGeometry(raw->rect());
+		raw->sizeValue(
+		) | rpl::on_next([=](QSize size) {
+			canvas->setGeometry(QRect(QPoint(), size));
+		}, canvas->lifetime());
+		canvas->show();
+		canvas->raise();
+	}
 	const auto colors = std::array<const style::color*, 4>{
 		&st::historyPeer4UserpicBg,
 		&st::historyPeer2UserpicBg,
@@ -278,13 +346,16 @@ void LanguageBox(not_null<Ui::GenericBox*> box) {
 		"archive_size_attachments",
 		"archive_size_other",
 	};
-	raw->paintRequest() | rpl::on_next([=] {
-		auto p = QPainter(raw);
+	canvas->paintRequest() | rpl::on_next([=] {
+		auto p = QPainter(canvas);
 		p.setRenderHint(QPainter::Antialiasing);
-		const auto left = st::boxRowPadding.left();
-		const auto width = std::max(
-			raw->width() - left - st::boxRowPadding.right(),
-			1);
+		const auto left = material
+			? st::mzMaterialRowLeftNoIcon
+			: st::boxRowPadding.left();
+		const auto right = material
+			? st::mzMaterialRowRightPadding
+			: st::boxRowPadding.right();
+		const auto width = std::max(canvas->width() - left - right, 1);
 		const auto &sizes = state->sizes;
 		const auto parts = sizes
 			? std::array<qint64, 4>{
@@ -293,7 +364,7 @@ void LanguageBox(not_null<Ui::GenericBox*> box) {
 				sizes->attachments,
 				sizes->other }
 			: std::array<qint64, 4>{};
-		auto y = skip;
+		auto y = padV;
 		p.setFont(big);
 		p.setPen(st::windowFg);
 		p.drawText(left, y + big->ascent, sizes
@@ -348,7 +419,7 @@ void LanguageBox(not_null<Ui::GenericBox*> box) {
 			MZGram::ArchiveSizes sizes) {
 		if (state->count == number) {
 			state->sizes = sizes;
-			raw->update();
+			canvas->update();
 		}
 	});
 	const auto &store = MZGram::MessageStore::Instance();
@@ -371,7 +442,7 @@ void LanguageBox(not_null<Ui::GenericBox*> box) {
 	) | rpl::on_next([=](MZGram::ArchiveSizes sizes) {
 		++state->count;
 		state->sizes = sizes;
-		raw->update();
+		canvas->update();
 	}, raw->lifetime());
 	return result;
 }
@@ -455,6 +526,37 @@ void LimitBox(
 		) + '\n' + expired.arg(
 			CounterValue(ArchiveCounter::Expired));
 	});
+	if (Material::Enabled()) {
+		auto wrap = object_ptr<Ui::RpWidget>(parent);
+		const auto raw = wrap.data();
+		Material::MarkCardRow(raw);
+		const auto label = Ui::CreateChild<Ui::FlatLabel>(
+			raw,
+			std::move(text),
+			st::mzMaterialRowSubtitle);
+		label->show();
+		label->raise();
+		const auto padL = st::mzMaterialRowLeftNoIcon;
+		const auto padR = st::mzMaterialRowRightPadding;
+		const auto padV = st::mzMaterialRowSinglePaddingV;
+		const auto relayout = [=](int w) {
+			if (w <= 0) {
+				return;
+			}
+			label->resizeToWidth(std::max(1, w - padL - padR));
+			label->moveToLeft(padL, padV, w);
+			raw->resize(w, padV + label->height() + padV);
+		};
+		raw->widthValue(
+		) | rpl::on_next(relayout, raw->lifetime());
+		label->heightValue(
+		) | rpl::on_next([=] {
+			if (raw->width() > 0) {
+				raw->resize(raw->width(), padV + label->height() + padV);
+			}
+		}, raw->lifetime());
+		return wrap;
+	}
 	return object_ptr<Ui::FlatLabel>(
 		parent,
 		std::move(text),
@@ -463,6 +565,7 @@ void LimitBox(
 
 void BuildArchive(SectionBuilder &builder) {
 	using namespace MZGram;
+	const auto material = Material::Enabled();
 
 	builder.addSubsectionTitle(Text("archive_size"));
 	builder.addControl({
@@ -473,31 +576,50 @@ void BuildArchive(SectionBuilder &builder) {
 		.title = Text("archive_size"),
 		.keywords = { u"size"_q, u"storage"_q, u"space"_q },
 	});
-	builder.addSkip();
-	builder.addDivider();
-	builder.addSkip();
-	AddOptionToggle(
+	if (material) {
+		AddGroupTitle(builder, Text("mzgram_group_saving"));
+	} else {
+		builder.addSkip();
+		builder.addDivider();
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/save-deleted-messages"_q,
+			"save_deleted_messages",
+			kOptionSaveDeletedMessages,
+			{ u"anti-recall"_q, u"deleted"_q, u"view once"_q }),
 		builder,
-		u"mzgram/save-deleted-messages"_q,
-		"save_deleted_messages",
-		kOptionSaveDeletedMessages,
-		{ u"anti-recall"_q, u"deleted"_q, u"view once"_q });
-	AddOptionToggle(
+		Text("save_deleted_messages"),
+		Text("sub_save_deleted"),
+		Text("archive_info"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/save-edit-history"_q,
+			"save_edit_history",
+			kOptionSaveEditHistory,
+			{ u"edited"_q, u"history"_q }),
 		builder,
-		u"mzgram/save-edit-history"_q,
-		"save_edit_history",
-		kOptionSaveEditHistory,
-		{ u"edited"_q, u"history"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("archive_info"));
+		Text("save_edit_history"),
+		Text("sub_save_edits"));
+	AddInfoDivider(builder, Text("archive_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/save-archive-media"_q,
+			"save_archive_media",
+			kOptionSaveArchiveMedia,
+			{ u"media"_q, u"files"_q, u"attachments"_q }),
 		builder,
-		u"mzgram/save-archive-media"_q,
-		"save_archive_media",
-		kOptionSaveArchiveMedia,
-		{ u"media"_q, u"files"_q, u"attachments"_q });
+		Text("save_archive_media"),
+		Text("sub_save_media"),
+		Text("saved_media_note"));
 	AddOptionToggle(
 		builder,
 		u"mzgram/save-formatting"_q,
@@ -510,13 +632,14 @@ void BuildArchive(SectionBuilder &builder) {
 		"save_reactions",
 		kOptionSaveReactions,
 		{ u"reactions"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("saved_media_note"));
+	AddInfoDivider(builder, Text("saved_media_note"), false);
 
 	// Download in advance: the largest file for each kind of chat; when a
 	// message is deleted a file up to 100 MB larger is downloaded then
-	builder.addSkip();
-	builder.addSubsectionTitle(Text("archive_limits"));
+	if (!material) {
+		builder.addSkip();
+	}
+	AddGroupTitle(builder, Text("archive_limits"), "archive_limits_info");
 	{
 		const auto controller = builder.controller();
 		const auto addLimit = [&](
@@ -551,19 +674,20 @@ void BuildArchive(SectionBuilder &builder) {
 			"archive_limit_channels",
 			u"mzgram/archive-limit-channels"_q);
 	}
-	builder.addSkip();
-	builder.addDividerText(Text("archive_limits_info"));
+	AddInfoDivider(builder, Text("archive_limits_info"), false);
 
 	// What happened to the downloads, to choose the limits on real data
-	builder.addSkip();
-	builder.addSubsectionTitle(Text("archive_counters"));
+	if (!material) {
+		builder.addSkip();
+	}
+	AddGroupTitle(builder, Text("archive_counters"), "archive_counters_info");
 	builder.addControl({
 		.factory = [](not_null<Ui::VerticalLayout*> parent) {
 			return MakeArchiveCounters(parent);
 		},
 		.id = u"mzgram/archive-counters"_q,
 		.title = Text("archive_counters"),
-		.margin = st::boxRowPadding,
+		.margin = material ? style::margins() : st::boxRowPadding,
 		.keywords = { u"saved"_q, u"failed"_q, u"expired"_q },
 	});
 	builder.addButton({
@@ -575,12 +699,13 @@ void BuildArchive(SectionBuilder &builder) {
 		},
 		.keywords = { u"reset"_q, u"counters"_q },
 	});
-	builder.addSkip();
-	builder.addDividerText(Text("archive_counters_info"));
+	AddInfoDivider(builder, Text("archive_counters_info"), false);
 
 	// Whose messages are kept; turning one off keeps what was saved
-	builder.addSkip();
-	builder.addSubsectionTitle(Text("keep_from_title"));
+	if (!material) {
+		builder.addSkip();
+	}
+	AddGroupTitle(builder, Text("keep_from_title"), "keep_from_info");
 	AddOptionToggle(
 		builder,
 		u"mzgram/save-from-users"_q,
@@ -605,21 +730,29 @@ void BuildArchive(SectionBuilder &builder) {
 		"keep_from_channels",
 		kOptionSaveInChannels,
 		{ u"channels"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("keep_from_info"));
+	AddInfoDivider(builder, Text("keep_from_info"), false);
 
-	builder.addSkip();
+	if (material) {
+		AddGroupTitle(builder, Text("mzgram_group_appearance"));
+	} else {
+		builder.addSkip();
+	}
 	const auto controller = builder.controller();
-	builder.addButton({
-		.id = u"mzgram/deleted-mark"_q,
-		.title = Text("deleted_mark_text"),
-		.st = &st::settingsButtonNoIcon,
-		.label = MarkValue(kOptionDeletedMark),
-		.onClick = [=] {
-			controller->show(Box(MarkBox, "deleted_mark_text", kOptionDeletedMark));
-		},
-		.keywords = { u"deleted"_q, u"mark"_q },
-	});
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/deleted-mark"_q,
+			.title = Text("deleted_mark_text"),
+			.st = &st::settingsButtonNoIcon,
+			.label = MarkValue(kOptionDeletedMark),
+			.onClick = [=] {
+				controller->show(Box(MarkBox, "deleted_mark_text", kOptionDeletedMark));
+			},
+			.keywords = { u"deleted"_q, u"mark"_q },
+		}),
+		builder,
+		Text("deleted_mark_text"),
+		Text("sub_deleted_mark"),
+		Text("archive_look_info"));
 	builder.addButton({
 		.id = u"mzgram/edited-mark"_q,
 		.title = Text("edited_mark_text"),
@@ -630,123 +763,144 @@ void BuildArchive(SectionBuilder &builder) {
 		},
 		.keywords = { u"edited"_q, u"mark"_q, u"pencil"_q },
 	});
-	AddOptionToggle(
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/semi-transparent-deleted"_q,
+			"semi_transparent_deleted",
+			kOptionSemiTransparentDeleted,
+			{ u"dim"_q, u"deleted"_q, u"transparent"_q }),
 		builder,
-		u"mzgram/semi-transparent-deleted"_q,
-		"semi_transparent_deleted",
-		kOptionSemiTransparentDeleted,
-		{ u"dim"_q, u"deleted"_q, u"transparent"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("archive_look_info"));
+		Text("semi_transparent_deleted"),
+		Text("sub_dim_deleted"));
+	AddInfoDivider(builder, Text("archive_look_info"), false);
 
-	builder.addSkip();
-	builder.addButton({
-		.id = u"mzgram/export-archive"_q,
-		.title = Text("export_archive"),
-		.st = &st::settingsButtonNoIcon,
-		.onClick = [=] {
-			MessageStore::Instance().closeForFileOp();
-			FileDialog::GetWritePath(
-				Core::App().getFileDialogParent(),
-				MZGram::TrNow("export_archive_title"),
-				MZGram::TrNow("sqlite_database_filter"),
-				"mzgram_archive_export.db",
-				[=](QString &&result) {
-					if (result.isEmpty()) {
-						return;
-					}
-					QFile::remove(result);
-					if (QFile::copy(MessageStore::Instance().databasePath(), result)) {
-						Ui::Toast::Show(MZGram::TrNow("archive_exported"));
-					} else {
-						Ui::Toast::Show(MZGram::TrNow("archive_export_failed"));
-					}
-				});
-		},
-		.keywords = { u"export"_q, u"archive"_q, u"backup"_q },
-	});
-	builder.addButton({
-		.id = u"mzgram/import-archive"_q,
-		.title = Text("import_archive"),
-		.st = &st::settingsButtonNoIcon,
-		.onClick = [=] {
-			// The box closes first, then the file dialog opens
-			const auto importArchive = crl::guard(controller, [=] {
-					FileDialog::GetOpenPath(
-						Core::App().getFileDialogParent(),
-						MZGram::TrNow("import_archive_title"),
-						MZGram::TrNow("sqlite_database_filter"),
-						[=](const FileDialog::OpenResult &result) {
-							if (result.paths.isEmpty()) {
-								return;
-							}
-							MessageStore::Instance().closeForFileOp();
-							const auto path = MessageStore::Instance()
-								.databasePath();
-							QFile::remove(path);
-							if (QFile::copy(result.paths.front(), path)) {
-								MessageStore::Instance()
-									.reopenAfterFileReplace();
-								Ui::Toast::Show(MZGram::TrNow("archive_imported"));
-							} else {
-								Ui::Toast::Show(
-									MZGram::TrNow("archive_import_failed"));
-							}
-						});
-			});
-			controller->show(Ui::MakeConfirmBox({
-				.text = MZGram::TrNow("import_archive_confirm"),
-				.confirmed = [=](Fn<void()> close) {
-					close();
-					importArchive();
-				},
-				.confirmText = MZGram::TrNow("import"),
-				.cancelText = Text("button_cancel"),
-				.confirmStyle = &st::attentionBoxButton,
-			}));
-		},
-		.keywords = { u"import"_q, u"archive"_q, u"restore"_q },
-	});
-	builder.addSkip();
-	builder.addDividerText(Text("export_import_info"));
-
-	builder.addSkip();
-	builder.addButton({
-		.id = u"mzgram/wipe-archive"_q,
-		.title = Text("clear_archive"),
-		.st = &st::settingsAttentionButton,
-		.onClick = [=] {
-			controller->show(Ui::MakeConfirmBox({
-				.text = MZGram::TrNow("clear_archive_confirm"),
-				.confirmed = [=](Fn<void()> close) {
-					close();
-					// The rows go at once, the files on a background
-					// thread: gigabytes take minutes to delete
-					const auto aside = MessageStore::Instance().wipeAll();
-					ArchiveSizeResets().fire({});
-					Ui::Toast::Show(MZGram::TrNow("archive_cleared"));
-					if (aside.isEmpty()) {
-						return;
-					}
-					crl::async([=] {
-						const auto removed = MZGram::RemoveWiped(aside);
-						crl::on_main([=] {
-							Ui::Toast::Show(removed.complete
-								? MZGram::TrNow("archive_files_deleted").arg(
-									Ui::FormatSizeText(removed.bytes))
-								: MZGram::TrNow("archive_files_left"));
-						});
+	if (material) {
+		AddGroupTitle(builder, Text("mzgram_group_data"));
+	} else {
+		builder.addSkip();
+	}
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/export-archive"_q,
+			.title = Text("export_archive"),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [=] {
+				MessageStore::Instance().closeForFileOp();
+				FileDialog::GetWritePath(
+					Core::App().getFileDialogParent(),
+					MZGram::TrNow("export_archive_title"),
+					MZGram::TrNow("sqlite_database_filter"),
+					"mzgram_archive_export.db",
+					[=](QString &&result) {
+						if (result.isEmpty()) {
+							return;
+						}
+						QFile::remove(result);
+						if (QFile::copy(MessageStore::Instance().databasePath(), result)) {
+							Ui::Toast::Show(MZGram::TrNow("archive_exported"));
+						} else {
+							Ui::Toast::Show(MZGram::TrNow("archive_export_failed"));
+						}
 					});
-				},
-				.confirmText = Text("button_delete"),
-				.cancelText = Text("button_cancel"),
-				.confirmStyle = &st::attentionBoxButton,
-			}));
-		},
-		.keywords = { u"clear"_q, u"wipe"_q, u"delete"_q, u"archive"_q },
-	});
-	builder.addSkip();
-	builder.addDividerText(Text("clear_archive_info"));
+			},
+			.keywords = { u"export"_q, u"archive"_q, u"backup"_q },
+		}),
+		builder,
+		Text("export_archive"),
+		Text("sub_export_archive"),
+		Text("export_import_info"));
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/import-archive"_q,
+			.title = Text("import_archive"),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [=] {
+				// The box closes first, then the file dialog opens
+				const auto importArchive = crl::guard(controller, [=] {
+						FileDialog::GetOpenPath(
+							Core::App().getFileDialogParent(),
+							MZGram::TrNow("import_archive_title"),
+							MZGram::TrNow("sqlite_database_filter"),
+							[=](const FileDialog::OpenResult &result) {
+								if (result.paths.isEmpty()) {
+									return;
+								}
+								MessageStore::Instance().closeForFileOp();
+								const auto path = MessageStore::Instance()
+									.databasePath();
+								QFile::remove(path);
+								if (QFile::copy(result.paths.front(), path)) {
+									MessageStore::Instance()
+										.reopenAfterFileReplace();
+									Ui::Toast::Show(MZGram::TrNow("archive_imported"));
+								} else {
+									Ui::Toast::Show(
+										MZGram::TrNow("archive_import_failed"));
+								}
+							});
+				});
+				controller->show(Ui::MakeConfirmBox({
+					.text = MZGram::TrNow("import_archive_confirm"),
+					.confirmed = [=](Fn<void()> close) {
+						close();
+						importArchive();
+					},
+					.confirmText = MZGram::TrNow("import"),
+					.cancelText = Text("button_cancel"),
+					.confirmStyle = &st::attentionBoxButton,
+				}));
+			},
+			.keywords = { u"import"_q, u"archive"_q, u"restore"_q },
+		}),
+		builder,
+		Text("import_archive"),
+		Text("sub_import_archive"));
+	AddInfoDivider(builder, Text("export_import_info"));
+
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/wipe-archive"_q,
+			.title = Text("clear_archive"),
+			.st = &st::settingsAttentionButton,
+			.onClick = [=] {
+				controller->show(Ui::MakeConfirmBox({
+					.text = MZGram::TrNow("clear_archive_confirm"),
+					.confirmed = [=](Fn<void()> close) {
+						close();
+						// The rows go at once, the files on a background
+						// thread: gigabytes take minutes to delete
+						const auto aside = MessageStore::Instance().wipeAll();
+						ArchiveSizeResets().fire({});
+						Ui::Toast::Show(MZGram::TrNow("archive_cleared"));
+						if (aside.isEmpty()) {
+							return;
+						}
+						crl::async([=] {
+							const auto removed = MZGram::RemoveWiped(aside);
+							crl::on_main([=] {
+								Ui::Toast::Show(removed.complete
+									? MZGram::TrNow("archive_files_deleted").arg(
+										Ui::FormatSizeText(removed.bytes))
+									: MZGram::TrNow("archive_files_left"));
+							});
+						});
+					},
+					.confirmText = Text("button_delete"),
+					.cancelText = Text("button_cancel"),
+					.confirmStyle = &st::attentionBoxButton,
+				}));
+			},
+			.keywords = { u"clear"_q, u"wipe"_q, u"delete"_q, u"archive"_q },
+		}),
+		builder,
+		Text("clear_archive"),
+		Text("sub_clear_archive"),
+		Text("clear_archive_info"));
+	AddInfoDivider(builder, Text("clear_archive_info"));
 
 	// Telegram's local cache on this device. Telegram Desktop keeps no
 	// messages or chat list on disk; they load from the server on every
@@ -754,42 +908,54 @@ void BuildArchive(SectionBuilder &builder) {
 	// Manage local storage) and restarts, so everything loads again. The
 	// account's own files (session keys, settings, drafts) and the MZGram
 	// archive are not touched.
-	builder.addSkip();
-	builder.addButton({
-		.id = u"mzgram/erase-local-database"_q,
-		.title = Text("erase_local_database"),
-		.st = &st::settingsAttentionButton,
-		.onClick = [=] {
-			const auto session = &controller->session();
-			controller->show(Ui::MakeConfirmBox({
-				.text = MZGram::TrNow("erase_local_database_confirm"),
-				.confirmed = [=](Fn<void()> close) {
-					close();
-					session->data().cache().clear();
-					session->data().cacheBigFile().clear();
-					Core::Restart();
-				},
-				.confirmText = MZGram::Tr("erase_local_database_button"),
-				.cancelText = Text("button_cancel"),
-				.confirmStyle = &st::attentionBoxButton,
-			}));
-		},
-		.keywords = { u"cache"_q, u"local"_q, u"database"_q, u"clear"_q },
-	});
-	builder.addSkip();
-	builder.addDividerText(Text("erase_local_database_info"));
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/erase-local-database"_q,
+			.title = Text("erase_local_database"),
+			.st = &st::settingsAttentionButton,
+			.onClick = [=] {
+				const auto session = &controller->session();
+				controller->show(Ui::MakeConfirmBox({
+					.text = MZGram::TrNow("erase_local_database_confirm"),
+					.confirmed = [=](Fn<void()> close) {
+						close();
+						session->data().cache().clear();
+						session->data().cacheBigFile().clear();
+						Core::Restart();
+					},
+					.confirmText = MZGram::Tr("erase_local_database_button"),
+					.cancelText = Text("button_cancel"),
+					.confirmStyle = &st::attentionBoxButton,
+				}));
+			},
+			.keywords = { u"cache"_q, u"local"_q, u"database"_q, u"clear"_q },
+		}),
+		builder,
+		Text("erase_local_database"),
+		Text("sub_erase_cache"),
+		Text("erase_local_database_info"));
+	AddInfoDivider(builder, Text("erase_local_database_info"));
 }
 
 void BuildGhostMode(SectionBuilder &builder) {
 	using namespace MZGram;
+	const auto material = Material::Enabled();
 
 	builder.addSkip();
-	AddOptionToggle(
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/ghost-mode"_q,
+			"ghost_mode",
+			kOptionGhostMode,
+			{ u"ghost"_q, u"invisible"_q, u"stealth"_q }),
 		builder,
-		u"mzgram/ghost-mode"_q,
-		"ghost_mode",
-		kOptionGhostMode,
-		{ u"ghost"_q, u"invisible"_q, u"stealth"_q });
+		Text("ghost_mode"),
+		Text("sub_ghost_mode"),
+		Text("ghost_mode_info"));
 
 	// The exceptions only mean something while ghost mode is on.
 	AddOptionToggle(
@@ -813,127 +979,196 @@ void BuildGhostMode(SectionBuilder &builder) {
 		kOptionSendOnline,
 		{ u"ghost"_q, u"online"_q, u"last seen"_q },
 		OptionValue(kOptionGhostMode));
-	builder.addSkip();
-	builder.addDividerText(Text("ghost_mode_info"));
+	AddInfoDivider(builder, Text("ghost_mode_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/ghost-auto-delay-send"_q,
+			"delay_sending",
+			kOptionGhostAutoDelaySend,
+			{ u"delay"_q, u"send"_q, u"online"_q },
+			OptionValue(kOptionGhostMode)),
 		builder,
-		u"mzgram/ghost-auto-delay-send"_q,
-		"delay_sending",
-		kOptionGhostAutoDelaySend,
-		{ u"delay"_q, u"send"_q, u"online"_q },
-		OptionValue(kOptionGhostMode));
-	builder.addSkip();
-	builder.addDividerText(Text("delay_sending_info"));
+		Text("delay_sending"),
+		Text("sub_delay_sending"),
+		Text("delay_sending_info"));
+	AddInfoDivider(builder, Text("delay_sending_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/ghost-silent-send"_q,
+			"send_without_sound",
+			kOptionGhostSilentSend,
+			{ u"silent"_q, u"sound"_q, u"notification"_q },
+			OptionValue(kOptionGhostMode)),
 		builder,
-		u"mzgram/ghost-silent-send"_q,
-		"send_without_sound",
-		kOptionGhostSilentSend,
-		{ u"silent"_q, u"sound"_q, u"notification"_q },
-		OptionValue(kOptionGhostMode));
-	builder.addSkip();
-	builder.addDividerText(Text("send_without_sound_info"));
+		Text("send_without_sound"),
+		Text("sub_silent_send"),
+		Text("send_without_sound_info"));
+	AddInfoDivider(builder, Text("send_without_sound_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/offer-ghost-mode-before-stories"_q,
+			"offer_ghost_stories",
+			kOptionOfferGhostModeBeforeStories,
+			{ u"ghost"_q, u"stories"_q, u"seen"_q }),
 		builder,
-		u"mzgram/offer-ghost-mode-before-stories"_q,
-		"offer_ghost_stories",
-		kOptionOfferGhostModeBeforeStories,
-		{ u"ghost"_q, u"stories"_q, u"seen"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("offer_ghost_stories_info"));
+		Text("offer_ghost_stories"),
+		Text("sub_offer_ghost_stories"),
+		Text("offer_ghost_stories_info"));
+	AddInfoDivider(builder, Text("offer_ghost_stories_info"));
 }
 
 void BuildMessageMenu(SectionBuilder &builder) {
 	using namespace MZGram;
+	const auto material = Material::Enabled();
 
 	builder.addSkip();
-	AddOptionToggle(
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/repeat-message"_q,
+			"show_repeat",
+			kOptionRepeatMessage,
+			{ u"repeat"_q, u"resend"_q }),
 		builder,
-		u"mzgram/repeat-message"_q,
-		"show_repeat",
-		kOptionRepeatMessage,
-		{ u"repeat"_q, u"resend"_q });
-	AddOptionToggle(
+		Text("show_repeat"),
+		Text("sub_show_repeat"),
+		Text("message_menu_info"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/message-details"_q,
+			"show_details",
+			kOptionMessageDetails,
+			{ u"details"_q, u"id"_q, u"views"_q }),
 		builder,
-		u"mzgram/message-details"_q,
-		"show_details",
-		kOptionMessageDetails,
-		{ u"details"_q, u"id"_q, u"views"_q });
-	AddOptionToggle(
+		Text("show_details"),
+		Text("sub_show_details"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/scan-qr-code"_q,
+			"show_scan_qr",
+			kOptionScanQrCode,
+			{ u"qr"_q, u"scan"_q, u"code"_q }),
 		builder,
-		u"mzgram/scan-qr-code"_q,
-		"show_scan_qr",
-		kOptionScanQrCode,
-		{ u"qr"_q, u"scan"_q, u"code"_q });
-	AddOptionToggle(
+		Text("show_scan_qr"),
+		Text("sub_show_scan_qr"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/save-message"_q,
+			"show_save_message",
+			kOptionSaveMessage,
+			{ u"save"_q, u"saved messages"_q, u"forward"_q }),
 		builder,
-		u"mzgram/save-message"_q,
-		"show_save_message",
-		kOptionSaveMessage,
-		{ u"save"_q, u"saved messages"_q, u"forward"_q });
-	AddOptionToggle(
+		Text("show_save_message"),
+		Text("sub_show_save_message"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/set-reminder"_q,
+			"show_set_reminder",
+			kOptionSetReminder,
+			{ u"reminder"_q, u"schedule"_q, u"saved messages"_q }),
 		builder,
-		u"mzgram/set-reminder"_q,
-		"show_set_reminder",
-		kOptionSetReminder,
-		{ u"reminder"_q, u"schedule"_q, u"saved messages"_q });
-	AddOptionToggle(
+		Text("show_set_reminder"),
+		Text("sub_show_set_reminder"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/open-in"_q,
+			"show_open_in",
+			kOptionOpenIn,
+			{ u"open"_q, u"file"_q, u"video"_q }),
 		builder,
-		u"mzgram/open-in"_q,
-		"show_open_in",
-		kOptionOpenIn,
-		{ u"open"_q, u"file"_q, u"video"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("message_menu_info"));
+		Text("show_open_in"),
+		Text("sub_show_open_in"));
+	AddInfoDivider(builder, Text("message_menu_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/copy-photo"_q,
+			"show_copy_photo",
+			kOptionCopyPhoto,
+			{ u"copy"_q, u"photo"_q, u"image"_q, u"clipboard"_q }),
 		builder,
-		u"mzgram/copy-photo"_q,
-		"show_copy_photo",
-		kOptionCopyPhoto,
-		{ u"copy"_q, u"photo"_q, u"image"_q, u"clipboard"_q });
-	AddOptionToggle(
+		Text("show_copy_photo"),
+		Text("sub_copy_photo"),
+		Text("message_menu_more_info"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/delete-downloaded-file"_q,
+			"show_delete_downloaded",
+			kOptionDeleteDownloadedFile,
+			{ u"delete"_q, u"file"_q, u"download"_q, u"disk"_q }),
 		builder,
-		u"mzgram/delete-downloaded-file"_q,
-		"show_delete_downloaded",
-		kOptionDeleteDownloadedFile,
-		{ u"delete"_q, u"file"_q, u"download"_q, u"disk"_q });
-	AddOptionToggle(
+		Text("show_delete_downloaded"),
+		Text("sub_delete_downloaded"));
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/forward-no-quote"_q,
+			"show_forward_no_quote",
+			kOptionForwardNoQuote,
+			{ u"forward"_q, u"sender"_q, u"quote"_q, u"name"_q }),
 		builder,
-		u"mzgram/forward-no-quote"_q,
-		"show_forward_no_quote",
-		kOptionForwardNoQuote,
-		{ u"forward"_q, u"sender"_q, u"quote"_q, u"name"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("message_menu_more_info"));
-	builder.addSkip();
-	AddOptionToggle(
+		Text("show_forward_no_quote"),
+		Text("sub_forward_no_quote"));
+	AddInfoDivider(builder, Text("message_menu_more_info"));
+
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/save-protected-content"_q,
+			"save_protected_content",
+			kOptionSaveProtectedContent,
+			{ u"protected"_q, u"forward"_q, u"save"_q, u"copy"_q, u"screenshot"_q }),
 		builder,
-		u"mzgram/save-protected-content"_q,
-		"save_protected_content",
-		kOptionSaveProtectedContent,
-		{ u"protected"_q, u"forward"_q, u"save"_q, u"copy"_q, u"screenshot"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("save_protected_content_info"));
+		Text("save_protected_content"),
+		Text("sub_save_protected"),
+		Text("save_protected_content_info"));
+	AddInfoDivider(builder, Text("save_protected_content_info"));
 }
 
 void BuildMediaCalls(SectionBuilder &builder) {
 	using namespace MZGram;
+	const auto material = Material::Enabled();
 
 	builder.addSkip();
-	AddOptionToggle(
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/auto-pause-video"_q,
+			"auto_pause_video",
+			kOptionAutoPauseVideo,
+			{ u"video"_q, u"pause"_q, u"focus"_q, u"minimize"_q }),
 		builder,
-		u"mzgram/auto-pause-video"_q,
-		"auto_pause_video",
-		kOptionAutoPauseVideo,
-		{ u"video"_q, u"pause"_q, u"focus"_q, u"minimize"_q });
+		Text("auto_pause_video"),
+		Text("sub_auto_pause_video"),
+		Text("media_calls_info"));
 	AddOptionToggle(
 		builder,
 		u"mzgram/voice-confirmation"_q,
@@ -946,27 +1181,39 @@ void BuildMediaCalls(SectionBuilder &builder) {
 		"confirm_round",
 		kOptionRoundConfirmation,
 		{ u"round"_q, u"video"_q, u"confirm"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("media_calls_info"));
-	builder.addSkip();
-	AddOptionToggle(
-		builder,
-		u"mzgram/player-online"_q,
-		"player_online",
-		kOptionPlayerOnline,
-		{ u"music"_q, u"lyrics"_q, u"cover"_q, u"player"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("player_online_info"));
+	AddInfoDivider(builder, Text("media_calls_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/player-online"_q,
+			"player_online",
+			kOptionPlayerOnline,
+			{ u"music"_q, u"lyrics"_q, u"cover"_q, u"player"_q }),
 		builder,
-		u"mzgram/media-preview-on-chat-preview"_q,
-		"media_preview",
-		kOptionMediaPreviewOnChatPreview,
-		{ u"media"_q, u"preview"_q, u"chat preview"_q, u"photo"_q, u"video"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("media_preview_info"));
+		Text("player_online"),
+		Text("sub_player_online"),
+		Text("player_online_info"));
+	AddInfoDivider(builder, Text("player_online_info"));
+
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/media-preview-on-chat-preview"_q,
+			"media_preview",
+			kOptionMediaPreviewOnChatPreview,
+			{ u"media"_q, u"preview"_q, u"chat preview"_q, u"photo"_q, u"video"_q }),
+		builder,
+		Text("media_preview"),
+		Text("sub_media_preview"),
+		Text("media_preview_info"));
+	AddInfoDivider(builder, Text("media_preview_info"));
 }
 
 // Show ID: hidden, as in Telegram API or as in Bot API; applies at once.
@@ -1014,17 +1261,18 @@ void PeerIdBox(not_null<Ui::GenericBox*> box) {
 
 void BuildInterface(SectionBuilder &builder) {
 	using namespace MZGram;
+	const auto material = Material::Enabled();
 
 	builder.addSkip();
 	const auto controller = builder.controller();
-	if (const auto material = builder.addButton({
+	if (const auto materialBtn = builder.addButton({
 		.id = u"mzgram/material-design"_q,
 		.title = Text("material_design"),
 		.st = &st::settingsButtonNoIcon,
 		.toggled = OptionValue(Material::kOptionMaterialDesign),
 		.keywords = { u"material"_q, u"design"_q, u"theme"_q, u"look"_q },
 	})) {
-		material->toggledChanges(
+		materialBtn->toggledChanges(
 		) | rpl::filter([](bool toggled) {
 			return (toggled != Material::OptionEnabled());
 		}) | rpl::on_next([=](bool toggled) {
@@ -1038,32 +1286,50 @@ void BuildInterface(SectionBuilder &builder) {
 				.confirmText = Text("button_restart"),
 				.cancelText = Text("button_later"),
 			}));
-		}, material->lifetime());
+		}, materialBtn->lifetime());
+		DecorateRow(
+			materialBtn,
+			builder,
+			Text("material_design"),
+			Text("sub_material_design"),
+			Text("material_design_info"));
 	}
-	builder.addSkip();
-	builder.addDividerText(Text("material_design_info"));
+	AddInfoDivider(builder, Text("material_design_info"));
 
-	builder.addSkip();
-	builder.addButton({
-		.id = u"mzgram/language"_q,
-		.title = Text("mzgram_language"),
-		.st = &st::settingsButtonNoIcon,
-		.label = LanguageValue(),
-		.onClick = [=] {
-			controller->show(Box(LanguageBox));
-		},
-		.keywords = { u"language"_q, u"translation"_q },
-	});
-	builder.addSkip();
-	builder.addDividerText(Text("mzgram_language_info"));
-
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/language"_q,
+			.title = Text("mzgram_language"),
+			.st = &st::settingsButtonNoIcon,
+			.label = LanguageValue(),
+			.onClick = [=] {
+				controller->show(Box(LanguageBox));
+			},
+			.keywords = { u"language"_q, u"translation"_q },
+		}),
 		builder,
-		u"mzgram/message-seconds"_q,
-		"message_seconds",
-		kOptionMessageSeconds,
-		{ u"seconds"_q, u"time"_q, u"clock"_q });
+		Text("mzgram_language"),
+		Text("sub_mzgram_language"),
+		Text("mzgram_language_info"));
+	AddInfoDivider(builder, Text("mzgram_language_info"));
+
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/message-seconds"_q,
+			"message_seconds",
+			kOptionMessageSeconds,
+			{ u"seconds"_q, u"time"_q, u"clock"_q }),
+		builder,
+		Text("message_seconds"),
+		nullptr,
+		Text("interface_info"));
 	AddOptionToggle(
 		builder,
 		u"mzgram/disable-stories"_q,
@@ -1082,36 +1348,49 @@ void BuildInterface(SectionBuilder &builder) {
 		"hide_channel_button",
 		kOptionHideChannelBottomButton,
 		{ u"channel"_q, u"mute"_q, u"unmute"_q, u"button"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("interface_info"));
+	AddInfoDivider(builder, Text("interface_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/open-archive-on-pull"_q,
+			"open_archive_on_pull",
+			kOptionOpenArchiveOnPull,
+			{ u"archive"_q, u"pull"_q, u"overscroll"_q }),
 		builder,
-		u"mzgram/open-archive-on-pull"_q,
-		"open_archive_on_pull",
-		kOptionOpenArchiveOnPull,
-		{ u"archive"_q, u"pull"_q, u"overscroll"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("open_archive_on_pull_info"));
+		Text("open_archive_on_pull"),
+		Text("sub_open_archive_pull"),
+		Text("open_archive_on_pull_info"));
+	AddInfoDivider(builder, Text("open_archive_on_pull_info"));
 
-	builder.addSkip();
-	builder.addButton({
-		.id = u"mzgram/peer-id"_q,
-		.title = Text("peer_id"),
-		.st = &st::settingsButtonNoIcon,
-		.label = PeerIdValue(),
-		.onClick = [=] {
-			controller->show(Box(PeerIdBox));
-		},
-		.keywords = { u"id"_q, u"peer"_q, u"bot api"_q },
-	});
-	builder.addSkip();
-	builder.addDividerText(Text("peer_id_info"));
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/peer-id"_q,
+			.title = Text("peer_id"),
+			.st = &st::settingsButtonNoIcon,
+			.label = PeerIdValue(),
+			.onClick = [=] {
+				controller->show(Box(PeerIdBox));
+			},
+			.keywords = { u"id"_q, u"peer"_q, u"bot api"_q },
+		}),
+		builder,
+		Text("peer_id"),
+		Text("sub_peer_id"),
+		Text("peer_id_info"));
+	AddInfoDivider(builder, Text("peer_id_info"), false);
 
 	// Rows of Telegram's own Settings page, each hidden by its own switch
-	builder.addSkip();
-	builder.addSubsectionTitle(Text("hide_rows_title"));
+	if (!material) {
+		builder.addSkip();
+	}
+	AddGroupTitle(builder, Text("hide_rows_title"), "hide_rows_info");
 	for (const auto &row : HideableRows()) {
 		AddOptionToggle(
 			builder,
@@ -1120,8 +1399,7 @@ void BuildInterface(SectionBuilder &builder) {
 			row.option,
 			{ u"hide"_q, u"settings"_q, QString::fromLatin1(row.key) });
 	}
-	builder.addSkip();
-	builder.addDividerText(Text("hide_rows_info"));
+	AddInfoDivider(builder, Text("hide_rows_info"));
 }
 
 // The default site of "Ask AI": a choice applies at once.
@@ -1163,15 +1441,21 @@ void AiProviderBox(not_null<Ui::GenericBox*> box) {
 
 void BuildAi(SectionBuilder &builder) {
 	using namespace MZGram::Ai;
+	const auto material = MZGram::Material::Enabled();
 
 	builder.addSkip();
 	const auto controller = builder.controller();
-	AddOptionToggle(
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/ai-action"_q,
+			"ai_show_action",
+			kOptionAiAction,
+			{ u"ai"_q, u"gemini"_q, u"claude"_q, u"chatgpt"_q, u"deepseek"_q, u"grok"_q }),
 		builder,
-		u"mzgram/ai-action"_q,
-		"ai_show_action",
-		kOptionAiAction,
-		{ u"ai"_q, u"gemini"_q, u"claude"_q, u"chatgpt"_q, u"deepseek"_q, u"grok"_q });
+		Text("ai_show_action"),
+		Text("sub_ai_action"),
+		Text("ai_info"));
 	builder.addButton({
 		.id = u"mzgram/ai-provider"_q,
 		.title = Text("ai_default_provider"),
@@ -1201,12 +1485,13 @@ void BuildAi(SectionBuilder &builder) {
 		},
 		.keywords = { u"ai"_q, u"sign out"_q, u"log out"_q },
 	});
-	builder.addSkip();
-	builder.addDividerText(Text("ai_info"));
+	AddInfoDivider(builder, Text("ai_info"), false);
 
 	// A button for each site in the main menu, to open it with no message
-	builder.addSkip();
-	builder.addSubsectionTitle(Text("ai_menu_buttons"));
+	if (!material) {
+		builder.addSkip();
+	}
+	AddGroupTitle(builder, Text("ai_menu_buttons"), "ai_menu_buttons_info");
 	for (const auto &info : Providers()) {
 		const auto option = MenuButtonOption(info.id).toLatin1();
 		AddNamedOptionToggle(
@@ -1216,44 +1501,60 @@ void BuildAi(SectionBuilder &builder) {
 			option.constData(),
 			{ u"ai"_q, u"menu"_q, QString::fromLatin1(info.key) });
 	}
-	builder.addSkip();
-	builder.addDividerText(Text("ai_menu_buttons_info"));
+	AddInfoDivider(builder, Text("ai_menu_buttons_info"));
 }
 
 void BuildAdsFilters(SectionBuilder &builder) {
 	using namespace MZGram;
+	const auto material = Material::Enabled();
 
 	builder.addSkip();
-	AddOptionToggle(
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/disable-sponsored-messages"_q,
+			"disable_sponsored",
+			kOptionDisableSponsoredMessages,
+			{ u"sponsored"_q, u"ads"_q, u"advertisement"_q }),
 		builder,
-		u"mzgram/disable-sponsored-messages"_q,
-		"disable_sponsored",
-		kOptionDisableSponsoredMessages,
-		{ u"sponsored"_q, u"ads"_q, u"advertisement"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("disable_sponsored_info"));
+		Text("disable_sponsored"),
+		Text("sub_disable_sponsored"),
+		Text("disable_sponsored_info"));
+	AddInfoDivider(builder, Text("disable_sponsored_info"));
 
-	builder.addSkip();
-	AddOptionToggle(
+	if (!material) {
+		builder.addSkip();
+	}
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/strip-zalgo-text"_q,
+			"zalgo_filter",
+			kOptionStripZalgoText,
+			{ u"zalgo"_q, u"corrupted"_q, u"text"_q }),
 		builder,
-		u"mzgram/strip-zalgo-text"_q,
-		"zalgo_filter",
-		kOptionStripZalgoText,
-		{ u"zalgo"_q, u"corrupted"_q, u"text"_q });
-	builder.addSkip();
-	builder.addDividerText(Text("zalgo_filter_info"));
+		Text("zalgo_filter"),
+		Text("sub_zalgo_filter"),
+		Text("zalgo_filter_info"));
+	AddInfoDivider(builder, Text("zalgo_filter_info"));
 }
 
 void BuildOther(SectionBuilder &builder) {
 	using namespace MZGram;
+	const auto material = Material::Enabled();
 
 	builder.addSkip();
-	AddOptionToggle(
+	DecorateRow(
+		AddOptionToggle(
+			builder,
+			u"mzgram/check-updates"_q,
+			"check_updates",
+			kOptionCheckUpdates,
+			{ u"update"_q, u"version"_q, u"release"_q, u"github"_q }),
 		builder,
-		u"mzgram/check-updates"_q,
-		"check_updates",
-		kOptionCheckUpdates,
-		{ u"update"_q, u"version"_q, u"release"_q, u"github"_q });
+		Text("check_updates"),
+		Text("sub_check_updates"),
+		Text("check_updates_info"));
 	builder.addButton({
 		.id = u"mzgram/check-updates-now"_q,
 		.title = Text("check_updates_now"),
@@ -1271,37 +1572,42 @@ void BuildOther(SectionBuilder &builder) {
 		},
 		.keywords = { u"update"_q, u"check"_q, u"version"_q },
 	});
-	builder.addSkip();
-	builder.addDividerText(Text("check_updates_info"));
+	AddInfoDivider(builder, Text("check_updates_info"));
 #ifdef Q_OS_WIN
 	// Only when pressed: the mark Windows asks about goes from MZGram's own
 	// files; Windows protection is never changed
-	builder.addSkip();
+	if (!material) {
+		builder.addSkip();
+	}
 	const auto controller = builder.controller();
-	builder.addButton({
-		.id = u"mzgram/unblock-files"_q,
-		.title = Text("unblock_files"),
-		.st = &st::settingsButtonNoIcon,
-		.onClick = [=] {
-			controller->show(Ui::MakeConfirmBox({
-				.text = MZGram::TrNow("unblock_files_confirm"),
-				.confirmed = [](Fn<void()> close) {
-					const auto folder = cExeDir();
-					const auto count = MZGram::UnblockFolder(folder);
-					close();
-					Ui::Toast::Show(MZGram::MarkedFiles(folder)
-						? MZGram::TrNow("unblock_files_denied")
-						: MZGram::TrNow("unblock_files_done").arg(count));
-				},
-				.confirmText = Text("unblock_files"),
-				.cancelText = Text("button_cancel"),
-				.title = Text("unblock_files"),
-			}));
-		},
-		.keywords = { u"unblock"_q, u"smartscreen"_q, u"windows"_q },
-	});
-	builder.addSkip();
-	builder.addDividerText(Text("unblock_files_info"));
+	DecorateRow(
+		builder.addButton({
+			.id = u"mzgram/unblock-files"_q,
+			.title = Text("unblock_files"),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [=] {
+				controller->show(Ui::MakeConfirmBox({
+					.text = MZGram::TrNow("unblock_files_confirm"),
+					.confirmed = [](Fn<void()> close) {
+						const auto folder = cExeDir();
+						const auto count = MZGram::UnblockFolder(folder);
+						close();
+						Ui::Toast::Show(MZGram::MarkedFiles(folder)
+							? MZGram::TrNow("unblock_files_denied")
+							: MZGram::TrNow("unblock_files_done").arg(count));
+					},
+					.confirmText = Text("unblock_files"),
+					.cancelText = Text("button_cancel"),
+					.title = Text("unblock_files"),
+				}));
+			},
+			.keywords = { u"unblock"_q, u"smartscreen"_q, u"windows"_q },
+		}),
+		builder,
+		Text("unblock_files"),
+		Text("sub_unblock_files"),
+		Text("unblock_files_info"));
+	AddInfoDivider(builder, Text("unblock_files_info"));
 #endif // Q_OS_WIN
 }
 
