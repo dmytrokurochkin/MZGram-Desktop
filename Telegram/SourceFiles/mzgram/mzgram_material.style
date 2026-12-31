@@ -26,7 +26,7 @@ mzMaterialCardMargin: margins(14px, 4px, 14px, 4px);
 mzMaterialCardInset: 6px;
 mzMaterialCardRadius: 18px;
 mzMaterialRowRadius: 12px;
-mzMaterialSectionGap: 12px;
+mzMaterialSectionGap: 16px;
 mzMaterialDividerTextPadding: margins(26px, 6px, 26px, 10px);
 mzMaterialSubsectionPadding: margins(26px, 12px, 22px, 6px);
 
