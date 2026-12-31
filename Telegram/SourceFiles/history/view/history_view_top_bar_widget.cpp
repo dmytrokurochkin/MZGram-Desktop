@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
 
+#include "mzgram/mzgram_material.h"
 #include "mzgram/mzgram_material_chat.h"
 
 #include "api/api_chat_participants.h"
@@ -74,6 +75,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_chat.h"
 #include "styles/style_dialogs.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_info.h"
 #include "styles/style_window.h"
 
@@ -1112,6 +1114,8 @@ bool TopBarWidget::communityUserpicShown() const {
 const style::UserpicButton &TopBarWidget::infoButtonStyle() const {
 	return communityChatsListBar()
 		? st::topBarCommunityInfoButton
+		: MZGram::Material::Enabled()
+		? st::mzMaterialChatHeaderUserpic
 		: st::topBarInfoButton;
 }
 
@@ -1177,7 +1181,9 @@ void TopBarWidget::updateInfoButtonVisibility() {
 	}
 	const auto shown = (communityChatsListBar() && !rootChatsListBar())
 		? communityUserpicShown()
-		: (_controller->adaptive().isOneColumn() || !_primaryWindow);
+		: (_controller->adaptive().isOneColumn()
+			|| !_primaryWindow
+			|| MZGram::Material::Enabled());
 	_info->setVisible(!_chooseForReportReason && shown);
 }
 
