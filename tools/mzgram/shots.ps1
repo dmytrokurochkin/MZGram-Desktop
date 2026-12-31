@@ -130,6 +130,7 @@ $pairs = @{
 	settings_chat = 'settings_switches'; settings_notifications = 'settings_switches'
 }
 1..8 | ForEach-Object { $pairs["mzgram_$_"] = 'settings_switches' }
+$pairs['mzgram_2_ghost_on'] = 'settings_switches'
 
 function New-Compare([string]$folder, [string]$theme) {
 	if (-not (Test-Path $standard)) { return }

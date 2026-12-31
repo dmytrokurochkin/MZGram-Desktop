@@ -640,6 +640,7 @@ const std::vector<Phrase> kPhrases = {
 	{ "sub_ai_action", "Open a message in your chosen AI site", "Відкривати повідомлення на обраному сайті ШІ" },
 	{ "sub_check_updates", "Look for new releases on GitHub", "Перевіряти нові версії на GitHub" },
 	{ "sub_unblock_files", "Remove Windows download mark from app files", "Зняти позначку завантаження Windows із файлів програми" },
+	{ "ghost_mode_off_info", "Ghost mode hides your read receipts, typing and online status. Turn it on to configure exceptions, delayed sending and silent sending.", "Режим привида приховує сповіщення про прочитання, набір тексту й статус онлайн. Увімкни його, щоб налаштувати винятки, відкладене та беззвучне надсилання." },
 };
 
 const std::map<std::string, const Phrase*> &Index() {

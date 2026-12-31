@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwindow.h"
 #include "mtproto/mtproto_proxy_data.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_settings.h"
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_folders.h"
@@ -623,6 +624,8 @@ struct Scene {
 	QSize size;
 	Fn<void()> open;
 	bool popup = false;
+	Fn<void()> afterSettle = nullptr;
+	Fn<void()> cleanup = nullptr;
 };
 
 void OpenChat(uint64 id, bool channel) {
@@ -704,11 +707,12 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		}, true },
 		{ u"menu_message"_q, wide, [] {
 			OpenChat(kDirectChat, false);
+		}, true, [] {
 			ContextMenu({
 				u"HistoryInner"_q,
 				u"HistoryView::ListWidget"_q,
 			}, QPoint(80, -30));
-		}, true },
+		} },
 	};
 	// Before the menus: a menu that does not open ends the run.
 	const auto menus = ranges::find(result, true, &Scene::popup);
@@ -720,6 +724,21 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			.size = tall,
 			.open = settings(topics[i]),
 		});
+		if (i == 1) {
+			pages.push_back({
+				.name = u"mzgram_2_ghost_on"_q,
+				.size = tall,
+				.open = [open = settings(topics[i])] {
+					base::options::lookup<bool>(
+						MZGram::kOptionGhostMode).set(true);
+					open();
+				},
+				.cleanup = [] {
+					base::options::lookup<bool>(
+						MZGram::kOptionGhostMode).set(false);
+				},
+			});
+		}
 	}
 	result.insert(menus, pages.begin(), pages.end());
 	return result;
@@ -742,6 +761,17 @@ void AppendScene(not_null<Runner*> runner, const QString &theme, Scene scene) {
 		},
 		.until = [=] { return crl::now() - *opened > kSettle; },
 	});
+	if (scene.afterSettle) {
+		const auto settled = std::make_shared<crl::time>();
+		runner->add({
+			.name = u"popup "_q + name,
+			.run = [=] {
+				*settled = crl::now();
+				scene.afterSettle();
+			},
+			.until = [=] { return crl::now() - *settled > crl::time(300); },
+		});
+	}
 	runner->captureAndInspect(
 		name,
 		[=]() -> QWidget* {
@@ -759,6 +789,9 @@ void AppendScene(not_null<Runner*> runner, const QString &theme, Scene scene) {
 			Audit(widget, name);
 			if (scene.popup) {
 				widget->close();
+			}
+			if (scene.cleanup) {
+				scene.cleanup();
 			}
 		});
 }

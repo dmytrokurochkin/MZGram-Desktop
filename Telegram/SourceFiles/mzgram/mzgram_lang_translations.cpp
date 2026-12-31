@@ -388,6 +388,7 @@ const std::vector<Translation> kru = {
 	{ "sub_ai_action", "Открывать сообщение на выбранном сайте ИИ" },
 	{ "sub_check_updates", "Проверять новые версии на GitHub" },
 	{ "sub_unblock_files", "Снять пометку загрузки Windows с файлов программы" },
+	{ "ghost_mode_off_info", "Режим призрака скрывает прочтение, набор текста и статус онлайн. Включите его, чтобы настроить исключения, отложенную и беззвучную отправку." },
 };
 
 const std::vector<Translation> kpl = {
@@ -764,6 +765,7 @@ const std::vector<Translation> kpl = {
 	{ "sub_ai_action", "Otwórz wiadomość na wybranej stronie AI" },
 	{ "sub_check_updates", "Sprawdzaj nowe wydania na GitHubie" },
 	{ "sub_unblock_files", "Usuń znacznik pobrania Windows z plików aplikacji" },
+	{ "ghost_mode_off_info", "Tryb ducha ukrywa potwierdzenia przeczytania, pisanie i status online. Włącz go, aby skonfigurować wyjątki, opóźnione i ciche wysyłanie." },
 };
 
 const std::vector<Translation> kes = {
@@ -1140,6 +1142,7 @@ const std::vector<Translation> kes = {
 	{ "sub_ai_action", "Abrir un mensaje en tu sitio de IA elegido" },
 	{ "sub_check_updates", "Buscar nuevas versiones en GitHub" },
 	{ "sub_unblock_files", "Quitar la marca de descarga de Windows de la app" },
+	{ "ghost_mode_off_info", "El modo fantasma oculta lectura, escritura y estado en línea. Actívalo para configurar excepciones, envío retrasado y envío silencioso." },
 };
 
 const std::vector<Translation> kde = {
@@ -1516,6 +1519,7 @@ const std::vector<Translation> kde = {
 	{ "sub_ai_action", "Nachricht auf der gewählten KI-Seite öffnen" },
 	{ "sub_check_updates", "Auf GitHub nach neuen Versionen suchen" },
 	{ "sub_unblock_files", "Windows-Downloadmarkierung der App entfernen" },
+	{ "ghost_mode_off_info", "Der Geistmodus verbirgt Lesebestätigungen, Tippen und Onlinestatus. Aktiviere ihn, um Ausnahmen, verzögertes und lautloses Senden einzustellen." },
 };
 
 const std::vector<Translation> kfr = {
@@ -1892,6 +1896,7 @@ const std::vector<Translation> kfr = {
 	{ "sub_ai_action", "Ouvrir un message sur le site d'IA choisi" },
 	{ "sub_check_updates", "Chercher de nouvelles versions sur GitHub" },
 	{ "sub_unblock_files", "Retirer la marque Windows des fichiers de l'app" },
+	{ "ghost_mode_off_info", "Le mode fantôme masque lecture, saisie et statut en ligne. Activez-le pour configurer les exceptions, l'envoi différé et l'envoi silencieux." },
 };
 
 const std::vector<Translation> kptBR = {
@@ -2268,6 +2273,7 @@ const std::vector<Translation> kptBR = {
 	{ "sub_ai_action", "Abrir mensagem no site de IA escolhido" },
 	{ "sub_check_updates", "Procurar novas versões no GitHub" },
 	{ "sub_unblock_files", "Remover marca de download do Windows do app" },
+	{ "ghost_mode_off_info", "O modo fantasma oculta leitura, digitação e status online. Ative-o para configurar exceções, envio atrasado e envio silencioso." },
 };
 
 const std::vector<Translation> ktr = {
@@ -2644,6 +2650,7 @@ const std::vector<Translation> ktr = {
 	{ "sub_ai_action", "Mesajı seçilen yapay zeka sitesinde aç" },
 	{ "sub_check_updates", "GitHub'da yeni sürümleri kontrol et" },
 	{ "sub_unblock_files", "Uygulama dosyalarından Windows işaretini kaldır" },
+	{ "ghost_mode_off_info", "Hayalet modu okundu, yazıyor ve çevrimiçi durumunu gizler. İstisnaları, gecikmeli ve sessiz gönderimi ayarlamak için açın." },
 };
 
 const std::vector<Translation> kar = {
@@ -3020,6 +3027,7 @@ const std::vector<Translation> kar = {
 	{ "sub_ai_action", "فتح الرسالة في موقع الذكاء الاصطناعي المختار" },
 	{ "sub_check_updates", "التحقق من الإصدارات الجديدة على GitHub" },
 	{ "sub_unblock_files", "إزالة علامة تنزيل Windows من ملفات التطبيق" },
+	{ "ghost_mode_off_info", "يخفي وضع الشبح إشعارات القراءة والكتابة وحالة الاتصال. قم بتفعيله لضبط الاستثناءات والإرسال المؤجل والصامت." },
 };
 
 const std::vector<Translation> kbe = {
@@ -3396,6 +3404,7 @@ const std::vector<Translation> kbe = {
 	{ "sub_ai_action", "Адкрываць паведамленне на абраным сайце ШІ" },
 	{ "sub_check_updates", "Правяраць новыя версіі на GitHub" },
 	{ "sub_unblock_files", "Зняць пазнаку загрузкі Windows з файлаў праграмы" },
+	{ "ghost_mode_off_info", "Рэжым прывіда хавае прачытанне, набор тэксту і статус анлайн. Уключыце яго, каб наладзіць выключэнні, адкладзеную і бязгучную адпраўку." },
 };
 
 const std::vector<Translation> kkk = {
@@ -3772,6 +3781,7 @@ const std::vector<Translation> kkk = {
 	{ "sub_ai_action", "Хабарды таңдалған ЖИ сайтында ашу" },
 	{ "sub_check_updates", "GitHub-та жаңа нұсқаларды тексеру" },
 	{ "sub_unblock_files", "Қолданба файлдарынан Windows белгісін алып тастау" },
+	{ "ghost_mode_off_info", "Елес режимі оқу, теру және онлайн күйін жасырады. Ерекшеліктерді, кідіртілген және дыбыссыз жіберуді баптау үшін оны қосыңыз." },
 };
 
 const std::vector<Translation> kNone;

@@ -944,6 +944,14 @@ void BuildGhostMode(SectionBuilder &builder) {
 	using namespace MZGram;
 	const auto material = Material::Enabled();
 
+	auto ghostInfo = rpl::combine(
+		OptionValue(kOptionGhostMode),
+		Text("ghost_mode_info"),
+		Text("ghost_mode_off_info")
+	) | rpl::map([](bool on, QString onText, QString offText) {
+		return on ? std::move(onText) : std::move(offText);
+	});
+
 	builder.addSkip();
 	DecorateRow(
 		AddOptionToggle(
@@ -955,67 +963,76 @@ void BuildGhostMode(SectionBuilder &builder) {
 		builder,
 		Text("ghost_mode"),
 		Text("sub_ghost_mode"),
-		Text("ghost_mode_info"));
+		rpl::duplicate(ghostInfo));
 
-	// The exceptions only mean something while ghost mode is on.
-	AddOptionToggle(
-		builder,
-		u"mzgram/ghost-read"_q,
-		"send_read_receipts",
-		kOptionSendReadReceipts,
-		{ u"ghost"_q, u"read"_q, u"receipts"_q },
-		OptionValue(kOptionGhostMode));
-	AddOptionToggle(
-		builder,
-		u"mzgram/ghost-typing"_q,
-		"send_typing",
-		kOptionSendTyping,
-		{ u"ghost"_q, u"typing"_q, u"recording"_q },
-		OptionValue(kOptionGhostMode));
-	AddOptionToggle(
-		builder,
-		u"mzgram/ghost-online"_q,
-		"send_online",
-		kOptionSendOnline,
-		{ u"ghost"_q, u"online"_q, u"last seen"_q },
-		OptionValue(kOptionGhostMode));
-	AddInfoDivider(builder, Text("ghost_mode_info"));
-
-	if (!material) {
-		builder.addSkip();
-	}
-	DecorateRow(
+	// The exceptions, delayed send and silent send only exist while ghost
+	// mode is on, so their switches and explanations hide together when off.
+	builder.scope([&] {
 		AddOptionToggle(
 			builder,
-			u"mzgram/ghost-auto-delay-send"_q,
-			"delay_sending",
-			kOptionGhostAutoDelaySend,
-			{ u"delay"_q, u"send"_q, u"online"_q },
-			OptionValue(kOptionGhostMode)),
-		builder,
-		Text("delay_sending"),
-		Text("sub_delay_sending"),
-		Text("delay_sending_info"));
-	AddInfoDivider(builder, Text("delay_sending_info"));
-
-	if (!material) {
-		builder.addSkip();
-	}
-	DecorateRow(
+			u"mzgram/ghost-read"_q,
+			"send_read_receipts",
+			kOptionSendReadReceipts,
+			{ u"ghost"_q, u"read"_q, u"receipts"_q });
 		AddOptionToggle(
 			builder,
-			u"mzgram/ghost-silent-send"_q,
-			"send_without_sound",
-			kOptionGhostSilentSend,
-			{ u"silent"_q, u"sound"_q, u"notification"_q },
-			OptionValue(kOptionGhostMode)),
-		builder,
-		Text("send_without_sound"),
-		Text("sub_silent_send"),
-		Text("send_without_sound_info"));
-	AddInfoDivider(builder, Text("send_without_sound_info"));
+			u"mzgram/ghost-typing"_q,
+			"send_typing",
+			kOptionSendTyping,
+			{ u"ghost"_q, u"typing"_q, u"recording"_q });
+		AddOptionToggle(
+			builder,
+			u"mzgram/ghost-online"_q,
+			"send_online",
+			kOptionSendOnline,
+			{ u"ghost"_q, u"online"_q, u"last seen"_q });
+		AddInfoDivider(builder, Text("ghost_mode_info"));
 
-	if (!material) {
+		if (!material) {
+			builder.addSkip();
+		}
+		DecorateRow(
+			AddOptionToggle(
+				builder,
+				u"mzgram/ghost-auto-delay-send"_q,
+				"delay_sending",
+				kOptionGhostAutoDelaySend,
+				{ u"delay"_q, u"send"_q, u"online"_q }),
+			builder,
+			Text("delay_sending"),
+			Text("sub_delay_sending"),
+			Text("delay_sending_info"));
+		AddInfoDivider(builder, Text("delay_sending_info"));
+
+		if (!material) {
+			builder.addSkip();
+		}
+		DecorateRow(
+			AddOptionToggle(
+				builder,
+				u"mzgram/ghost-silent-send"_q,
+				"send_without_sound",
+				kOptionGhostSilentSend,
+				{ u"silent"_q, u"sound"_q, u"notification"_q }),
+			builder,
+			Text("send_without_sound"),
+			Text("sub_silent_send"),
+			Text("send_without_sound_info"));
+		if (!material) {
+			builder.addSkip();
+			builder.addDividerText(Text("send_without_sound_info"));
+		}
+	}, OptionValue(kOptionGhostMode));
+
+	if (material) {
+		builder.addSkip(st::mzMaterialSectionGap);
+	} else {
+		builder.scope([&] {
+			builder.addSkip();
+			builder.addDividerText(Text("ghost_mode_off_info"));
+		}, OptionValue(kOptionGhostMode) | rpl::map([](bool on) {
+			return !on;
+		}));
 		builder.addSkip();
 	}
 	DecorateRow(

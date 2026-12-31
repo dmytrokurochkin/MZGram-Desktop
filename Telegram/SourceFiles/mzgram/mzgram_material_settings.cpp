@@ -182,23 +182,40 @@ struct GroupEdges {
 	auto hasAbove = false;
 	auto hasBelow = false;
 	const auto kMaxGap = style::ConvertScale(6);
-	for (const auto child : parent->children()) {
-		const auto sibling = qobject_cast<const QWidget*>(child);
-		if (!sibling || sibling == item || !sibling->isVisibleTo(parent)
-			|| sibling->height() <= 0
-			|| sibling->testAttribute(Qt::WA_TransparentForMouseEvents)) {
-			continue;
+	const auto scanParent = [&](const QWidget *target, bool checkAbove, bool checkBelow) {
+		const auto p = target->parentWidget();
+		if (!p) {
+			return;
 		}
-		const auto sibTop = sibling->y();
-		const auto sibBottom = sibling->y() + sibling->height();
-		if (std::abs(sibBottom - rowTop) <= kMaxGap
-			&& EdgeHasCardRow(sibling, true)) {
-			hasAbove = true;
+		const auto tTop = target->y();
+		const auto tBot = target->y() + target->height();
+		for (const auto child : p->children()) {
+			const auto sibling = qobject_cast<const QWidget*>(child);
+			if (!sibling || sibling == target || !sibling->isVisibleTo(p)
+				|| sibling->height() <= 0
+				|| sibling->testAttribute(Qt::WA_TransparentForMouseEvents)) {
+				continue;
+			}
+			const auto sibTop = sibling->y();
+			const auto sibBottom = sibling->y() + sibling->height();
+			if (checkAbove && std::abs(sibBottom - tTop) <= kMaxGap
+				&& EdgeHasCardRow(sibling, true)) {
+				hasAbove = true;
+			}
+			if (checkBelow && std::abs(sibTop - tBot) <= kMaxGap
+				&& EdgeHasCardRow(sibling, false)) {
+				hasBelow = true;
+			}
 		}
-		if (std::abs(sibTop - rowBottom) <= kMaxGap
-			&& EdgeHasCardRow(sibling, false)) {
-			hasBelow = true;
-		}
+	};
+	scanParent(item, true, true);
+	// If the row sits at the top/bottom edge of a toggled scope wrapper
+	// (e.g. Ghost Mode exceptions inside SlideWrap), check the scope's neighbors.
+	if (!hasAbove && rowTop <= kMaxGap) {
+		scanParent(ResolveLayoutItem(parent), true, false);
+	}
+	if (!hasBelow && (parent->height() - rowBottom) <= kMaxGap) {
+		scanParent(ResolveLayoutItem(parent), false, true);
 	}
 	return { .top = !hasAbove, .bottom = !hasBelow };
 }
