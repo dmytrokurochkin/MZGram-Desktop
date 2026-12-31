@@ -36,9 +36,54 @@ mzMaterialRowLeftWithIcon: 68px;
 mzMaterialRowRightPadding: 30px;
 mzMaterialRowSinglePaddingV: 12px;
 mzMaterialRowTwoLinePaddingV: 8px;
-mzMaterialScaleSliderPadding: margins(68px, 12px, 30px, 12px);
+mzMaterialScaleSliderPadding: margins(72px, 12px, 30px, 12px);
 mzMaterialDividerTextPadding: margins(30px, 8px, 30px, 12px);
 mzMaterialSubsectionPadding: margins(30px, 16px, 30px, 8px);
+
+// Main Settings tonal icon circles, 2-line rows, and centered profile cover.
+mzMaterialCircleIconSize: 32px;
+mzMaterialCircleIconLeft: 28px;
+mzMaterialCircleRowTextLeft: 72px;
+mzMaterialTwoLineTop: 8px;
+mzMaterialTwoLineBottom: 28px;
+mzMaterialTwoLineSubGap: 2px;
+mzMaterialRowSubtitle: FlatLabel(defaultFlatLabel) {
+	style: TextStyle(defaultTextStyle) {
+		font: font(12px);
+	}
+	textFg: windowSubTextFg;
+}
+mzMaterialCoverTop: 12px;
+mzMaterialCoverNameTop: 12px;
+mzMaterialCoverSubTop: 4px;
+mzMaterialCoverBottom: 16px;
+mzMaterialMosasaurIconSmall: icon {{ "mzgram_qr_logo-22x22", windowFgActive }};
+
+// MZGram hub page header (matching Android AboutHeaderCell).
+mzMaterialAboutLogoSize: 72px;
+mzMaterialAboutLogoGlyph: icon {{ "mzgram_qr_logo-54x54", windowFgActive }};
+mzMaterialAboutTop: 20px;
+mzMaterialAboutTitleTop: 12px;
+mzMaterialAboutVersionTop: 4px;
+mzMaterialAboutBottom: 16px;
+mzMaterialAboutTitle: FlatLabel(defaultFlatLabel) {
+	style: TextStyle(semiboldTextStyle) {
+		font: font(18px semibold);
+	}
+	textFg: windowBoldFg;
+}
+mzMaterialAboutVersion: FlatLabel(defaultFlatLabel) {
+	style: TextStyle(defaultTextStyle) {
+		font: font(13px);
+	}
+	textFg: windowSubTextFg;
+}
+
+// MZGram topic rows: inline short description and "(i)" info button.
+mzMaterialInfoIconSize: 16px;
+mzMaterialInfoHitSize: 28px;
+mzMaterialInfoGap: 6px;
+mzMaterialMultiLinePaddingV: 10px;
 
 // M3 switch (matching Android Material3SwitchHelper proportions, desktop density).
 mzMaterialSwitchWidth: 44px;

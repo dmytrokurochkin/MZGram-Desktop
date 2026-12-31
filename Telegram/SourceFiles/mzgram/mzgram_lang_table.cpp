@@ -581,6 +581,16 @@ const std::vector<Phrase> kPhrases = {
 	{ "material_design_restart", "Restart MZGram now to apply the new look?", "Перезапустити MZGram зараз, щоб застосувати новий вигляд?" },
 	{ "button_restart", "Restart", "Перезапустити" },
 	{ "button_later", "Later", "Пізніше" },
+	{ "settings_mzgram_title", "MZGram Preferences", "Налаштування MZGram" },
+	{ "settings_mzgram_sub", "Ghost mode, archive, interface, AI", "Режим привида, архів, інтерфейс, ШІ" },
+	{ "settings_account_sub", "Number, username, bio", "Номер, ім'я користувача, про себе" },
+	{ "settings_notify_sub", "Sounds, calls, badges", "Звуки, дзвінки, лічильники" },
+	{ "settings_privacy_sub", "Last seen, devices, passcode", "Остання активність, пристрої, код-пароль" },
+	{ "settings_chat_sub", "Themes, wallpaper, animations", "Теми, шпалери, анімації" },
+	{ "settings_folders_sub", "Sort chats into folders", "Сортування чатів у папки" },
+	{ "settings_advanced_sub", "Data, network, updates", "Дані, мережа, оновлення" },
+	{ "settings_calls_sub", "Microphone, camera, calls", "Мікрофон, камера, дзвінки" },
+	{ "settings_power_sub", "Animations, power saving", "Анімації, енергозбереження" },
 };
 
 const std::map<std::string, const Phrase*> &Index() {

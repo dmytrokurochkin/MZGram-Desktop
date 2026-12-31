@@ -329,6 +329,16 @@ const std::vector<Translation> kru = {
 	{ "material_design_restart", "Перезапустить MZGram сейчас, чтобы применить новый вид?" },
 	{ "button_restart", "Перезапустить" },
 	{ "button_later", "Позже" },
+	{ "settings_mzgram_title", "Настройки MZGram" },
+	{ "settings_mzgram_sub", "Режим призрака, архив, интерфейс, ИИ" },
+	{ "settings_account_sub", "Номер, имя пользователя, о себе" },
+	{ "settings_notify_sub", "Звуки, звонки, счётчики" },
+	{ "settings_privacy_sub", "Был в сети, устройства, код-пароль" },
+	{ "settings_chat_sub", "Темы, обои, анимации" },
+	{ "settings_folders_sub", "Сортировка чатов по папкам" },
+	{ "settings_advanced_sub", "Данные, сеть, обновления" },
+	{ "settings_calls_sub", "Микрофон, камера, звонки" },
+	{ "settings_power_sub", "Анимации, энергосбережение" },
 };
 
 const std::vector<Translation> kpl = {
@@ -646,6 +656,16 @@ const std::vector<Translation> kpl = {
 	{ "material_design_restart", "Uruchomić ponownie MZGram teraz, aby zastosować nowy wygląd?" },
 	{ "button_restart", "Uruchom ponownie" },
 	{ "button_later", "Później" },
+	{ "settings_mzgram_title", "Ustawienia MZGram" },
+	{ "settings_mzgram_sub", "Tryb ducha, archiwum, interfejs, AI" },
+	{ "settings_account_sub", "Numer, nazwa użytkownika, bio" },
+	{ "settings_notify_sub", "Dźwięki, połączenia, liczniki" },
+	{ "settings_privacy_sub", "Ostatnio widziany, urządzenia, kod" },
+	{ "settings_chat_sub", "Motywy, tapeta, animacje" },
+	{ "settings_folders_sub", "Sortuj czaty do folderów" },
+	{ "settings_advanced_sub", "Dane, sieć, aktualizacje" },
+	{ "settings_calls_sub", "Mikrofon, kamera, połączenia" },
+	{ "settings_power_sub", "Animacje, oszczędzanie energii" },
 };
 
 const std::vector<Translation> kes = {
@@ -963,6 +983,16 @@ const std::vector<Translation> kes = {
 	{ "material_design_restart", "¿Reiniciar MZGram ahora para aplicar el nuevo aspecto?" },
 	{ "button_restart", "Reiniciar" },
 	{ "button_later", "Más tarde" },
+	{ "settings_mzgram_title", "Ajustes de MZGram" },
+	{ "settings_mzgram_sub", "Modo fantasma, archivo, interfaz, IA" },
+	{ "settings_account_sub", "Número, usuario, biografía" },
+	{ "settings_notify_sub", "Sonidos, llamadas, contadores" },
+	{ "settings_privacy_sub", "Última vez, dispositivos, código" },
+	{ "settings_chat_sub", "Temas, fondo, animaciones" },
+	{ "settings_folders_sub", "Organizar chats en carpetas" },
+	{ "settings_advanced_sub", "Datos, red, actualizaciones" },
+	{ "settings_calls_sub", "Micrófono, cámara, llamadas" },
+	{ "settings_power_sub", "Animaciones, ahorro de energía" },
 };
 
 const std::vector<Translation> kde = {
@@ -1280,6 +1310,16 @@ const std::vector<Translation> kde = {
 	{ "material_design_restart", "MZGram jetzt neu starten, um das neue Aussehen anzuwenden?" },
 	{ "button_restart", "Neu starten" },
 	{ "button_later", "Später" },
+	{ "settings_mzgram_title", "MZGram-Einstellungen" },
+	{ "settings_mzgram_sub", "Geistermodus, Archiv, Oberfläche, KI" },
+	{ "settings_account_sub", "Nummer, Benutzername, Bio" },
+	{ "settings_notify_sub", "Töne, Anrufe, Zähler" },
+	{ "settings_privacy_sub", "Zuletzt online, Geräte, Code-Sperre" },
+	{ "settings_chat_sub", "Designs, Hintergrund, Animationen" },
+	{ "settings_folders_sub", "Chats in Ordner sortieren" },
+	{ "settings_advanced_sub", "Daten, Netzwerk, Updates" },
+	{ "settings_calls_sub", "Mikrofon, Kamera, Anrufe" },
+	{ "settings_power_sub", "Animationen, Energiesparmodus" },
 };
 
 const std::vector<Translation> kfr = {
@@ -1597,6 +1637,16 @@ const std::vector<Translation> kfr = {
 	{ "material_design_restart", "Redémarrer MZGram maintenant pour appliquer la nouvelle apparence ?" },
 	{ "button_restart", "Redémarrer" },
 	{ "button_later", "Plus tard" },
+	{ "settings_mzgram_title", "Préférences MZGram" },
+	{ "settings_mzgram_sub", "Mode fantôme, archive, interface, IA" },
+	{ "settings_account_sub", "Numéro, nom d'utilisateur, bio" },
+	{ "settings_notify_sub", "Sons, appels, compteurs" },
+	{ "settings_privacy_sub", "Dernière visite, appareils, code" },
+	{ "settings_chat_sub", "Thèmes, fond d'écran, animations" },
+	{ "settings_folders_sub", "Trier les chats par dossiers" },
+	{ "settings_advanced_sub", "Données, réseau, mises à jour" },
+	{ "settings_calls_sub", "Microphone, caméra, appels" },
+	{ "settings_power_sub", "Animations, économie d'énergie" },
 };
 
 const std::vector<Translation> kptBR = {
@@ -1914,6 +1964,16 @@ const std::vector<Translation> kptBR = {
 	{ "material_design_restart", "Reiniciar o MZGram agora para aplicar o novo visual?" },
 	{ "button_restart", "Reiniciar" },
 	{ "button_later", "Depois" },
+	{ "settings_mzgram_title", "Preferências do MZGram" },
+	{ "settings_mzgram_sub", "Modo fantasma, arquivo, interface, IA" },
+	{ "settings_account_sub", "Número, usuário, bio" },
+	{ "settings_notify_sub", "Sons, chamadas, contadores" },
+	{ "settings_privacy_sub", "Visto por último, dispositivos, senha" },
+	{ "settings_chat_sub", "Temas, papel de parede, animações" },
+	{ "settings_folders_sub", "Organizar conversas em pastas" },
+	{ "settings_advanced_sub", "Dados, rede, atualizações" },
+	{ "settings_calls_sub", "Microfone, câmera, chamadas" },
+	{ "settings_power_sub", "Animações, economia de energia" },
 };
 
 const std::vector<Translation> ktr = {
@@ -2231,6 +2291,16 @@ const std::vector<Translation> ktr = {
 	{ "material_design_restart", "Yeni görünümü uygulamak için MZGram şimdi yeniden başlatılsın mı?" },
 	{ "button_restart", "Yeniden başlat" },
 	{ "button_later", "Sonra" },
+	{ "settings_mzgram_title", "MZGram tercihleri" },
+	{ "settings_mzgram_sub", "Hayalet modu, arşiv, arayüz, yapay zeka" },
+	{ "settings_account_sub", "Numara, kullanıcı adı, biyografi" },
+	{ "settings_notify_sub", "Sesler, aramalar, sayaçlar" },
+	{ "settings_privacy_sub", "Son görülme, cihazlar, parola" },
+	{ "settings_chat_sub", "Temalar, duvar kağıdı, animasyonlar" },
+	{ "settings_folders_sub", "Sohbetleri klasörlere ayır" },
+	{ "settings_advanced_sub", "Veri, ağ, güncellemeler" },
+	{ "settings_calls_sub", "Mikrofon, kamera, aramalar" },
+	{ "settings_power_sub", "Animasyonlar, güç tasarrufu" },
 };
 
 const std::vector<Translation> kar = {
@@ -2548,6 +2618,16 @@ const std::vector<Translation> kar = {
 	{ "material_design_restart", "هل تريد إعادة تشغيل MZGram الآن لتطبيق المظهر الجديد؟" },
 	{ "button_restart", "إعادة التشغيل" },
 	{ "button_later", "لاحقًا" },
+	{ "settings_mzgram_title", "تفضيلات MZGram" },
+	{ "settings_mzgram_sub", "وضع الشبح، الأرشيف، الواجهة، الذكاء الاصطناعي" },
+	{ "settings_account_sub", "الرقم، اسم المستخدم، النبذة" },
+	{ "settings_notify_sub", "الأصوات، المكالمات، الشارات" },
+	{ "settings_privacy_sub", "آخر ظهور، الأجهزة، رمز القفل" },
+	{ "settings_chat_sub", "المظاهر، الخلفية، الرسوم المتحركة" },
+	{ "settings_folders_sub", "فرز المحادثات في مجلدات" },
+	{ "settings_advanced_sub", "البيانات، الشبكة، التحديثات" },
+	{ "settings_calls_sub", "الميكروفون، الكاميرا، المكالمات" },
+	{ "settings_power_sub", "الرسوم المتحركة، توفير الطاقة" },
 };
 
 const std::vector<Translation> kbe = {
@@ -2865,6 +2945,16 @@ const std::vector<Translation> kbe = {
 	{ "material_design_restart", "Перазапусціць MZGram зараз, каб прымяніць новы выгляд?" },
 	{ "button_restart", "Перазапусціць" },
 	{ "button_later", "Пазней" },
+	{ "settings_mzgram_title", "Налады MZGram" },
+	{ "settings_mzgram_sub", "Рэжым прывіда, архіў, інтэрфейс, ШІ" },
+	{ "settings_account_sub", "Нумар, імя карыстальніка, пра сябе" },
+	{ "settings_notify_sub", "Гукі, званкі, лічыльнікі" },
+	{ "settings_privacy_sub", "Апошні візіт, прылады, код-пароль" },
+	{ "settings_chat_sub", "Тэмы, шпалеры, анімацыі" },
+	{ "settings_folders_sub", "Сартаванне чатаў па папках" },
+	{ "settings_advanced_sub", "Даныя, сетка, абнаўленні" },
+	{ "settings_calls_sub", "Мікрафон, камера, званкі" },
+	{ "settings_power_sub", "Анімацыі, энергазберажэнне" },
 };
 
 const std::vector<Translation> kkk = {
@@ -3182,6 +3272,16 @@ const std::vector<Translation> kkk = {
 	{ "material_design_restart", "Жаңа көріністі қолдану үшін MZGram қолданбасын қазір қайта іске қосу керек пе?" },
 	{ "button_restart", "Қайта іске қосу" },
 	{ "button_later", "Кейінірек" },
+	{ "settings_mzgram_title", "MZGram параметрлері" },
+	{ "settings_mzgram_sub", "Елес режимі, мұрағат, интерфейс, ЖИ" },
+	{ "settings_account_sub", "Нөмір, пайдаланушы аты, өзі туралы" },
+	{ "settings_notify_sub", "Дыбыстар, қоңыраулар, белгішелер" },
+	{ "settings_privacy_sub", "Соңғы кіру, құрылғылар, құпия код" },
+	{ "settings_chat_sub", "Тақырыптар, тұсқағаз, анимациялар" },
+	{ "settings_folders_sub", "Чаттарды қалталарға сұрыптау" },
+	{ "settings_advanced_sub", "Деректер, желі, жаңартулар" },
+	{ "settings_calls_sub", "Микрофон, камера, қоңыраулар" },
+	{ "settings_power_sub", "Анимациялар, қуат үнемдеу" },
 };
 
 const std::vector<Translation> kNone;

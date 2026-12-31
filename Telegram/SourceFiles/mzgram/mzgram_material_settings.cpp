@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/labels.h"
 
 #include "styles/palette.h"
 #include "styles/style_mzgram_material.h"
@@ -41,6 +42,8 @@ constexpr auto kRowDecoratedProp = "mzMaterialRowDecorated";
 constexpr auto kContainerWatchedProp = "mzMaterialContainerWatched";
 constexpr auto kCardRowProp = "mzMaterialCardRow";
 constexpr auto kCustomLayoutProp = "mzMaterialCustomLayout";
+constexpr auto kCircleLeftProp = "mzMaterialCircleLeft";
+constexpr auto kTonalCircleIconProp = "mzMaterialTonalCircleIcon";
 
 [[nodiscard]] QColor LerpColor(const QColor &a, const QColor &b, float64 t) {
 	const auto k = std::clamp(t, 0., 1.);
@@ -925,13 +928,100 @@ style::margins SettingsRowPadding(
 	if (!IsInSettingsPage(button)) {
 		return st.padding;
 	}
+	const auto hasCircle = button->property(kCircleLeftProp).toBool();
 	const auto hasIcon = (st.padding.left() >= st::settingsButton.padding.left());
-	const auto left = hasIcon
+	const auto left = hasCircle
+		? st::mzMaterialCircleRowTextLeft
+		: hasIcon
 		? st::mzMaterialRowLeftWithIcon
 		: st::mzMaterialRowLeftNoIcon;
 	const auto right = std::max(st.padding.right(), st::mzMaterialRowRightPadding);
 	const auto v = st::mzMaterialRowSinglePaddingV;
 	return style::margins(left, v, right, v);
+}
+
+void StyleMainSettingsRow(
+		Ui::SettingsButton *button,
+		not_null<const style::icon*> icon,
+		Argb colorTop,
+		Argb colorBottom,
+		rpl::producer<QString> subtitle) {
+	if (!Enabled() || !button) {
+		return;
+	}
+	button->setProperty(kCircleLeftProp, true);
+
+	// Hide Telegram's stock monochrome icon child if AddButtonIcon created one.
+	for (const auto child : button->children()) {
+		if (const auto w = qobject_cast<Ui::RpWidget*>(child)) {
+			if (!dynamic_cast<Ui::AbstractButton*>(w)
+				&& !dynamic_cast<Ui::FlatLabel*>(w)
+				&& !dynamic_cast<RowOverlay*>(w)
+				&& !w->property(kTonalCircleIconProp).toBool()
+				&& w->testAttribute(Qt::WA_TransparentForMouseEvents)) {
+				w->hide();
+			}
+		}
+	}
+
+	const auto tonal = DeriveTonalIcon(colorTop, colorBottom);
+	const auto circle = Ui::CreateChild<Ui::RpWidget>(button);
+	circle->setProperty(kTonalCircleIconProp, true);
+	circle->setAttribute(Qt::WA_TransparentForMouseEvents);
+	const auto side = st::mzMaterialCircleIconSize;
+	circle->resize(side, side);
+	circle->paintRequest(
+	) | rpl::on_next([=] {
+		auto p = QPainter(circle);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(Color(tonal.background));
+		p.drawEllipse(QRectF(circle->rect()));
+		icon->paintInCenter(p, circle->rect(), Color(tonal.foreground));
+	}, circle->lifetime());
+	button->sizeValue(
+	) | rpl::on_next([=](QSize size) {
+		circle->moveToLeft(
+			st::mzMaterialCircleIconLeft,
+			(size.height() - side) / 2,
+			size.width());
+	}, circle->lifetime());
+	circle->show();
+
+	const auto textLeft = st::mzMaterialCircleRowTextLeft;
+	const auto rightPad = std::max(
+		button->st().padding.right(),
+		st::mzMaterialRowRightPadding);
+	if (subtitle) {
+		button->setProperty(kCustomLayoutProp, true);
+		button->setPaddingOverride(style::margins(
+			textLeft,
+			st::mzMaterialTwoLineTop,
+			rightPad,
+			st::mzMaterialTwoLineBottom));
+		const auto sub = Ui::CreateChild<Ui::FlatLabel>(
+			button,
+			st::mzMaterialRowSubtitle);
+		sub->setAttribute(Qt::WA_TransparentForMouseEvents);
+		sub->show();
+		const auto subTop = st::mzMaterialTwoLineTop
+			+ button->st().height
+			+ st::mzMaterialTwoLineSubGap;
+		rpl::combine(
+			button->sizeValue(),
+			std::move(subtitle)
+		) | rpl::on_next([=](QSize size, const QString &text) {
+			const auto available = std::max(
+				size.width() - textLeft - rightPad,
+				0);
+			const auto &font = sub->st().style.font;
+			sub->setText(font->elided(text, available));
+			sub->moveToLeft(textLeft, subTop, size.width());
+		}, sub->lifetime());
+	} else {
+		const auto v = st::mzMaterialRowSinglePaddingV;
+		button->setPaddingOverride(style::margins(textLeft, v, rightPad, v));
+	}
 }
 
 int SettingsRowIconLeft(

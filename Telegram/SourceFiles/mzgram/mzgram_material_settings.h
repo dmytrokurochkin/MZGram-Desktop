@@ -8,9 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/basic_types.h"
+#include "mzgram/mzgram_material_rules.h"
 #include "ui/style/style_core_types.h"
 
 #include <QtCore/QRect>
+#include <QtCore/QString>
 
 class QPainter;
 class QWidget;
@@ -27,6 +29,45 @@ class SettingsButton;
 } // namespace Ui
 
 namespace MZGram::Material {
+
+// Android IconBackgroundColors pairs for tonal circles on main Settings.
+inline constexpr Argb kIconBlueTop = 0xFF1CA5EDU;
+inline constexpr Argb kIconBlueBot = 0xFF1488E1U;
+inline constexpr Argb kIconBlueAltTop = 0xFF1CA5EDU;
+inline constexpr Argb kIconBlueAltBot = 0xFF1387E1U;
+inline constexpr Argb kIconBlueDeepTop = 0xFF4F85F6U;
+inline constexpr Argb kIconBlueDeepBot = 0xFF3568E8U;
+inline constexpr Argb kIconBlueLightTop = 0xFF1BA4EDU;
+inline constexpr Argb kIconBlueLightBot = 0xFF1488E1U;
+inline constexpr Argb kIconOrangeTop = 0xFFF09F1BU;
+inline constexpr Argb kIconOrangeBot = 0xFFE18A11U;
+inline constexpr Argb kIconOrangeBrightTop = 0xFFEFA612U;
+inline constexpr Argb kIconOrangeBrightBot = 0xFFE77512U;
+inline constexpr Argb kIconOrangeDeepTop = 0xFFF28B31U;
+inline constexpr Argb kIconOrangeDeepBot = 0xFFE26314U;
+inline constexpr Argb kIconGreenTop = 0xFF55CA47U;
+inline constexpr Argb kIconGreenBot = 0xFF27B434U;
+inline constexpr Argb kIconRedTop = 0xFFF45255U;
+inline constexpr Argb kIconRedBot = 0xFFDF3955U;
+inline constexpr Argb kIconCyanTop = 0xFF32C0CEU;
+inline constexpr Argb kIconCyanBot = 0xFF1D9CC6U;
+inline constexpr Argb kIconPurpleTop = 0xFFC46EF4U;
+inline constexpr Argb kIconPurpleBot = 0xFF9F55DFU;
+inline constexpr Argb kIconPremiumTop = 0xFFB659FFU;
+inline constexpr Argb kIconPremiumBot = 0xFF617CFFU;
+inline constexpr Argb kIconGrayTop = 0xFF8699AAU;
+inline constexpr Argb kIconGrayBot = 0xFF6E8397U;
+inline constexpr Argb kIconMZGramBlue = 0xFF3B9BF2U;
+
+// Decorates a Settings row with a 32px Android-style tonal colored circle
+// icon and optional quiet subtitle (56px 2-line row, or 44px 1-line row).
+// No-op when Material Design is disabled.
+void StyleMainSettingsRow(
+	Ui::SettingsButton *button,
+	not_null<const style::icon*> icon,
+	Argb colorTop,
+	Argb colorBottom,
+	rpl::producer<QString> subtitle = nullptr);
 
 // Returns true when Material 3 is enabled and widget lives inside a
 // decorated Settings page (false for dialogs/boxes or when Material is off).

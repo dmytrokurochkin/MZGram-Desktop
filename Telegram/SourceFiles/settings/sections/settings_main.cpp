@@ -155,9 +155,19 @@ Cover::Cover(
 	not_null<UserData*> user)
 : FixedHeightWidget(
 	parent,
-	st::settingsPhotoTop
-		+ st::infoProfileCover.photo.size.height()
-		+ st::settingsPhotoBottom)
+	MZGram::Material::Enabled()
+		? (st::mzMaterialCoverTop
+			+ st::infoProfileCover.photo.size.height()
+			+ st::mzMaterialCoverNameTop
+			+ st::infoProfileCover.name.style.font->height
+			+ st::mzMaterialCoverSubTop
+			+ st::defaultFlatLabel.style.font->height
+			+ st::mzMaterialCoverSubTop
+			+ st::infoProfileMegagroupCover.status.style.font->height
+			+ st::mzMaterialCoverBottom)
+		: (st::settingsPhotoTop
+			+ st::infoProfileCover.photo.size.height()
+			+ st::settingsPhotoBottom))
 , _controller(controller)
 , _user(user)
 , _badge(
@@ -256,10 +266,18 @@ void Cover::setupChildGeometry() {
 	using namespace rpl::mappers;
 	widthValue(
 	) | rpl::on_next([=](int newWidth) {
-		_userpic->moveToLeft(
-			st::settingsPhotoLeft,
-			st::settingsPhotoTop,
-			newWidth);
+		// MZGram: center avatar in Material 3 mode (matching Android Settings).
+		if (MZGram::Material::Enabled()) {
+			_userpic->moveToLeft(
+				(newWidth - _userpic->width()) / 2,
+				st::mzMaterialCoverTop,
+				newWidth);
+		} else {
+			_userpic->moveToLeft(
+				st::settingsPhotoLeft,
+				st::settingsPhotoTop,
+				newWidth);
+		}
 		refreshNameGeometry(newWidth);
 		refreshPhoneGeometry(newWidth);
 		refreshUsernameGeometry(newWidth);
@@ -332,6 +350,22 @@ void Cover::initViewers() {
 }
 
 void Cover::refreshNameGeometry(int newWidth) {
+	if (MZGram::Material::Enabled()) {
+		const auto side = st::mzMaterialRowRightPadding;
+		const auto badgeW = _badge.widget()
+			? (st::infoVerifiedCheckPosition.x() + _badge.widget()->width())
+			: 0;
+		const auto nameTop = st::mzMaterialCoverTop
+			+ _userpic->height()
+			+ st::mzMaterialCoverNameTop;
+		const auto maxWidth = std::max(0, newWidth - side * 2 - badgeW);
+		_name->resizeToNaturalWidth(maxWidth);
+		const auto totalWidth = _name->width() + badgeW;
+		const auto nameLeft = (newWidth - totalWidth) / 2;
+		_name->moveToLeft(nameLeft, nameTop, newWidth);
+		_badge.move(nameLeft + _name->width(), nameTop, nameTop + _name->height());
+		return;
+	}
 	const auto nameLeft = st::settingsNameLeft;
 	const auto nameTop = st::settingsNameTop;
 	const auto qrButtonWidth = (_qrButton && !_qrButton->isHidden())
@@ -363,6 +397,17 @@ void Cover::updatePhoneText() {
 }
 
 void Cover::refreshPhoneGeometry(int newWidth) {
+	if (MZGram::Material::Enabled()) {
+		const auto side = st::mzMaterialRowRightPadding;
+		const auto phoneTop = st::mzMaterialCoverTop
+			+ _userpic->height()
+			+ st::mzMaterialCoverNameTop
+			+ st::infoProfileCover.name.style.font->height
+			+ st::mzMaterialCoverSubTop;
+		_phone->resizeToNaturalWidth(std::max(0, newWidth - side * 2));
+		_phone->moveToLeft((newWidth - _phone->width()) / 2, phoneTop, newWidth);
+		return;
+	}
 	const auto phoneLeft = st::settingsPhoneLeft;
 	const auto phoneTop = st::settingsPhoneTop;
 	const auto phoneWidth = newWidth
@@ -373,6 +418,22 @@ void Cover::refreshPhoneGeometry(int newWidth) {
 }
 
 void Cover::refreshUsernameGeometry(int newWidth) {
+	if (MZGram::Material::Enabled()) {
+		const auto side = st::mzMaterialRowRightPadding;
+		const auto usernameTop = st::mzMaterialCoverTop
+			+ _userpic->height()
+			+ st::mzMaterialCoverNameTop
+			+ st::infoProfileCover.name.style.font->height
+			+ st::mzMaterialCoverSubTop
+			+ st::defaultFlatLabel.style.font->height
+			+ st::mzMaterialCoverSubTop;
+		_username->resizeToNaturalWidth(std::max(0, newWidth - side * 2));
+		_username->moveToLeft(
+			(newWidth - _username->width()) / 2,
+			usernameTop,
+			newWidth);
+		return;
+	}
 	const auto usernameLeft = st::settingsUsernameLeft;
 	const auto usernameTop = st::settingsUsernameTop;
 	const auto usernameRight = st::infoProfileCover.rightSkip;
@@ -398,6 +459,21 @@ void Cover::refreshPeerId() {
 }
 
 void Cover::refreshPeerIdGeometry(int newWidth) {
+	if (MZGram::Material::Enabled()) {
+		const auto side = st::mzMaterialRowRightPadding;
+		const auto top = st::mzMaterialCoverTop
+			+ _userpic->height()
+			+ st::mzMaterialCoverNameTop
+			+ st::infoProfileCover.name.style.font->height
+			+ st::mzMaterialCoverSubTop
+			+ st::defaultFlatLabel.style.font->height
+			+ st::mzMaterialCoverSubTop
+			+ st::infoProfileMegagroupCover.status.style.font->height
+			+ st::mzMaterialCoverSubTop;
+		_peerId->resizeToNaturalWidth(std::max(0, newWidth - side * 2));
+		_peerId->moveToLeft((newWidth - _peerId->width()) / 2, top, newWidth);
+		return;
+	}
 	const auto left = st::settingsUsernameLeft;
 	const auto top = st::settingsUsernameTop
 		+ (st::settingsUsernameTop - st::settingsPhoneTop);
@@ -410,6 +486,13 @@ void Cover::refreshQrButtonGeometry(int newWidth) {
 	if (!_qrButton) {
 		return;
 	}
+	if (MZGram::Material::Enabled()) {
+		_qrButton->moveToRight(
+			st::mzMaterialCardMargin.right() + st::mzMaterialCardInset,
+			st::mzMaterialCoverTop,
+			newWidth);
+		return;
+	}
 	const auto buttonTop = (height() - _qrButton->height()) / 2;
 	const auto buttonRight = st::infoProfileCover.rightSkip;
 	const auto inset = st::infoProfileLabeledButtonQrInset;
@@ -420,9 +503,27 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	const auto session = builder.session();
 	const auto controller = builder.controller();
 	const auto showOther = builder.showOther();
+	const auto material = MZGram::Material::Enabled();
+
+	// MZGram: standalone top card in Material 3 mode, matching Android Settings.
+	if (material) {
+		const auto mz = builder.addSectionButton({
+			.title = MZGram::Tr("settings_mzgram_title"),
+			.targetSection = MZGramId(),
+			.icon = { &st::menuIconStealth },
+			.keywords = { u"mzgram"_q, u"ghost"_q, u"deleted"_q, u"edited"_q },
+		});
+		MZGram::Material::StyleMainSettingsRow(
+			mz,
+			&st::mzMaterialMosasaurIconSmall,
+			MZGram::Material::kIconMZGramBlue,
+			MZGram::Material::kIconMZGramBlue,
+			MZGram::Tr("settings_mzgram_sub"));
+		builder.addDivider();
+	}
 
 	if (!session->supportMode()) {
-		builder.addButton({
+		const auto account = builder.addButton({
 			.title = tr::lng_settings_my_account(),
 			.icon = { &st::menuIconProfile },
 			.onClick = [=] {
@@ -431,36 +532,62 @@ void BuildSectionButtons(SectionBuilder &builder) {
 			},
 			.keywords = { u"profile"_q, u"edit"_q, u"information"_q },
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			account,
+			&st::menuIconProfile,
+			MZGram::Material::kIconBlueTop,
+			MZGram::Material::kIconBlueBot,
+			MZGram::Tr("settings_account_sub"));
 	}
 
-	// MZGram: right below the account, so fork features are one click away.
-	builder.addSectionButton({
-		.title = rpl::single(u"MZGram"_q),
-		.targetSection = MZGramId(),
-		.icon = { &st::menuIconStealth },
-		.keywords = { u"mzgram"_q, u"ghost"_q, u"deleted"_q, u"edited"_q },
-	});
+	// MZGram: right below the account when Material 3 is off.
+	if (!material) {
+		builder.addSectionButton({
+			.title = rpl::single(u"MZGram"_q),
+			.targetSection = MZGramId(),
+			.icon = { &st::menuIconStealth },
+			.keywords = { u"mzgram"_q, u"ghost"_q, u"deleted"_q, u"edited"_q },
+		});
+	}
 
-	builder.addSectionButton({
+	const auto notify = builder.addSectionButton({
 		.title = tr::lng_settings_section_notify(),
 		.targetSection = NotificationsId(),
 		.icon = { &st::menuIconNotifications },
 		.keywords = { u"alerts"_q, u"sounds"_q, u"badge"_q },
 	});
+	MZGram::Material::StyleMainSettingsRow(
+		notify,
+		&st::menuIconNotifications,
+		MZGram::Material::kIconRedTop,
+		MZGram::Material::kIconRedBot,
+		MZGram::Tr("settings_notify_sub"));
 
-	builder.addSectionButton({
+	const auto privacy = builder.addSectionButton({
 		.title = tr::lng_settings_section_privacy(),
 		.targetSection = PrivacySecurityId(),
 		.icon = { &st::menuIconLock },
 		.keywords = { u"security"_q, u"passcode"_q, u"password"_q, u"2fa"_q },
 	});
+	MZGram::Material::StyleMainSettingsRow(
+		privacy,
+		&st::menuIconLock,
+		MZGram::Material::kIconGreenTop,
+		MZGram::Material::kIconGreenBot,
+		MZGram::Tr("settings_privacy_sub"));
 
-	builder.addSectionButton({
+	const auto chat = builder.addSectionButton({
 		.title = tr::lng_settings_section_chat_settings(),
 		.targetSection = ChatId(),
 		.icon = { &st::menuIconChatBubble },
 		.keywords = { u"themes"_q, u"appearance"_q, u"stickers"_q },
 	});
+	MZGram::Material::StyleMainSettingsRow(
+		chat,
+		&st::menuIconChatBubble,
+		MZGram::Material::kIconOrangeTop,
+		MZGram::Material::kIconOrangeBot,
+		MZGram::Tr("settings_chat_sub"));
 
 	{ // Folders
 		const auto preload = [=] {
@@ -487,30 +614,48 @@ void BuildSectionButtons(SectionBuilder &builder) {
 			preload();
 		}
 
-		builder.addButton({
+		const auto folders = builder.addButton({
 			.title = tr::lng_settings_section_filters(),
 			.icon = { &st::menuIconShowInFolder },
 			.onClick = [=] { showOther(FoldersId()); },
 			.keywords = { u"filters"_q, u"tabs"_q },
 			.shown = std::move(shownProducer),
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			folders,
+			&st::menuIconShowInFolder,
+			MZGram::Material::kIconBlueAltTop,
+			MZGram::Material::kIconBlueAltBot,
+			MZGram::Tr("settings_folders_sub"));
 	}
 
-	builder.addSectionButton({
+	const auto advanced = builder.addSectionButton({
 		.title = tr::lng_settings_advanced(),
 		.targetSection = AdvancedId(),
 		.icon = { &st::menuIconManage },
 		.keywords = { u"performance"_q, u"proxy"_q, u"experimental"_q },
 	});
+	MZGram::Material::StyleMainSettingsRow(
+		advanced,
+		&st::menuIconManage,
+		MZGram::Material::kIconBlueDeepTop,
+		MZGram::Material::kIconBlueDeepBot,
+		MZGram::Tr("settings_advanced_sub"));
 
-	builder.addSectionButton({
+	const auto calls = builder.addSectionButton({
 		.title = tr::lng_settings_section_devices(),
 		.targetSection = CallsId(),
 		.icon = { &st::menuIconUnmute },
 		.keywords = { u"sessions"_q, u"calls"_q },
 	});
+	MZGram::Material::StyleMainSettingsRow(
+		calls,
+		&st::menuIconUnmute,
+		MZGram::Material::kIconCyanTop,
+		MZGram::Material::kIconCyanBot,
+		MZGram::Tr("settings_calls_sub"));
 
-	builder.addButton({
+	const auto power = builder.addButton({
 		.id = u"main/power"_q,
 		.title = tr::lng_settings_power_menu(),
 		.icon = { &st::menuIconPowerUsage },
@@ -519,8 +664,14 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		},
 		.keywords = { u"battery"_q, u"animations"_q, u"power"_q, u"saving"_q },
 	});
+	MZGram::Material::StyleMainSettingsRow(
+		power,
+		&st::menuIconPowerUsage,
+		MZGram::Material::kIconOrangeDeepTop,
+		MZGram::Material::kIconOrangeDeepBot,
+		MZGram::Tr("settings_power_sub"));
 
-	builder.addButton({
+	const auto language = builder.addButton({
 		.id = u"main/language"_q,
 		.title = tr::lng_settings_language(),
 		.icon = { &st::menuIconTranslate },
@@ -535,6 +686,11 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		},
 		.keywords = { u"translate"_q, u"localization"_q, u"language"_q },
 	});
+	MZGram::Material::StyleMainSettingsRow(
+		language,
+		&st::menuIconTranslate,
+		MZGram::Material::kIconPurpleTop,
+		MZGram::Material::kIconPurpleBot);
 }
 
 void BuildInterfaceScale(SectionBuilder &builder) {
@@ -543,7 +699,9 @@ void BuildInterfaceScale(SectionBuilder &builder) {
 	}
 
 	builder.addDivider();
-	builder.addSkip();
+	if (!MZGram::Material::Enabled()) {
+		builder.addSkip();
+	}
 
 	builder.add([](const WidgetContext &ctx) {
 		const auto window = &ctx.controller->window();
@@ -558,7 +716,9 @@ void BuildInterfaceScale(SectionBuilder &builder) {
 		};
 	});
 
-	builder.addSkip();
+	if (!MZGram::Material::Enabled()) {
+		builder.addSkip();
+	}
 }
 
 void BuildPremiumSection(SectionBuilder &builder) {
@@ -571,11 +731,13 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	}
 
 	builder.addDivider();
-	builder.addSkip();
+	if (!MZGram::Material::Enabled()) {
+		builder.addSkip();
+	}
 
 	// MZGram: Settings > MZGram > Interface can hide it
 	if (!MZGram::RowHidden("premium")) {
-		builder.addPremiumButton({
+		const auto premium = builder.addPremiumButton({
 			.id = u"main/premium"_q,
 			.title = tr::lng_premium_summary_title(),
 			.onClick = [=] {
@@ -584,12 +746,17 @@ void BuildPremiumSection(SectionBuilder &builder) {
 			},
 			.keywords = { u"subscription"_q },
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			premium,
+			&st::menuIconPremium,
+			MZGram::Material::kIconPremiumTop,
+			MZGram::Material::kIconPremiumBot);
 	}
 
 	session->credits().load();
 	// MZGram: Settings > MZGram > Interface can hide it
 	if (!MZGram::RowHidden("stars")) {
-		builder.addPremiumButton({
+		const auto stars = builder.addPremiumButton({
 			.id = u"main/credits"_q,
 			.title = tr::lng_settings_credits(),
 			.label = session->credits().balanceValue(
@@ -605,12 +772,17 @@ void BuildPremiumSection(SectionBuilder &builder) {
 			},
 			.keywords = { u"stars"_q, u"balance"_q },
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			stars,
+			&st::menuIconPremium,
+			MZGram::Material::kIconOrangeBrightTop,
+			MZGram::Material::kIconOrangeBrightBot);
 	}
 
 	session->credits().tonLoad();
 	// MZGram: Settings > MZGram > Interface can hide it
 	if (!MZGram::RowHidden("currency")) {
-		builder.addButton({
+		const auto currency = builder.addButton({
 			.id = u"main/currency"_q,
 			.title = tr::lng_settings_currency(),
 			.icon = { &st::menuIconTon },
@@ -626,33 +798,50 @@ void BuildPremiumSection(SectionBuilder &builder) {
 			.shown = session->credits().tonBalanceValue(
 			) | rpl::map([](CreditsAmount c) { return !c.empty(); }),
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			currency,
+			&st::menuIconTon,
+			MZGram::Material::kIconBlueLightTop,
+			MZGram::Material::kIconBlueLightBot);
 	}
 
 	// MZGram: Settings > MZGram > Interface can hide it
 	if (!MZGram::RowHidden("business")) {
-		builder.addButton({
+		const auto business = builder.addButton({
 			.id = u"main/business"_q,
 			.title = tr::lng_business_title(),
 			.icon = { .icon = &st::menuIconShop },
 			.onClick = [=] { showOther(BusinessId()); },
 			.keywords = { u"work"_q, u"company"_q },
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			business,
+			&st::menuIconShop,
+			MZGram::Material::kIconRedTop,
+			MZGram::Material::kIconRedBot);
 	}
 
 	if (session->premiumCanBuy()) {
 		// MZGram: Settings > MZGram > Interface can hide it
 		if (!MZGram::RowHidden("send-gift")) {
-			builder.addButton({
+			const auto gift = builder.addButton({
 				.id = u"main/send-gift"_q,
 				.title = tr::lng_settings_gift_premium(),
 				.icon = { .icon = &st::menuIconGiftPremium },
 				.onClick = [=] { Ui::ChooseStarGiftRecipient(controller); },
 				.keywords = { u"present"_q, u"send"_q },
 			});
+			MZGram::Material::StyleMainSettingsRow(
+				gift,
+				&st::menuIconGiftPremium,
+				MZGram::Material::kIconOrangeDeepTop,
+				MZGram::Material::kIconOrangeDeepBot);
 		}
 	}
 
-	builder.addSkip();
+	if (!MZGram::Material::Enabled()) {
+		builder.addSkip();
+	}
 }
 
 class CircleRippleIconButton final : public Ui::IconButton {
@@ -670,7 +859,9 @@ void BuildHelpSection(SectionBuilder &builder) {
 		return;
 	}
 	builder.addDivider();
-	builder.addSkip();
+	if (!MZGram::Material::Enabled()) {
+		builder.addSkip();
+	}
 
 	const auto controller = builder.controller();
 	// MZGram: Settings > MZGram > Interface can hide it
@@ -692,6 +883,11 @@ void BuildHelpSection(SectionBuilder &builder) {
 			},
 		});
 		if (faq) {
+			MZGram::Material::StyleMainSettingsRow(
+				faq,
+				&st::menuIconFaq,
+				MZGram::Material::kIconBlueLightTop,
+				MZGram::Material::kIconBlueLightBot);
 			const auto legend = Ui::CreateChild<CircleRippleIconButton>(
 				faq,
 				st::settingsFaqKeysLegend);
@@ -716,24 +912,34 @@ void BuildHelpSection(SectionBuilder &builder) {
 
 	// MZGram: Settings > MZGram > Interface can hide it
 	if (!MZGram::RowHidden("features")) {
-		builder.addButton({
+		const auto features = builder.addButton({
 			.id = u"main/features"_q,
 			.title = tr::lng_settings_features(),
 			.icon = { &st::menuIconEmojiObjects },
 			.onClick = [=] { OpenFeatures(controller); },
 			.keywords = { u"tips"_q, u"tutorial"_q },
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			features,
+			&st::menuIconEmojiObjects,
+			MZGram::Material::kIconPurpleTop,
+			MZGram::Material::kIconPurpleBot);
 	}
 
 	// MZGram: Settings > MZGram > Interface can hide it
 	if (!MZGram::RowHidden("ask-question")) {
-		builder.addButton({
+		const auto ask = builder.addButton({
 			.id = u"main/ask-question"_q,
 			.title = tr::lng_settings_ask_question(),
 			.icon = { &st::menuIconDiscussion },
 			.onClick = [=] { OpenAskQuestionConfirm(controller); },
 			.keywords = { u"contact"_q, u"feedback"_q },
 		});
+		MZGram::Material::StyleMainSettingsRow(
+			ask,
+			&st::menuIconDiscussion,
+			MZGram::Material::kIconOrangeTop,
+			MZGram::Material::kIconOrangeBot);
 	}
 
 	builder.addSkip();
@@ -846,11 +1052,15 @@ void Main::setupContent() {
 			.isPaused = isPaused,
 			.highlights = highlights,
 		});
-		builder.addDivider();
-		builder.addSkip();
+		if (!MZGram::Material::Enabled()) {
+			builder.addDivider();
+			builder.addSkip();
+		}
 		BuildValidationSuggestions(builder);
 		BuildSectionButtons(builder);
-		builder.addSkip();
+		if (!MZGram::Material::Enabled()) {
+			builder.addSkip();
+		}
 		BuildInterfaceScale(builder);
 		BuildPremiumSection(builder);
 		BuildHelpSection(builder);
@@ -1165,6 +1375,13 @@ void SetupInterfaceScale(
 		icon ? st::settingsButton : st::settingsButtonNoIcon,
 		{ icon ? &st::menuIconShowInChat : nullptr }
 	)->toggleOn(toggled->events_starting_with_copy(switched));
+	if (icon) {
+		MZGram::Material::StyleMainSettingsRow(
+			button,
+			&st::menuIconShowInChat,
+			MZGram::Material::kIconGrayTop,
+			MZGram::Material::kIconGrayBot);
+	}
 
 	const auto ratio = style::DevicePixelRatio();
 	const auto scaleMin = style::kScaleMin;

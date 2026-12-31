@@ -54,6 +54,19 @@ struct Palette {
 		const Palette &b) = default;
 };
 
+struct TonalIconColors {
+	Argb background = 0;
+	Argb foreground = 0;
+
+	friend inline bool operator==(
+		const TonalIconColors &a,
+		const TonalIconColors &b) = default;
+};
+
+// Matches Android M3ListItems.tonalBackground / tonalForeground (HSL lightness
+// 0.82 for circle fill, 0.32 for glyph, saturation clamped to [0.55, 1.0]).
+[[nodiscard]] TonalIconColors DeriveTonalIcon(Argb top, Argb bottom);
+
 [[nodiscard]] Palette DerivePalette(
 	Argb windowBg,
 	Argb windowFg,

@@ -49,7 +49,75 @@ namespace {
 		+ std::abs(Channel(a, 0) - Channel(b, 0));
 }
 
+void RgbToHsl(Argb color, double &h, double &s, double &l) {
+	const auto r = Channel(color, 16) / 255.;
+	const auto g = Channel(color, 8) / 255.;
+	const auto b = Channel(color, 0) / 255.;
+	const auto mx = std::max({ r, g, b });
+	const auto mn = std::min({ r, g, b });
+	const auto d = mx - mn;
+	l = (mx + mn) / 2.;
+	if (d <= 1e-9) {
+		h = 0.;
+		s = 0.;
+		return;
+	}
+	s = d / (1. - std::abs(2. * l - 1.));
+	if (mx == r) {
+		h = 60. * std::fmod((g - b) / d, 6.);
+	} else if (mx == g) {
+		h = 60. * ((b - r) / d + 2.);
+	} else {
+		h = 60. * ((r - g) / d + 4.);
+	}
+	if (h < 0.) {
+		h += 360.;
+	}
+}
+
+[[nodiscard]] Argb HslToRgb(double h, double s, double l) {
+	const auto c = (1. - std::abs(2. * l - 1.)) * s;
+	const auto x = c * (1. - std::abs(std::fmod(h / 60., 2.) - 1.));
+	const auto m = l - c / 2.;
+	auto r = 0., g = 0., b = 0.;
+	if (h < 60.) {
+		r = c; g = x;
+	} else if (h < 120.) {
+		r = x; g = c;
+	} else if (h < 180.) {
+		g = c; b = x;
+	} else if (h < 240.) {
+		g = x; b = c;
+	} else if (h < 300.) {
+		r = x; b = c;
+	} else {
+		r = c; b = x;
+	}
+	return PackOpaque(
+		int(std::lround((r + m) * 255.)),
+		int(std::lround((g + m) * 255.)),
+		int(std::lround((b + m) * 255.)));
+}
+
 } // namespace
+
+TonalIconColors DeriveTonalIcon(Argb top, Argb bottom) {
+	const auto mid = BlendOpaque(top | 0xFF000000U, bottom | 0xFF000000U, 0.5);
+	auto h = 0., s = 0., l = 0.;
+	RgbToHsl(mid, h, s, l);
+	s = std::clamp(s, 0.55, 1.0);
+	const auto bg = HslToRgb(h, s, 0.82);
+	auto fgL = 0.32;
+	auto fg = HslToRgb(h, s, fgL);
+	while (fgL > 0.14 && Contrast(fg, bg) < 4.5) {
+		fgL -= 0.02;
+		fg = HslToRgb(h, s, fgL);
+	}
+	return {
+		.background = bg,
+		.foreground = fg,
+	};
+}
 
 Argb WithAlpha(Argb color, std::uint8_t alpha) {
 	return (color & 0x00FFFFFFU) | (Argb(alpha) << 24);

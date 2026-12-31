@@ -4316,6 +4316,31 @@ void TestMaterialPaletteDerive() {
 		problems.isEmpty(),
 		"material: derived palette roles keep contrast and surface steps",
 		problems.join(u", "_q).toStdString().c_str());
+
+	auto iconProblems = QStringList();
+	const Argb iconPairs[][2] = {
+		{ 0xFF3B9BF2U, 0xFF3B9BF2U },
+		{ 0xFF1CA5EDU, 0xFF1488E1U },
+		{ 0xFFF09F1BU, 0xFFE18A11U },
+		{ 0xFF55CA47U, 0xFF27B434U },
+		{ 0xFFF45255U, 0xFFDF3955U },
+		{ 0xFF4F85F6U, 0xFF3568E8U },
+		{ 0xFF32C0CEU, 0xFF1D9CC6U },
+		{ 0xFFF28B31U, 0xFFE26314U },
+		{ 0xFFC46EF4U, 0xFF9F55DFU },
+		{ 0xFFB659FFU, 0xFF617CFFU },
+		{ 0xFF8699AAU, 0xFF6E8397U },
+	};
+	for (const auto &pair : iconPairs) {
+		const auto t = DeriveTonalIcon(pair[0], pair[1]);
+		if (t.background == t.foreground || Contrast(t.foreground, t.background) < 4.5) {
+			iconProblems.push_back(QString::number(pair[0], 16));
+		}
+	}
+	Check(
+		iconProblems.isEmpty(),
+		"material: tonal icon circles keep readable contrast",
+		iconProblems.join(u", "_q).toStdString().c_str());
 }
 
 void TestMaterialIsWired() {
