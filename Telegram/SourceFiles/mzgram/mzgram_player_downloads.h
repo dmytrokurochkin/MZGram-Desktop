@@ -112,11 +112,13 @@ public:
 private:
 	struct ActiveTransfer {
 		QString videoId;
+		QString streamUrl;
 		QString partPath;
 		QString finalPath;
 		QString ext;
 		QString userAgent;
 		qint64 expectedBytes = 0;
+		qint64 downloadedBytes = 0;
 		std::unique_ptr<QFile> file;
 		QNetworkReply *audioReply = nullptr;
 		QNetworkReply *coverReply = nullptr;
@@ -140,6 +142,7 @@ private:
 		const QString &userAgent,
 		const QString &ext,
 		qint64 expectedBytes);
+	void requestNextAudioChunk(const QString &videoId);
 	void maybeFinalizeTransfer(const QString &videoId);
 	void abortTransfer(const QString &videoId, DownloadStatus nextStatus, const QString &error);
 	void finishWithError(const QString &videoId, const QString &error);

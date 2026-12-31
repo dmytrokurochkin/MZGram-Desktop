@@ -5518,7 +5518,63 @@ void TestPlayerStatsAndLargeLibrary() {
 		"5000-track check failed");
 }
 
-int main() {
+int main(int argc, char **argv) {
+	if (argc == 9 && std::string(argv[1]) == "--verify-download") {
+		using namespace MZGram::Player;
+		const auto partPath = QString::fromUtf8(argv[2]);
+		const auto finalPath = QString::fromUtf8(argv[3]);
+		const auto title = QString::fromUtf8(argv[4]);
+		const auto artist = QString::fromUtf8(argv[5]);
+		const auto album = QString::fromUtf8(argv[6]);
+		const auto coverPath = QString::fromUtf8(argv[7]);
+		const auto expectedSec = std::atoi(argv[8]);
+		QByteArray coverBytes;
+		if (!coverPath.isEmpty()) {
+			QFile cf(coverPath);
+			if (cf.open(QIODevice::ReadOnly)) {
+				coverBytes = cf.readAll();
+			}
+		}
+		const auto size = QFileInfo(partPath).size();
+		QString err;
+		const auto okFin = FinalizeAtomicDownload(
+			partPath,
+			finalPath,
+			size,
+			AudioTagData{
+				.title = title,
+				.artist = artist,
+				.album = album,
+				.coverBytes = coverBytes,
+			},
+			&err);
+		if (!okFin) {
+			std::fprintf(stderr, "FAIL FinalizeAtomicDownload: %s\n", err.toUtf8().constData());
+			return 2;
+		}
+		const auto probe = ProbeAudioFile(finalPath, true);
+		const auto seekTarget = std::max<qint64>(1000, probe.durationMs / 2);
+		const auto dec = VerifyAudioDecodeAndSeek(finalPath, seekTarget);
+		const auto durSec = int(probe.durationMs / 1000);
+		const auto durMatch = (expectedSec <= 0) || (std::abs(durSec - expectedSec) <= 3);
+		const auto tagsMatch = (probe.title == title) && (probe.artist == artist)
+			&& (album.isEmpty() || probe.album == album)
+			&& (coverBytes.size() <= 16 || !probe.coverBytes.isEmpty());
+		std::printf(
+			"VERIFY file=%s dur=%ds (expected=%ds) title=%s artist=%s album=%s cover=%dB opened=%d seek=%d eof=%d frames=%d\n",
+			finalPath.toUtf8().constData(),
+			durSec,
+			expectedSec,
+			probe.title.toUtf8().constData(),
+			probe.artist.toUtf8().constData(),
+			probe.album.toUtf8().constData(),
+			int(probe.coverBytes.size()),
+			int(dec.opened),
+			int(dec.seekSucceeded),
+			int(dec.reachedEof),
+			dec.decodedFrames);
+		return (probe.ok && durMatch && tagsMatch && dec.opened && dec.seekSucceeded && dec.reachedEof) ? 0 : 3;
+	}
 	const auto tests = std::vector<std::function<void()>>{
 		TestStripDoesNothingWhenOff,
 		TestStripRemovesCombiningMarksWhenOn,

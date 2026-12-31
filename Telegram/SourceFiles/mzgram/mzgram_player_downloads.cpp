@@ -34,6 +34,7 @@ namespace {
 
 constexpr auto kMaxCoverBytes = 2 * 1024 * 1024;
 constexpr auto kDownloadTimeoutMs = 30000;
+constexpr auto kRangeChunkBytes = qint64(512) * 1024;
 
 std::unique_ptr<DownloadManager> SingleDownloads;
 
@@ -405,6 +406,7 @@ void DownloadManager::startTransfer(
 
 	auto transfer = std::make_unique<ActiveTransfer>();
 	transfer->videoId = videoId;
+	transfer->streamUrl = streamUrl;
 	transfer->partPath = partPath;
 	transfer->finalPath = finalPath;
 	transfer->ext = ext;
@@ -421,17 +423,6 @@ void DownloadManager::startTransfer(
 	item->receivedBytes = 0;
 	item->progress = 0;
 	_changes.fire({});
-
-	auto req = QNetworkRequest(QUrl(streamUrl));
-	req.setAttribute(
-		QNetworkRequest::RedirectPolicyAttribute,
-		QNetworkRequest::NoLessSafeRedirectPolicy);
-	req.setTransferTimeout(kDownloadTimeoutMs);
-	if (!userAgent.isEmpty()) {
-		req.setRawHeader("User-Agent", userAgent.toUtf8());
-	}
-	auto *reply = _network->get(req);
-	transfer->audioReply = reply;
 
 	// Fetch cover art in parallel for m4a/mp3 tagging.
 	if (!item->coverUrl.isEmpty() && ext == u"m4a"_q) {
@@ -470,49 +461,48 @@ void DownloadManager::startTransfer(
 			}));
 	}
 
-	auto *rawTransfer = transfer.get();
 	_active.emplace(videoId, std::move(transfer));
+	requestNextAudioChunk(videoId);
+}
 
-	QObject::connect(
-		reply,
-		&QNetworkReply::readyRead,
-		reply,
-		crl::guard(this, [=, this] {
-			const auto it = _active.find(videoId);
-			if (it == _active.end() || it->second->canceled || it->second->writeFailed) {
-				return;
-			}
-			const auto chunk = reply->readAll();
-			if (chunk.isEmpty()) {
-				return;
-			}
-			if (!it->second->file
-				|| it->second->file->write(chunk) != chunk.size()) {
-				it->second->writeFailed = true;
-				abortTransfer(
-					videoId,
-					DownloadStatus::Failed,
-					u"Disk write failed (out of space?)"_q);
-				pumpQueue();
-				return;
-			}
-			if (auto *di = findItem(videoId)) {
-				di->receivedBytes += chunk.size();
-				const auto headerLen = reply->header(
-					QNetworkRequest::ContentLengthHeader).toLongLong();
-				if (headerLen > 0) {
-					di->totalBytes = headerLen;
-					it->second->expectedBytes = headerLen;
-				}
-				if (di->totalBytes > 0) {
-					di->progress = std::clamp(
-						int((di->receivedBytes * 100) / di->totalBytes),
-						0,
-						99);
-				}
-				_changes.fire({});
-			}
-		}));
+void DownloadManager::requestNextAudioChunk(const QString &videoId) {
+	const auto it = _active.find(videoId);
+	if (it == _active.end() || it->second->canceled || it->second->writeFailed) {
+		return;
+	}
+	auto &tr = *it->second;
+	if (tr.expectedBytes > 0 && tr.downloadedBytes >= tr.expectedBytes) {
+		if (tr.file) {
+			tr.file->flush();
+			tr.file->close();
+		}
+		tr.audioDone = true;
+		maybeFinalizeTransfer(videoId);
+		return;
+	}
+
+	const auto offset = tr.downloadedBytes;
+	const auto endByte = (tr.expectedBytes > 0)
+		? std::min(tr.expectedBytes - 1, offset + kRangeChunkBytes - 1)
+		: (offset + kRangeChunkBytes - 1);
+
+	auto req = QNetworkRequest(QUrl(tr.streamUrl));
+	req.setAttribute(
+		QNetworkRequest::RedirectPolicyAttribute,
+		QNetworkRequest::NoLessSafeRedirectPolicy);
+	req.setTransferTimeout(kDownloadTimeoutMs);
+	if (!tr.userAgent.isEmpty()) {
+		req.setRawHeader("User-Agent", tr.userAgent.toUtf8());
+	}
+	req.setRawHeader(
+		"Range",
+		QByteArray("bytes=")
+			+ QByteArray::number(offset)
+			+ "-"
+			+ QByteArray::number(endByte));
+
+	auto *reply = _network->get(req);
+	tr.audioReply = reply;
 
 	QObject::connect(
 		reply,
@@ -523,33 +513,27 @@ void DownloadManager::startTransfer(
 				QNetworkRequest::HttpStatusCodeAttribute).toInt();
 			const auto err = reply->error();
 			const auto errStr = reply->errorString();
-			const auto headerLen = reply->header(
-				QNetworkRequest::ContentLengthHeader).toLongLong();
-			const auto tail = reply->readAll();
+			const auto contentRange = reply->rawHeader("Content-Range");
+			const auto chunk = reply->readAll();
 			reply->deleteLater();
 
-			const auto it = _active.find(videoId);
-			if (it == _active.end()) {
+			const auto found = _active.find(videoId);
+			if (found == _active.end()) {
 				return;
 			}
-			it->second->audioReply = nullptr;
-			if (it->second->canceled || it->second->writeFailed) {
+			auto &transfer = *found->second;
+			transfer.audioReply = nullptr;
+			if (transfer.canceled || transfer.writeFailed) {
 				return;
 			}
-			if (!tail.isEmpty() && it->second->file) {
-				if (it->second->file->write(tail) != tail.size()) {
-					it->second->writeFailed = true;
-					abortTransfer(
-						videoId,
-						DownloadStatus::Failed,
-						u"Disk write failed"_q);
-					pumpQueue();
-					return;
+			if (status == 416 && transfer.downloadedBytes > 0) {
+				if (transfer.file) {
+					transfer.file->flush();
+					transfer.file->close();
 				}
-			}
-			if (it->second->file) {
-				it->second->file->flush();
-				it->second->file->close();
+				transfer.audioDone = true;
+				maybeFinalizeTransfer(videoId);
+				return;
 			}
 			if (err != QNetworkReply::NoError || (status >= 400 && status != 0)) {
 				abortTransfer(
@@ -559,13 +543,52 @@ void DownloadManager::startTransfer(
 				pumpQueue();
 				return;
 			}
-			if (headerLen > 0) {
-				it->second->expectedBytes = headerLen;
+			if (transfer.expectedBytes <= 0 && contentRange.contains('/')) {
+				const auto slash = contentRange.lastIndexOf('/');
+				const auto parsed = contentRange.mid(slash + 1).trimmed().toLongLong();
+				if (parsed > 0) {
+					transfer.expectedBytes = parsed;
+				}
 			}
-			it->second->audioDone = true;
-			maybeFinalizeTransfer(videoId);
+			if (!chunk.isEmpty()) {
+				if (!transfer.file
+					|| transfer.file->write(chunk) != chunk.size()) {
+					transfer.writeFailed = true;
+					abortTransfer(
+						videoId,
+						DownloadStatus::Failed,
+						u"Disk write failed (out of space?)"_q);
+					pumpQueue();
+					return;
+				}
+				transfer.downloadedBytes += chunk.size();
+				if (auto *di = findItem(videoId)) {
+					di->receivedBytes = transfer.downloadedBytes;
+					if (transfer.expectedBytes > 0) {
+						di->totalBytes = transfer.expectedBytes;
+						di->progress = std::clamp(
+							int((di->receivedBytes * 100) / di->totalBytes),
+							0,
+							99);
+					}
+					_changes.fire({});
+				}
+			}
+			const auto done = chunk.isEmpty()
+				|| status == 200
+				|| (transfer.expectedBytes > 0
+					&& transfer.downloadedBytes >= transfer.expectedBytes);
+			if (done) {
+				if (transfer.file) {
+					transfer.file->flush();
+					transfer.file->close();
+				}
+				transfer.audioDone = true;
+				maybeFinalizeTransfer(videoId);
+			} else {
+				requestNextAudioChunk(videoId);
+			}
 		}));
-	Q_UNUSED(rawTransfer);
 }
 
 void DownloadManager::maybeFinalizeTransfer(const QString &videoId) {
