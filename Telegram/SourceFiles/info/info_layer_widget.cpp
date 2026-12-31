@@ -396,7 +396,10 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 	} else if (!_contentTillBottom) {
 		const auto rounding = _contentWrap->bottomSkipRounding();
 		const auto &color = rounding ? rounding->color() : st::boxBg;
-		p.fillRect(0, height() - radius, width(), radius, color);
+		const auto tone = MZGram::Material::PageTone(_contentWrap);
+		p.fillRect(
+			QRect(0, height() - radius, width(), radius),
+			tone ? QBrush(*tone) : color->b);
 	}
 	if (_contentWrap->animatingShow()) {
 		const auto top = QRect{ 0, 0, width(), radius };

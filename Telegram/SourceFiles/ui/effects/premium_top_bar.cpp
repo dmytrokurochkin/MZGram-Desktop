@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/premium_top_bar.h"
 
 #include "lottie/lottie_icon.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "ui/effects/premium_coin.h"
 #include "ui/effects/premium_diamond.h"
 #include "ui/effects/premium_graphics.h"
@@ -81,6 +83,12 @@ void TopBarAbstract::paintEdges(QPainter &p, const QBrush &brush) const {
 }
 
 void TopBarAbstract::paintEdges(QPainter &p) const {
+	// MZGram: the cover without a gradient is of one tone with the page.
+	if (MZGram::Material::IsInSettingsPage(this)) {
+		paintEdges(p, MZGram::Material::Color(
+			MZGram::Material::Colors().surfaceLow));
+		return;
+	}
 	paintEdges(p, st().bg);
 	if (isDark() && st().additionalShadowForDarkThemes) {
 		paintEdges(p, st::shadowFg);

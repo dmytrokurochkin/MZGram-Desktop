@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material.h"
 #include "settings/settings_common.h"
 #include "settings.h"
 #include "statistics/view/stack_linear_chart_common.h"
@@ -71,6 +72,14 @@ constexpr auto kChartTags = std::array<uint16, kChartPartsCount>{ {
 	Data::kAnimationCacheTag,
 	kFakeMediaCacheTag,
 } };
+
+// MZGram: one tone with the title bar and with the other pages.
+[[nodiscard]] QBrush PageBackground() {
+	return MZGram::Material::Enabled()
+		? QBrush(MZGram::Material::Color(
+			MZGram::Material::Colors().surfaceLow))
+		: st::windowBgOver->b;
+}
 
 int ChartIndexForTag(uint16 tag) {
 	for (auto i = 0; i != kChartPartsCount; ++i) {
@@ -1482,7 +1491,7 @@ bool LocalStorage::paintOuter(
 		not_null<QWidget*> outer,
 		int maxVisibleHeight,
 		QRect clip) {
-	QPainter(outer.get()).fillRect(clip, st::windowBgOver);
+	QPainter(outer.get()).fillRect(clip, PageBackground());
 	return true;
 }
 
@@ -1817,7 +1826,7 @@ void LocalStorage::setupContent() {
 
 	content->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		QPainter(content).fillRect(clip, st::windowBgOver);
+		QPainter(content).fillRect(clip, PageBackground());
 	}, content->lifetime());
 
 	setupControls(content);

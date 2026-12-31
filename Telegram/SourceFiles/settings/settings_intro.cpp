@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "boxes/abstract_box.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_main.h"
@@ -18,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/fade_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/cached_round_corners.h"
+#include "ui/painter.h"
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
 
@@ -164,9 +166,10 @@ void TopBar::updateControlsGeometry(int newWidth) {
 
 void TopBar::paintEvent(QPaintEvent *e) {
 	const auto radius = st::boxRadius;
+	const auto tone = MZGram::Material::PageTone(parentWidget());
 	QPainter(this).fillRect(
 		e->rect().intersected({ 0, radius, width(), height() - radius }),
-		_st.bg);
+		tone ? QBrush(*tone) : _st.bg->b);
 }
 
 } // namespace
@@ -232,7 +235,8 @@ IntroWidget::IntroWidget(
 	_wrap->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(_wrap.data());
-		p.fillRect(clip, st::boxBg);
+		const auto tone = MZGram::Material::PageTone(this);
+		p.fillRect(clip, tone ? QBrush(*tone) : st::boxBg->b);
 	}, _wrap->lifetime());
 
 	_scrollTopSkip.changes(
@@ -342,7 +346,12 @@ rpl::producer<bool> IntroWidget::topShadowToggledValue() const {
 }
 
 void IntroWidget::showContent(not_null<Window::Controller*> window) {
-	setInnerWidget(CreateIntroSettings(_scroll, window));
+	auto content = CreateIntroSettings(_scroll, window);
+	MZGram::Material::DecorateSettingsPage(
+		_wrap.data(),
+		content.data(),
+		MZGram::Material::PageKind::Settings);
+	setInnerWidget(std::move(content));
 
 	_additionalScroll = 0;
 	updateControlsGeometry();
@@ -542,6 +551,21 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 
 	auto clip = e->rect();
 	auto r = st::boxRadius;
+
+	// MZGram: the edges are of the same tone as the page.
+	if (const auto tone = MZGram::Material::PageTone(_content)) {
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(*tone);
+		p.setClipRegion(QRegion(0, 0, width(), r)
+			+ QRegion(0, height() - r, width(), r));
+		p.drawRoundedRect(
+			rect().marginsAdded(
+				{ 0, _tillTop ? r : 0, 0, _tillBottom ? r : 0 }),
+			r,
+			r);
+		return;
+	}
 	const auto &pixmaps = Ui::CachedCornerPixmaps(Ui::BoxCorners);
 	if (!_tillTop && clip.intersects({ 0, 0, width(), r })) {
 		Ui::FillRoundRect(p, 0, 0, width(), r, st::boxBg, {
