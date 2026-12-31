@@ -39,6 +39,13 @@ mzMaterialSwitchThumbOn: 20px;
 mzMaterialSwitchCheckStroke: 2px;
 mzMaterialSwitchRightPadding: 16px;
 
+// M3 slider (matching Android SLIDER_STYLE_M3 proportions).
+mzMaterialSliderTrackHeight: 6px;
+mzMaterialSliderHandleWidth: 4px;
+mzMaterialSliderHandleHeight: 20px;
+mzMaterialSliderGap: 5px;
+mzMaterialSliderStopDot: 3px;
+
 // Search pill.
 mzMaterialSearchHeight: 36px;
 mzMaterialSearchRadius: 18px;

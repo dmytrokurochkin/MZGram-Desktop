@@ -17,8 +17,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "ui/widgets/box_content_divider.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/fields/input_field.h"
 
+#include "styles/palette.h"
 #include "styles/style_mzgram_material.h"
 
 #include <QtCore/QChildEvent>
@@ -348,6 +350,139 @@ void AttachToButton(not_null<Ui::SettingsButton*> button) {
 	Ui::CreateChild<RowOverlay>(button.get());
 }
 
+// Transparent overlay on top of Ui::ContinuousSlider inside Settings:
+// replaces Telegram's thin slider with a Material 3 thick-track slider with
+// vertical pill handle, gap and stop dot (RTL-aware).
+class SliderOverlay final : public Ui::RpWidget {
+public:
+	explicit SliderOverlay(not_null<Ui::ContinuousSlider*> slider);
+
+protected:
+	bool eventFilter(QObject *o, QEvent *e) override;
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	const not_null<Ui::ContinuousSlider*> _slider;
+
+};
+
+SliderOverlay::SliderOverlay(not_null<Ui::ContinuousSlider*> slider)
+: RpWidget(slider.get())
+, _slider(slider) {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
+	setGeometry(_slider->rect());
+	_slider->installEventFilter(this);
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		update();
+	}, lifetime());
+	show();
+	raise();
+}
+
+bool SliderOverlay::eventFilter(QObject *o, QEvent *e) {
+	if (o == _slider.get()) {
+		switch (e->type()) {
+		case QEvent::Resize:
+			setGeometry(_slider->rect());
+			break;
+		case QEvent::MouseMove:
+		case QEvent::MouseButtonPress:
+		case QEvent::MouseButtonRelease:
+		case QEvent::Wheel:
+		case QEvent::EnabledChange:
+			update();
+			break;
+		default:
+			break;
+		}
+	}
+	return false;
+}
+
+void SliderOverlay::paintEvent(QPaintEvent *e) {
+	const auto w = width();
+	const auto h = height();
+	if (w <= 16 || h <= 6) {
+		return;
+	}
+	const auto &colors = Colors();
+	const auto val = std::clamp(_slider->value(), 0., 1.);
+	const auto disabled = !_slider->isEnabled();
+
+	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
+
+	// Cover stock thin slider cleanly with the card/window background.
+	p.fillRect(rect(), st::windowBg);
+
+	const auto prevOpacity = p.opacity();
+	if (disabled) {
+		p.setOpacity(prevOpacity * 0.45);
+	}
+
+	const auto trackH = float64(st::mzMaterialSliderTrackHeight);
+	const auto trackR = trackH / 2.;
+	const auto handleW = float64(st::mzMaterialSliderHandleWidth);
+	const auto handleH = std::min(float64(h - 2), float64(st::mzMaterialSliderHandleHeight));
+	const auto gap = float64(st::mzMaterialSliderGap);
+	const auto cy = float64(h) / 2.;
+
+	const auto left = handleW / 2. + 1.;
+	const auto right = float64(w) - handleW / 2. - 1.;
+	const auto handleX = left + (right - left) * val;
+
+	// Active track (left of handle minus gap).
+	const auto activeEnd = handleX - handleW / 2. - gap;
+	if (activeEnd > left + trackR) {
+		const auto activeRect = style::rtlrect(
+			QRectF(left, cy - trackR, activeEnd - left, trackH),
+			w);
+		p.setPen(Qt::NoPen);
+		p.setBrush(Color(colors.primary));
+		p.drawRoundedRect(activeRect, trackR, trackR);
+	}
+
+	// Inactive track (right of handle plus gap).
+	const auto inactiveStart = handleX + handleW / 2. + gap;
+	if (right > inactiveStart + trackR) {
+		const auto inactiveRect = style::rtlrect(
+			QRectF(inactiveStart, cy - trackR, right - inactiveStart, trackH),
+			w);
+		p.setPen(Qt::NoPen);
+		p.setBrush(Color(colors.surfaceHighest));
+		p.drawRoundedRect(inactiveRect, trackR, trackR);
+
+		// Small M3 end stop dot inside the inactive track.
+		const auto dot = float64(st::mzMaterialSliderStopDot);
+		const auto dotRect = style::rtlrect(
+			QRectF(right - trackR - dot / 2., cy - dot / 2., dot, dot),
+			w);
+		p.setBrush(Color(colors.primary));
+		p.drawEllipse(dotRect);
+	}
+
+	// Vertical M3 handle pill.
+	const auto handleRect = style::rtlrect(
+		QRectF(handleX - handleW / 2., cy - handleH / 2., handleW, handleH),
+		w);
+	p.setPen(Qt::NoPen);
+	p.setBrush(Color(colors.primary));
+	p.drawRoundedRect(handleRect, handleW / 2., handleW / 2.);
+
+	if (disabled) {
+		p.setOpacity(prevOpacity);
+	}
+}
+
+void AttachToSlider(not_null<Ui::ContinuousSlider*> slider) {
+	if (slider->property(kRowDecoratedProp).toBool()) {
+		return;
+	}
+	slider->setProperty(kRowDecoratedProp, true);
+	Ui::CreateChild<SliderOverlay>(slider.get());
+}
+
 // Watches a Settings page widget tree and decorates existing and newly added
 // SettingsButtons, plus paints the tonal surfaceLow backdrop on the container.
 class SettingsTreeWatcher final : public QObject {
@@ -374,6 +509,10 @@ void SettingsTreeWatcher::scan(not_null<QWidget*> widget) {
 	}
 	if (const auto button = dynamic_cast<Ui::SettingsButton*>(widget.get())) {
 		AttachToButton(button);
+		return;
+	}
+	if (const auto slider = dynamic_cast<Ui::ContinuousSlider*>(widget.get())) {
+		AttachToSlider(slider);
 		return;
 	}
 	for (const auto child : widget->children()) {

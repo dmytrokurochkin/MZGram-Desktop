@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/invoke_queued.h"
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_settings.h"
+#include "ui/effects/animations.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
 #include "ui/style/style_core.h"
@@ -37,7 +39,8 @@ constexpr auto kMenuRowDecoratedProp = "mzMaterialMenuRowDecorated";
 constexpr auto kMenuWatchedProp = "mzMaterialMenuWatched";
 
 // Lightweight overlay on MainMenu SettingsButtons: rounds outer edges with
-// surface tone and draws keyboard focus ring.
+// surface tone, paints Material 3 switch on toggle rows (e.g. Night Mode),
+// and draws keyboard focus ring.
 class MenuRowOverlay final : public Ui::RpWidget {
 public:
 	explicit MenuRowOverlay(not_null<Ui::SettingsButton*> button);
@@ -47,7 +50,12 @@ protected:
 	void paintEvent(QPaintEvent *e) override;
 
 private:
+	void setToggled(bool toggled, bool animated);
+
 	const not_null<Ui::SettingsButton*> _button;
+	bool _hasToggle = false;
+	bool _toggled = false;
+	Ui::Animations::Simple _toggleAnim;
 
 };
 
@@ -57,12 +65,40 @@ MenuRowOverlay::MenuRowOverlay(not_null<Ui::SettingsButton*> button)
 	setAttribute(Qt::WA_TransparentForMouseEvents);
 	setGeometry(_button->rect());
 	_button->installEventFilter(this);
+
+	if (auto toggled = _button->toggledValue()) {
+		_hasToggle = true;
+		auto first = std::make_shared<bool>(true);
+		std::move(
+			toggled
+		) | rpl::on_next([=](bool value) {
+			const auto animated = !(*first);
+			*first = false;
+			setToggled(value, animated);
+		}, lifetime());
+	}
+
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
 		update();
 	}, lifetime());
 	show();
 	raise();
+}
+
+void MenuRowOverlay::setToggled(bool toggled, bool animated) {
+	const auto changed = (_toggled != toggled);
+	_toggled = toggled;
+	if (!animated || !changed || !AnimationsEnabled()) {
+		_toggleAnim.stop();
+		update();
+		return;
+	}
+	_toggleAnim.start(
+		[=] { update(); },
+		_toggled ? 0. : 1.,
+		_toggled ? 1. : 0.,
+		Duration(st::mzMaterialDurationNormal));
 }
 
 bool MenuRowOverlay::eventFilter(QObject *o, QEvent *e) {
@@ -97,7 +133,7 @@ void MenuRowOverlay::paintEvent(QPaintEvent *e) {
 	const auto over = (_button->isOver() || _button->isDown())
 		&& !_button->isDisabled();
 	const auto focused = _button->hasFocus();
-	if (!over && !focused) {
+	if (!over && !focused && !_hasToggle) {
 		return;
 	}
 
@@ -121,6 +157,39 @@ void MenuRowOverlay::paintEvent(QPaintEvent *e) {
 		p.setPen(Qt::NoPen);
 		p.setBrush(Color(Colors().surface));
 		p.drawPath(outer.subtracted(inner));
+	}
+
+	if (_hasToggle) {
+		const auto &st = _button->st();
+		const auto &toggleSt = st.toggle;
+		const auto toggleSize = QSize(
+			2 * toggleSt.border + toggleSt.diameter + toggleSt.width,
+			2 * toggleSt.border + toggleSt.diameter);
+		const auto stockRect = QRect(
+			QPoint(w - st.toggleSkip - toggleSize.width(), (h - toggleSize.height()) / 2),
+			toggleSize);
+		const auto sw = st::mzMaterialSwitchWidth;
+		const auto sh = st::mzMaterialSwitchHeight;
+		const auto m3Left = std::max(
+			m.left() + 8,
+			w - m.right() - st::mzMaterialSwitchRightPadding - sw);
+		const auto m3Rect = QRect(m3Left, (h - sh) / 2, sw, sh);
+		const auto rowBg = over ? st.textBgOver->c : st.textBg->c;
+		const auto pad = st::mzMaterialSwitchOutline + 2;
+		const auto cover = stockRect.united(m3Rect).marginsAdded(
+			{ pad, pad, pad, pad });
+		const auto safeCover = cover.intersected(
+			QRect(m.left(), 0, std::max(0, w - m.left() - m.right()), h));
+		p.setPen(Qt::NoPen);
+		p.setBrush(rowBg);
+		p.drawRect(style::rtlrect(safeCover, w));
+
+		PaintMaterialSwitch(
+			p,
+			m3Rect,
+			w,
+			_toggleAnim.value(_toggled ? 1. : 0.),
+			_button->isDisabled());
 	}
 
 	if (focused) {
