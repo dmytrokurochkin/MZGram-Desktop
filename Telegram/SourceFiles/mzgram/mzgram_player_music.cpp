@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_material.h"
 #include "mzgram/mzgram_options.h"
+#include "mzgram/mzgram_player_controls.h"
 #include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
@@ -118,12 +119,14 @@ constexpr auto kPeersFromPages = 3;
 
 } // namespace
 
-// Tonal M3 pill button used in Music action bar, sub-tabs, and top actions.
+// Tonal M3 pill / circular icon button used in Music action bar, sub-tabs, and top actions.
 class Music::ActionPill final : public Ui::RippleButton {
 public:
 	enum class Tone {
+		Accent,
 		Primary,
 		Tonal,
+		Surface,
 		Subtle,
 	};
 
@@ -135,6 +138,19 @@ public:
 	: RippleButton(parent, st::defaultRippleAnimation)
 	, _text(text)
 	, _icon(icon)
+	, _tone(tone) {
+		setAccessibleName(text);
+		updateSize();
+	}
+
+	ActionPill(
+		QWidget *parent,
+		const QString &text,
+		Glyph glyph,
+		Tone tone = Tone::Tonal)
+	: RippleButton(parent, st::defaultRippleAnimation)
+	, _text(text)
+	, _glyph(glyph)
 	, _tone(tone) {
 		setAccessibleName(text);
 		updateSize();
@@ -164,16 +180,21 @@ public:
 private:
 	void updateSize() {
 		const auto h = st::mzMusicSearchHeight - st::mzPlayerControlsSkip;
-		const auto padX = _text.isEmpty()
-			? st::mzPlayerRowPadding
-			: st::mzPlayerSegmentPadding;
-		const auto iconW = _icon ? _icon->width() : 0;
-		const auto gap = (_icon && !_text.isEmpty())
+		const auto hasGraphic = (_icon != nullptr) || _glyph.has_value();
+		if (_text.isEmpty()) {
+			resize(h, h);
+			return;
+		}
+		const auto padX = st::mzPlayerSegmentPadding;
+		const auto iconW = _icon
+			? _icon->width()
+			: _glyph
+			? style::ConvertScale(18)
+			: 0;
+		const auto gap = (hasGraphic && !_text.isEmpty())
 			? st::mzPlayerSegmentSkip
 			: 0;
-		const auto textW = _text.isEmpty()
-			? 0
-			: st::semiboldFont->width(_text);
+		const auto textW = st::semiboldFont->width(_text);
 		resize(std::max(h, padX * 2 + iconW + gap + textW), h);
 	}
 
@@ -186,12 +207,18 @@ private:
 		QColor fg;
 		if (Material::Enabled()) {
 			const auto &c = Material::Colors();
-			if (active) {
+			if (_tone == Tone::Accent) {
+				bg = Material::Color(c.primary);
+				fg = Material::Color(c.onPrimary);
+			} else if (active) {
 				bg = Material::Color(c.primaryContainer);
 				fg = Material::Color(c.onPrimaryContainer);
 			} else if (_tone == Tone::Tonal) {
-				bg = Material::Color(c.surfaceHigh);
-				fg = Material::Color(c.onSurface);
+				bg = Material::Color(c.secondaryContainer);
+				fg = Material::Color(c.onSecondaryContainer);
+			} else if (_tone == Tone::Surface) {
+				bg = Material::Color(c.surfaceContainer);
+				fg = Material::Color(c.onSurfaceVariant);
 			} else {
 				bg = isOver()
 					? Material::Color(c.surfaceHigh)
@@ -202,10 +229,10 @@ private:
 				bg = anim::color(bg, fg, 0.08);
 			}
 		} else {
-			if (active) {
+			if (_tone == Tone::Accent || active) {
 				bg = isOver() ? st::activeButtonBgOver->c : st::activeButtonBg->c;
 				fg = st::activeButtonFg->c;
-			} else if (_tone == Tone::Tonal) {
+			} else if (_tone == Tone::Tonal || _tone == Tone::Surface) {
 				bg = isOver() ? st::lightButtonBgOver->c : st::windowBgOver->c;
 				fg = st::windowFg->c;
 			} else {
@@ -220,8 +247,13 @@ private:
 		}
 		paintRipple(p, 0, 0);
 
-		const auto iconW = _icon ? _icon->width() : 0;
-		const auto gap = (_icon && !_text.isEmpty())
+		const auto glyphSide = style::ConvertScale(18);
+		const auto iconW = _icon
+			? _icon->width()
+			: _glyph
+			? glyphSide
+			: 0;
+		const auto gap = (iconW > 0 && !_text.isEmpty())
 			? st::mzPlayerSegmentSkip
 			: 0;
 		const auto textW = _text.isEmpty()
@@ -235,6 +267,13 @@ private:
 				x,
 				(height() - _icon->height()) / 2,
 				width(),
+				fg);
+			x += iconW + gap;
+		} else if (_glyph) {
+			PaintGlyph(
+				p,
+				*_glyph,
+				QRectF(x, (height() - glyphSide) / 2., glyphSide, glyphSide),
 				fg);
 			x += iconW + gap;
 		}
@@ -254,6 +293,7 @@ private:
 
 	QString _text;
 	const style::icon *_icon = nullptr;
+	std::optional<Glyph> _glyph;
 	Tone _tone = Tone::Tonal;
 	bool _selected = false;
 
@@ -406,7 +446,7 @@ protected:
 						? st::windowBgOver->c
 						: st::windowBg->c);
 				}
-				p.drawRoundedRect(rect, st::mzPlayerRowRadius, st::mzPlayerRowRadius);
+				p.drawRoundedRect(rect, st::mzMaterialRadiusLg, st::mzMaterialRadiusLg);
 			}
 			const auto coverRect = QRect(
 				rect.x() + pad,
@@ -922,11 +962,11 @@ protected:
 		auto hq = PainterHighQualityEnabler(p);
 		const auto w = width();
 		const auto pad = style::ConvertScale(14);
-		const auto radius = st::mzPlayerRadius;
+		const auto radius = st::mzMaterialRadiusLg;
 		const auto mat = Material::Enabled();
 		p.setPen(Qt::NoPen);
 		p.setBrush(mat
-			? Material::Color(Material::Colors().surfaceHigh)
+			? Material::Color(Material::Colors().surfaceContainer)
 			: st::windowBgOver->c);
 		p.drawRoundedRect(rect(), radius, radius);
 
@@ -976,7 +1016,7 @@ protected:
 			const auto btnRect = QRect(w - pad - btnW, y + (rowH - btnH) / 2, btnW, btnH);
 			_actionRects[i] = btnRect;
 
-			const auto textW = std::max(btnRect.left() - pad - style::ConvertScale(10), 1);
+			const auto textW = std::max(btnRect.left() - pad - style::ConvertScale(12), 1);
 			p.setFont(st::semiboldFont);
 			p.setPen(st::windowFg);
 			const auto label = it.artist.isEmpty()
@@ -1016,7 +1056,7 @@ protected:
 				statusText = TrNow("player_download_canceled");
 				break;
 			}
-			const auto subY = y + st::semiboldFont->height + style::ConvertScale(3);
+			const auto subY = y + st::semiboldFont->height + style::ConvertScale(4);
 			p.setFont(st::mzPlayerSmallFont);
 			p.setPen((it.status == DownloadStatus::Failed)
 				? st::attentionButtonFg
@@ -1027,8 +1067,8 @@ protected:
 				style::al_left);
 
 			if (showProgress) {
-				const auto barY = y + rowH - style::ConvertScale(9);
-				const auto barH = style::ConvertScale(3);
+				const auto barY = y + rowH - style::ConvertScale(8);
+				const auto barH = style::ConvertScale(4);
 				p.setPen(Qt::NoPen);
 				p.setBrush(st::windowBgRipple);
 				p.drawRoundedRect(QRect(pad, barY, textW, barH), barH / 2., barH / 2.);
@@ -1193,10 +1233,10 @@ protected:
 		const auto w = width();
 		const auto narrow = (w < style::ConvertScale(560));
 		const auto gap = style::ConvertScale(12);
-		const auto radius = st::mzPlayerRadius;
+		const auto radius = st::mzMaterialRadiusLg;
 		const auto mat = Material::Enabled();
 		const auto surface = mat
-			? Material::Color(Material::Colors().surfaceHigh)
+			? Material::Color(Material::Colors().surfaceContainer)
 			: st::windowBgOver->c;
 		const auto tonal = mat
 			? Material::Color(Material::Colors().primaryContainer)
@@ -1271,7 +1311,7 @@ protected:
 					.arg(it.plays)
 					.arg(FormatListeningTime(it.seconds));
 				const auto rw = st::mzPlayerSmallFont->width(rightText);
-				const auto titleW = std::max(rect.width() - 2 * pad - rw - style::ConvertScale(10), 1);
+				const auto titleW = std::max(rect.width() - 2 * pad - rw - style::ConvertScale(12), 1);
 				const auto label = it.subtitle.isEmpty()
 					? QStringLiteral("%1. %2").arg(i + 1).arg(it.title)
 					: QStringLiteral("%1. %2 - %3").arg(i + 1).arg(it.title, it.subtitle);
@@ -1325,6 +1365,257 @@ protected:
 
 private:
 	RecapReport _report;
+
+};
+
+class Music::QuickPicksGrid final : public Ui::RpWidget {
+public:
+	QuickPicksGrid(
+		QWidget *parent,
+		Fn<void(int)> play,
+		Fn<void(int, QPoint)> contextMenu)
+	: RpWidget(parent)
+	, _play(std::move(play))
+	, _contextMenu(std::move(contextMenu))
+	, _covers([=] { update(); }) {
+		setMouseTracking(true);
+	}
+
+	void setTracks(std::vector<QueueTrack> tracks, const QString &subtitle) {
+		_tracks = std::move(tracks);
+		_subtitle = subtitle;
+		_page = 0;
+		_hovered = -1;
+		_pressed = -1;
+		_hoveredDot = -1;
+		if (width() > 0) {
+			resizeToWidth(width());
+		}
+		update();
+	}
+
+	[[nodiscard]] const std::vector<QueueTrack> &tracks() const {
+		return _tracks;
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		if (_tracks.empty()) {
+			return 0;
+		}
+		const auto subH = _subtitle.isEmpty()
+			? 0
+			: (st::mzPlayerSmallFont->height + style::ConvertScale(12));
+		const auto gap = style::ConvertScale(12);
+		const auto gridW = std::min(newWidth, st::mzMusicSearchWidth);
+		_cols = 3;
+		_cellW = std::max((gridW - (_cols - 1) * gap) / _cols, 60);
+		_coverSide = _cellW;
+		_textGap = style::ConvertScale(6);
+		_cellH = _coverSide
+			+ _textGap
+			+ st::semiboldFont->height
+			+ st::mzPlayerSmallFont->height
+			+ style::ConvertScale(4);
+		_gridTop = subH;
+		const auto shown = std::min(9, int(_tracks.size()) - _page * 9);
+		const auto rows = std::max(1, (shown + _cols - 1) / _cols);
+		const auto gridH = rows * _cellH + (rows - 1) * gap;
+		const auto pages = pageCount();
+		_dotsTop = _gridTop + gridH + style::ConvertScale(12);
+		const auto dotsH = (pages > 1) ? style::ConvertScale(16) : 0;
+		return _gridTop + gridH + ((pages > 1) ? (style::ConvertScale(12) + dotsH) : 0);
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		if (_tracks.empty()) {
+			return;
+		}
+		auto p = QPainter(this);
+		const auto gap = style::ConvertScale(12);
+		if (!_subtitle.isEmpty()) {
+			p.setFont(st::mzPlayerSmallFont);
+			p.setPen(st::windowSubTextFg);
+			p.drawText(
+				QRect(0, 0, width(), st::mzPlayerSmallFont->height),
+				st::mzPlayerSmallFont->elided(_subtitle, width()),
+				style::al_left | Qt::AlignVCenter);
+		}
+		const auto start = _page * 9;
+		const auto end = std::min(start + 9, int(_tracks.size()));
+		for (auto i = start; i != end; ++i) {
+			const auto local = i - start;
+			const auto r = cellRect(local);
+			if (!r.intersects(e->rect())) {
+				continue;
+			}
+			const auto coverRect = QRect(r.x(), r.y(), _coverSide, _coverSide);
+			_covers.paintQueueTrack(
+				p,
+				_tracks[i],
+				coverRect,
+				st::mzPlayerRowCoverRadius);
+			if (local == _hovered) {
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(QColor(255, 255, 255, 28));
+				p.drawRoundedRect(
+					coverRect,
+					st::mzPlayerRowCoverRadius,
+					st::mzPlayerRowCoverRadius);
+			}
+			const auto textTop = coverRect.bottom() + 1 + _textGap;
+			p.setFont(st::semiboldFont);
+			p.setPen(st::windowFg);
+			p.drawText(
+				QRect(r.x(), textTop, _cellW, st::semiboldFont->height),
+				st::semiboldFont->elided(_tracks[i].displayTitle(), _cellW),
+				style::al_left | Qt::AlignVCenter);
+			p.setFont(st::mzPlayerSmallFont);
+			p.setPen(st::windowSubTextFg);
+			p.drawText(
+				QRect(
+					r.x(),
+					textTop + st::semiboldFont->height,
+					_cellW,
+					st::mzPlayerSmallFont->height),
+				st::mzPlayerSmallFont->elided(_tracks[i].displayArtist(), _cellW),
+				style::al_left | Qt::AlignVCenter);
+		}
+
+		// Page indicator dots (centered under the 3x3 grid, like music_online.png).
+		const auto pages = pageCount();
+		_dotRects.clear();
+		if (pages > 1) {
+			auto hq = PainterHighQualityEnabler(p);
+			const auto gridW = _cols * _cellW + (_cols - 1) * gap;
+			const auto activeW = style::ConvertScale(20);
+			const auto dotW = style::ConvertScale(6);
+			const auto dotH = style::ConvertScale(6);
+			const auto dotGap = style::ConvertScale(6);
+			const auto totalW = activeW + (pages - 1) * dotW + (pages - 1) * dotGap;
+			auto dx = std::max(0, (gridW - totalW) / 2);
+			const auto dy = _dotsTop + style::ConvertScale(4);
+			const auto mat = Material::Enabled();
+			const auto activeColor = mat
+				? Material::Color(Material::Colors().primary)
+				: st::activeButtonBg->c;
+			const auto idleColor = mat
+				? Material::Color(Material::Colors().outlineVariant)
+				: st::windowSubTextFg->c;
+			p.setPen(Qt::NoPen);
+			for (auto pg = 0; pg != pages; ++pg) {
+				const auto w = (pg == _page) ? activeW : dotW;
+				const auto dr = QRect(dx, dy, w, dotH);
+				_dotRects.push_back(dr.adjusted(-4, -6, 4, 6));
+				p.setBrush((pg == _page) ? activeColor : idleColor);
+				p.drawRoundedRect(dr, dotH / 2., dotH / 2.);
+				dx += w + dotGap;
+			}
+		}
+	}
+
+	void mouseMoveEvent(QMouseEvent *e) override {
+		const auto idx = indexAt(e->pos());
+		const auto dot = dotAt(e->pos());
+		if (_hovered != idx || _hoveredDot != dot) {
+			_hovered = idx;
+			_hoveredDot = dot;
+			setCursor((idx >= 0 || dot >= 0)
+				? style::cur_pointer
+				: style::cur_default);
+			update();
+		}
+	}
+	void mousePressEvent(QMouseEvent *e) override {
+		if (e->button() == Qt::LeftButton) {
+			_pressed = indexAt(e->pos());
+		}
+	}
+	void mouseReleaseEvent(QMouseEvent *e) override {
+		if (e->button() != Qt::LeftButton) {
+			return;
+		}
+		if (const auto dot = dotAt(e->pos()); dot >= 0 && dot != _page) {
+			_page = dot;
+			_hovered = -1;
+			_pressed = -1;
+			resizeToWidth(width());
+			update();
+			return;
+		}
+		const auto pressed = std::exchange(_pressed, -1);
+		const auto idx = indexAt(e->pos());
+		const auto absIdx = _page * 9 + idx;
+		if (idx >= 0 && idx == pressed && absIdx < int(_tracks.size())) {
+			_play(absIdx);
+		}
+	}
+	void contextMenuEvent(QContextMenuEvent *e) override {
+		const auto idx = indexAt(e->pos());
+		const auto absIdx = _page * 9 + idx;
+		if (idx >= 0 && absIdx < int(_tracks.size()) && _contextMenu) {
+			_contextMenu(absIdx, e->globalPos());
+		}
+	}
+	void leaveEventHook(QEvent *e) override {
+		if (_hovered >= 0 || _hoveredDot >= 0) {
+			_hovered = -1;
+			_hoveredDot = -1;
+			update();
+		}
+		RpWidget::leaveEventHook(e);
+	}
+
+private:
+	[[nodiscard]] int pageCount() const {
+		return _tracks.empty() ? 0 : std::min(3, (int(_tracks.size()) + 8) / 9);
+	}
+	[[nodiscard]] QRect cellRect(int localIndex) const {
+		const auto gap = style::ConvertScale(12);
+		const auto col = localIndex % _cols;
+		const auto row = localIndex / _cols;
+		return QRect(
+			col * (_cellW + gap),
+			_gridTop + row * (_cellH + gap),
+			_cellW,
+			_cellH);
+	}
+	[[nodiscard]] int indexAt(QPoint pos) const {
+		const auto shown = std::min(9, int(_tracks.size()) - _page * 9);
+		for (auto i = 0; i < shown; ++i) {
+			if (cellRect(i).contains(pos)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+	[[nodiscard]] int dotAt(QPoint pos) const {
+		for (auto i = 0; i != int(_dotRects.size()); ++i) {
+			if (_dotRects[i].contains(pos)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	const Fn<void(int)> _play;
+	const Fn<void(int, QPoint)> _contextMenu;
+	CoverCache _covers;
+	std::vector<QueueTrack> _tracks;
+	QString _subtitle;
+	std::vector<QRect> _dotRects;
+	int _page = 0;
+	int _cols = 3;
+	int _cellW = 180;
+	int _cellH = 220;
+	int _coverSide = 180;
+	int _textGap = 6;
+	int _gridTop = 0;
+	int _dotsTop = 0;
+	int _hovered = -1;
+	int _pressed = -1;
+	int _hoveredDot = -1;
 
 };
 
@@ -1440,6 +1731,9 @@ void Music::clearDemoStates() {
 	if (_list) {
 		_list->clearSelection();
 	}
+	_section = Section::Tracks;
+	_onlineSub = OnlineSub::YouTube;
+	_ytConsentDismissed = false;
 	_ytHomeItems.clear();
 	_ytHomeLoading = false;
 	_ytHomeLoaded = false;
@@ -1473,7 +1767,7 @@ void Music::setupRail() {
 	add(st::mzMusicBackIcon, "player_chats", [=] {
 		_closeRequests.fire({});
 	}, true);
-	add(st::mzMusicOverviewIcon, "player_tab_tracks", [=] {
+	add(st::menuIconSoundOn, "player_tab_tracks", [=] {
 		openSection(Section::Tracks);
 	});
 	add(st::menuIconLinks, "player_tab_online", [=] {
@@ -1482,7 +1776,7 @@ void Music::setupRail() {
 	add(st::menuIconSoundAdd, "player_tab_playlists", [=] {
 		openSection(Section::Playlists);
 	});
-	add(st::menuIconSoundOn, "player_tab_albums", [=] {
+	add(st::mzMusicOverviewIcon, "player_tab_albums", [=] {
 		openSection(Section::Albums);
 	});
 	add(st::menuIconProfile, "player_tab_artists", [=] {
@@ -1526,7 +1820,7 @@ void Music::setupSearch() {
 	_refreshBtn = Ui::CreateChild<ActionPill>(
 		this,
 		QString(),
-		&st::mzPlayerRepeat.icon,
+		Glyph::Refresh,
 		ActionPill::Tone::Subtle);
 	Ui::InstallTooltip(_refreshBtn, [] { return TrNow("player_refresh"); });
 	_refreshBtn->setClickedCallback([=] { triggerRefresh(); });
@@ -1545,12 +1839,17 @@ void Music::setupContent() {
 	const auto rowLeft = left - st::mzPlayerRowPadding;
 	const auto rowRight = right - st::mzPlayerRowPadding;
 
+	const auto pad12 = style::ConvertScale(12);
+	const auto pad8 = style::ConvertScale(8);
+	const auto pad16 = style::ConvertScale(16);
+	const auto pad20 = style::ConvertScale(20);
+
 	// Online sub-navigation pills (YouTube / Telegram Chats / Saved / Downloads).
 	_onlineBarWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			content,
-			object_ptr<Ui::RpWidget>(content)),
-		{ left, 0, right, heading });
+			object_ptr<Ui::RpWidget>(content),
+			style::margins(left, 0, right, pad12)));
 	const auto onlineBar = _onlineBarWrap->entity();
 	onlineBar->resize(100, st::mzMusicSearchHeight);
 	_onlineYouTubeBtn = Ui::CreateChild<ActionPill>(
@@ -1587,7 +1886,7 @@ void Music::setupContent() {
 	});
 	onlineBar->widthValue() | rpl::on_next([=](int w) {
 		auto x = 0;
-		const auto gap = st::mzPlayerRowSkip;
+		const auto gap = pad8;
 		for (auto *btn : { _onlineYouTubeBtn, _onlineOverviewBtn, _onlineSavedBtn, _onlineDownloadsBtn }) {
 			btn->moveToLeft(x, 0, w);
 			x += btn->width() + gap;
@@ -1599,8 +1898,8 @@ void Music::setupContent() {
 	_ytConsentWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			content,
-			object_ptr<Ui::RpWidget>(content)),
-		{ left, 0, right, heading });
+			object_ptr<Ui::RpWidget>(content),
+			style::margins(left, 0, right, pad12)));
 	const auto consentCard = _ytConsentWrap->entity();
 	const auto consentTitle = Ui::CreateChild<Ui::FlatLabel>(
 		consentCard,
@@ -1614,7 +1913,7 @@ void Music::setupContent() {
 		consentCard,
 		TrNow("player_yt_allow"),
 		nullptr,
-		ActionPill::Tone::Primary);
+		ActionPill::Tone::Accent);
 	_ytTelegramOnlyBtn = Ui::CreateChild<ActionPill>(
 		consentCard,
 		TrNow("player_yt_telegram_only"),
@@ -1652,12 +1951,12 @@ void Music::setupContent() {
 		consentBody->resizeToWidth(innerW);
 		consentBody->moveToLeft(
 			pad,
-			consentTitle->y() + consentTitle->height() + st::mzPlayerRowSkip / 2,
+			consentTitle->y() + consentTitle->height() + style::ConvertScale(6),
 			w);
-		const auto btnY = consentBody->y() + consentBody->height() + st::mzPlayerRowSkip;
+		const auto btnY = consentBody->y() + consentBody->height() + pad12;
 		_ytAllowBtn->moveToLeft(pad, btnY, w);
 		_ytTelegramOnlyBtn->moveToLeft(
-			pad + _ytAllowBtn->width() + st::mzPlayerRowSkip,
+			pad + _ytAllowBtn->width() + pad8,
 			btnY,
 			w);
 		consentCard->resize(w, btnY + _ytAllowBtn->height() + pad);
@@ -1668,8 +1967,8 @@ void Music::setupContent() {
 	_searchFilterWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			content,
-			object_ptr<Ui::RpWidget>(content)),
-		{ left, 0, right, heading });
+			object_ptr<Ui::RpWidget>(content),
+			style::margins(left, 0, right, pad12)));
 	const auto filterBar = _searchFilterWrap->entity();
 	filterBar->resize(100, st::mzMusicSearchHeight);
 	_kindAllBtn = Ui::CreateChild<ActionPill>(
@@ -1695,7 +1994,7 @@ void Music::setupContent() {
 	_sourceBtn = Ui::CreateChild<ActionPill>(
 		filterBar,
 		SearchSourceLabel(SearchSource::All),
-		&st::menuIconOrderNumber,
+		&st::menuIconTagFilter,
 		ActionPill::Tone::Tonal);
 	_kindAllBtn->setClickedCallback([=] { setSearchKind(SearchKind::All); });
 	_kindTracksBtn->setClickedCallback([=] { setSearchKind(SearchKind::Tracks); });
@@ -1704,7 +2003,7 @@ void Music::setupContent() {
 	_sourceBtn->setClickedCallback([=] { showSearchSourceMenu(); });
 	filterBar->widthValue() | rpl::on_next([=](int w) {
 		auto x = 0;
-		const auto gap = st::mzPlayerControlsSkip * 2;
+		const auto gap = pad8;
 		for (auto *btn : { _kindAllBtn, _kindTracksBtn, _kindAlbumsBtn, _kindArtistsBtn }) {
 			btn->moveToLeft(x, 0, w);
 			x += btn->width() + gap;
@@ -1717,7 +2016,7 @@ void Music::setupContent() {
 		object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
 			content,
 			object_ptr<Ui::FlatLabel>(content, st::mzMusicEmpty),
-			style::margins(left, 0, right, heading)));
+			style::margins(left, 0, right, pad12)));
 	_searchNoticeWrap->hide(anim::type::instant);
 
 	// Background YouTube downloads queue card.
@@ -1737,8 +2036,8 @@ void Music::setupContent() {
 				},
 				[] {
 					DownloadManager::Instance().clearFinished();
-				})),
-		{ left, 0, right, heading });
+				}),
+			style::margins(left, 0, right, pad16)));
 	_downloadsCard = _downloadsCardWrap->entity();
 	_downloadsCardWrap->hide(anim::type::instant);
 
@@ -1746,8 +2045,8 @@ void Music::setupContent() {
 	_multiSelectWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			content,
-			object_ptr<Ui::RpWidget>(content)),
-		{ left, 0, right, heading });
+			object_ptr<Ui::RpWidget>(content),
+			style::margins(left, 0, right, pad12)));
 	const auto msBar = _multiSelectWrap->entity();
 	msBar->resize(100, st::mzMusicSearchHeight);
 	_multiSelectCount = Ui::CreateChild<Ui::FlatLabel>(msBar, st::defaultFlatLabel);
@@ -1755,7 +2054,7 @@ void Music::setupContent() {
 		msBar,
 		TrNow("player_play_next"),
 		&st::menuIconForward,
-		ActionPill::Tone::Primary);
+		ActionPill::Tone::Accent);
 	_msAddQueueBtn = Ui::CreateChild<ActionPill>(
 		msBar,
 		TrNow("player_add_to_queue"),
@@ -1823,36 +2122,38 @@ void Music::setupContent() {
 		{ rowLeft, 0, rowRight, st::mzMusicHeadingTop });
 	_peersWrap->hide(anim::type::instant);
 
-	_heading = content->add(
-		object_ptr<Ui::FlatLabel>(content, st::mzMusicHeading),
-		{ left, 0, right, st::mzPlayerNameSkip });
-	_summary = content->add(
-		object_ptr<Ui::FlatLabel>(content, st::mzMusicEmpty),
-		{ left, 0, right, heading });
+	_headingWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
+			content,
+			object_ptr<Ui::FlatLabel>(content, st::mzMusicHeading),
+			style::margins(left, 0, right, pad8)));
+	_heading = _headingWrap->entity();
 
-	// Action bar (Back / Play / Shuffle / Sort / New playlist / Edit / Add folder).
+	// Single-row action bar matching Android: left summary, right Play pill + Shuffle/Sort circles.
 	_actionBarWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			content,
-			object_ptr<Ui::RpWidget>(content)),
-		{ left, 0, right, heading });
+			object_ptr<Ui::RpWidget>(content),
+			style::margins(left, 0, right, pad12)));
 	const auto actionBar = _actionBarWrap->entity();
 	actionBar->resize(100, st::mzMusicSearchHeight);
+	_summary = Ui::CreateChild<Ui::FlatLabel>(actionBar, st::mzMusicEmpty);
 	_backDetailBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
 		TrNow("player_back"),
-		nullptr,
+		Glyph::Back,
 		ActionPill::Tone::Subtle);
 	_playAllBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
 		TrNow("player_play"),
-		nullptr,
-		ActionPill::Tone::Primary);
+		Glyph::Play,
+		ActionPill::Tone::Accent);
 	_shuffleBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
-		TrNow("player_shuffle"),
-		nullptr,
+		QString(),
+		Glyph::Shuffle,
 		ActionPill::Tone::Tonal);
+	Ui::InstallTooltip(_shuffleBtn, [] { return TrNow("player_shuffle"); });
 	_downloadAllBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
 		TrNow("player_download"),
@@ -1860,14 +2161,15 @@ void Music::setupContent() {
 		ActionPill::Tone::Tonal);
 	_sortBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
-		SortLabel(Library::Instance().sort()),
-		&st::menuIconOrderNumber,
-		ActionPill::Tone::Tonal);
+		QString(),
+		Glyph::Sort,
+		ActionPill::Tone::Surface);
+	Ui::InstallTooltip(_sortBtn, [] { return SortLabel(Library::Instance().sort()); });
 	_newPlaylistBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
 		TrNow("player_playlist_new"),
 		&st::menuIconAdd,
-		ActionPill::Tone::Primary);
+		ActionPill::Tone::Accent);
 	_renamePlaylistBtn = Ui::CreateChild<ActionPill>(
 		actionBar,
 		TrNow("player_playlist_rename"),
@@ -1882,7 +2184,7 @@ void Music::setupContent() {
 		actionBar,
 		TrNow("player_add_folder"),
 		&st::menuIconAdd,
-		ActionPill::Tone::Primary);
+		ActionPill::Tone::Accent);
 
 	_backDetailBtn->setClickedCallback([=] { closeDetail(); });
 	_playAllBtn->setClickedCallback([=] { playDisplayedTracks(false); });
@@ -1921,8 +2223,8 @@ void Music::setupContent() {
 	_recapBarWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			content,
-			object_ptr<Ui::RpWidget>(content)),
-		{ left, 0, right, heading });
+			object_ptr<Ui::RpWidget>(content),
+			style::margins(left, 0, right, pad12)));
 	const auto recapBar = _recapBarWrap->entity();
 	recapBar->resize(100, st::mzMusicSearchHeight);
 	const std::array<std::pair<ListeningPeriod, const char*>, 5> periods = {{
@@ -1947,7 +2249,7 @@ void Music::setupContent() {
 		recapBar,
 		TrNow("player_recap_save_png"),
 		&st::menuIconDownload,
-		ActionPill::Tone::Primary);
+		ActionPill::Tone::Accent);
 	_recapClearBtn = Ui::CreateChild<ActionPill>(
 		recapBar,
 		TrNow("player_clear_finished"),
@@ -1965,8 +2267,8 @@ void Music::setupContent() {
 	_recapCardWrap = content->add(
 		object_ptr<Ui::SlideWrap<RecapCard>>(
 			content,
-			object_ptr<RecapCard>(content)),
-		{ left, 0, right, padding.bottom() });
+			object_ptr<RecapCard>(content),
+			style::margins(left, 0, right, padding.bottom())));
 	_recapCard = _recapCardWrap->entity();
 	_recapCardWrap->hide(anim::type::instant);
 
@@ -1976,8 +2278,8 @@ void Music::setupContent() {
 			content,
 			object_ptr<AlbumGrid>(content, [=](const MusicGroup &album) {
 				openDetail(DetailKind::Album, album.key, album.title);
-			})),
-		{ left, 0, right, padding.bottom() });
+			}),
+			style::margins(left, 0, right, padding.bottom())));
 	_albums = _albumsWrap->entity();
 	_albumsWrap->hide(anim::type::instant);
 
@@ -2058,45 +2360,108 @@ void Music::setupContent() {
 					} else {
 						_menu = nullptr;
 					}
-				})),
-		{ rowLeft, 0, rowRight, padding.bottom() });
+				}),
+			style::margins(rowLeft, 0, rowRight, pad12)));
 	_groups = _groupsWrap->entity();
 	_groupsWrap->hide(anim::type::instant);
 
+	// Quick Picks 3x3 square card grid (Online -> YouTube home, like music_online.png).
+	_quickPicksWrap = content->add(
+		object_ptr<Ui::SlideWrap<QuickPicksGrid>>(
+			content,
+			object_ptr<QuickPicksGrid>(
+				content,
+				[=](int index) {
+					const auto &tracks = _quickPicks->tracks();
+					if (index >= 0 && index < int(tracks.size())) {
+						Engine::Instance().playList(
+							tracks,
+							index,
+							TrNow("player_quick_picks"),
+							false);
+					}
+				},
+				[=](int index, QPoint pos) {
+					const auto &tracks = _quickPicks->tracks();
+					if (index < 0 || index >= int(tracks.size())) {
+						return;
+					}
+					const auto track = tracks[index];
+					_menu = base::make_unique_q<Ui::PopupMenu>(
+						this,
+						st::popupMenuWithIcons);
+					FillQueueTrackMenu(_menu.get(), _controller, track);
+					if (track.isYouTube() && PlayerYouTube()) {
+						_menu->addAction(
+							TrNow("player_start_radio"),
+							[=] { startYouTubeRadio(track); },
+							&st::menuIconSoundSelect);
+						if (!track.browseId.isEmpty()) {
+							const auto bid = track.browseId;
+							const auto artist = track.displayArtist();
+							_menu->addAction(
+								artist.isEmpty() ? TrNow("player_tab_artists") : artist,
+								[=] { openYouTubeBrowse(bid, artist); },
+								&st::menuIconProfile);
+						}
+					}
+					if (!_menu->empty()) {
+						_menu->popup(pos);
+					} else {
+						_menu = nullptr;
+					}
+				}),
+			style::margins(left, 0, right, pad20)));
+	_quickPicks = _quickPicksWrap->entity();
+	_quickPicksWrap->hide(anim::type::instant);
+
+	_recHeadingWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
+			content,
+			object_ptr<Ui::FlatLabel>(
+				content,
+				TrNow("player_recommended"),
+				st::mzMusicHeading),
+			style::margins(left, 0, right, pad8)));
+	_recHeadingWrap->hide(anim::type::instant);
+
 	// Track list (supports both Telegram AudioMsgId and unified QueueTrack).
-	_list = content->add(
-		object_ptr<TrackList>(content, TrackList::Descriptor{
-			.controller = _controller,
-			.chats = true,
-			.queueMode = true,
-			.play = [](AudioMsgId track) {
-				::Media::Player::instance()->playPause(track);
-			},
-			.playIndex = [=](int index) {
-				if (index >= 0 && index < int(_displayedLocalTracks.size())) {
-					const auto sourceName = !_detailTitle.isEmpty()
-						? _detailTitle
-						: TrNow("player_tab_tracks");
-					Engine::Instance().playList(
-						_displayedLocalTracks,
-						index,
-						sourceName,
-						false);
-				}
-			},
-			.moveRow = [=](int from, int to) {
-				if (_detailKind == DetailKind::Playlist) {
-					Library::Instance().moveTrackInPlaylist(
-						_detailKey,
-						from,
-						to);
-				}
-			},
-			.fillMenu = [=](not_null<Ui::PopupMenu*> menu, int index) {
-				fillLocalTrackMenu(menu, index);
-			},
-		}),
-		{ rowLeft, 0, rowRight, padding.bottom() });
+	_listWrap = content->add(
+		object_ptr<Ui::SlideWrap<TrackList>>(
+			content,
+			object_ptr<TrackList>(content, TrackList::Descriptor{
+				.controller = _controller,
+				.chats = true,
+				.queueMode = true,
+				.play = [](AudioMsgId track) {
+					::Media::Player::instance()->playPause(track);
+				},
+				.playIndex = [=](int index) {
+					if (index >= 0 && index < int(_displayedLocalTracks.size())) {
+						const auto sourceName = !_detailTitle.isEmpty()
+							? _detailTitle
+							: TrNow("player_tab_tracks");
+						Engine::Instance().playList(
+							_displayedLocalTracks,
+							index,
+							sourceName,
+							false);
+					}
+				},
+				.moveRow = [=](int from, int to) {
+					if (_detailKind == DetailKind::Playlist) {
+						Library::Instance().moveTrackInPlaylist(
+							_detailKey,
+							from,
+							to);
+					}
+				},
+				.fillMenu = [=](not_null<Ui::PopupMenu*> menu, int index) {
+					fillLocalTrackMenu(menu, index);
+				},
+			}),
+			style::margins(rowLeft, 0, rowRight, padding.bottom())));
+	_list = _listWrap->entity();
 
 	_ytErrorWrap = content->add(object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 		content,
@@ -2154,7 +2519,7 @@ void Music::setupContent() {
 	}, _list->lifetime());
 	_list->rowSelected(
 	) | rpl::on_next([=](int index) {
-		const auto top = _list->y() + _list->rowTop(index);
+		const auto top = _listWrap->y() + _list->rowTop(index);
 		_scroll->scrollToY(ScrollToShow(
 			_scroll->scrollTop(),
 			_scroll->height(),
@@ -2215,6 +2580,12 @@ void Music::setupUpdates() {
 }
 
 void Music::openSection(Section section) {
+	if (!_query.isEmpty()) {
+		_queryTimer.cancel();
+		_query.clear();
+		_search->clear();
+		_searchCoord.clear();
+	}
 	_section = section;
 	_detailKind = DetailKind::None;
 	_detailKey.clear();
@@ -2576,7 +2947,7 @@ void Music::showSortMenu() {
 }
 
 void Music::playDisplayedTracks(bool shuffle) {
-	if (_section == Section::Online) {
+	if (!_list->usesQueueTracks()) {
 		const auto tgTracks = collectTelegramTracks();
 		if (tgTracks.empty()) {
 			return;
@@ -3006,31 +3377,43 @@ void Music::fillLocalTrackMenu(not_null<Ui::PopupMenu*> menu, int index) {
 }
 
 void Music::refreshRailSelection() {
-	const auto selected = [&] {
-		switch (_section) {
-		case Section::Tracks: return 1;
-		case Section::Online: return 2;
-		case Section::Playlists: return 3;
-		case Section::Albums: return 4;
-		case Section::Artists: return 5;
-		case Section::Folders: return 6;
-		case Section::Recap: return 7;
-		}
-		return 1;
-	}();
+	const auto selected = (!_query.isEmpty() && _detailKind == DetailKind::None)
+		? -1
+		: [&] {
+			switch (_section) {
+			case Section::Tracks: return 1;
+			case Section::Online: return 2;
+			case Section::Playlists: return 3;
+			case Section::Albums: return 4;
+			case Section::Artists: return 5;
+			case Section::Folders: return 6;
+			case Section::Recap: return 7;
+			}
+			return 1;
+		}();
 	for (auto i = 0, count = int(_rail.size()); i != count; ++i) {
 		_rail[i]->setSelected(i == selected);
 	}
 }
 
 void Music::refreshActionRow() {
+	if (!_actionBarWrap || !_list) {
+		return;
+	}
 	const auto inDetail = (_detailKind != DetailKind::None);
-	const auto showTrackActions = (_section == Section::Tracks)
-		|| inDetail
-		|| (_section == Section::Online);
-	const auto hasTracks = (_section == Section::Online)
-		? !_list->tracks().empty()
-		: !_displayedLocalTracks.empty();
+	const auto searching = !_query.isEmpty() && !inDetail;
+	const auto isYtHome = !searching
+		&& (_section == Section::Online)
+		&& !inDetail
+		&& (_onlineSub == OnlineSub::YouTube);
+	const auto showTrackActions = !isYtHome
+		&& ((_section == Section::Tracks)
+			|| inDetail
+			|| (_section == Section::Online)
+			|| searching);
+	const auto hasTracks = _list->usesQueueTracks()
+		? !_displayedLocalTracks.empty()
+		: !_list->tracks().empty();
 
 	_backDetailBtn->setVisible(inDetail);
 	_playAllBtn->setVisible(showTrackActions && hasTracks);
@@ -3048,9 +3431,7 @@ void Music::refreshActionRow() {
 		&& (_detailKind == DetailKind::YouTubeBrowse
 			|| _detailKind == DetailKind::Playlist
 			|| _detailKind == DetailKind::Favorites));
-	const auto searching = !_query.isEmpty() && !inDetail;
 	_sortBtn->setVisible(_section == Section::Tracks && !inDetail && !searching && hasTracks);
-	_sortBtn->setText(SortLabel(Library::Instance().sort()));
 	_newPlaylistBtn->setVisible(!searching && _section == Section::Playlists && !inDetail);
 	_renamePlaylistBtn->setVisible(_detailKind == DetailKind::Playlist);
 	_deletePlaylistBtn->setVisible(_detailKind == DetailKind::Playlist);
@@ -3061,25 +3442,60 @@ void Music::refreshActionRow() {
 
 	const auto bar = _actionBarWrap->entity();
 	const auto w = bar->width();
-	auto x = 0;
-	auto anyShown = false;
-	const auto gap = st::mzPlayerRowSkip;
+	const auto h = bar->height();
+	const auto gap = style::ConvertScale(8);
+	const auto showSummary = showTrackActions && hasTracks && _hasSummary;
+
+	// Right-aligned group: [optional Download / Rename / Delete] [Play pill] [Shuffle circle] [Sort circle]
+	std::vector<ActionPill*> rightBtns;
 	for (auto *btn : {
-		_backDetailBtn,
-		_playAllBtn,
-		_shuffleBtn,
 		_downloadAllBtn,
-		_sortBtn,
-		_newPlaylistBtn,
 		_renamePlaylistBtn,
 		_deletePlaylistBtn,
-		_addFolderBtn,
+		_playAllBtn,
+		_shuffleBtn,
+		_sortBtn,
 	}) {
 		if (!btn->isHidden()) {
-			btn->moveToLeft(x, 0, w);
-			x += btn->width() + gap;
+			rightBtns.push_back(btn);
+		}
+	}
+	auto rightTotalW = 0;
+	for (auto i = 0; i != int(rightBtns.size()); ++i) {
+		rightTotalW += rightBtns[i]->width() + (i ? gap : 0);
+	}
+	auto rx = w;
+	for (auto i = int(rightBtns.size()) - 1; i >= 0; --i) {
+		auto *btn = rightBtns[i];
+		rx -= btn->width();
+		btn->moveToLeft(std::max(rx, 0), (h - btn->height()) / 2, w);
+		rx -= gap;
+	}
+
+	// Left-aligned group: Back, standalone action (New playlist / Add folder), or Summary label.
+	auto lx = 0;
+	auto anyShown = !rightBtns.empty();
+	for (auto *btn : { _backDetailBtn, _newPlaylistBtn, _addFolderBtn }) {
+		if (!btn->isHidden()) {
+			btn->moveToLeft(lx, (h - btn->height()) / 2, w);
+			lx += btn->width() + gap;
 			anyShown = true;
 		}
+	}
+	if (showSummary) {
+		const auto availW = rightBtns.empty()
+			? (w - lx)
+			: (w - lx - rightTotalW - style::ConvertScale(12));
+		if (availW >= style::ConvertScale(60)) {
+			_summary->resizeToNaturalWidth(availW);
+			_summary->moveToLeft(lx, (h - _summary->height()) / 2, w);
+			_summary->show();
+			anyShown = true;
+		} else {
+			_summary->hide();
+		}
+	} else {
+		_summary->hide();
 	}
 	_actionBarWrap->toggle(anyShown, anim::type::instant);
 }
@@ -3175,11 +3591,13 @@ void Music::refreshMultiSelectBar() {
 	_msDownloadBtn->setVisible(hasYt && PlayerYouTube());
 	const auto bar = _multiSelectWrap->entity();
 	const auto w = bar->width();
-	const auto gap = st::mzPlayerRowSkip;
+	const auto gap = style::ConvertScale(8);
+	const auto rowH = st::mzMusicSearchHeight;
 	auto x = 0;
+	auto y = 0;
 	_multiSelectCount->moveToLeft(
 		x,
-		(bar->height() - _multiSelectCount->height()) / 2,
+		y + (rowH - _multiSelectCount->height()) / 2,
 		w);
 	x += _multiSelectCount->width() + gap;
 	for (auto *btn : {
@@ -3190,9 +3608,17 @@ void Music::refreshMultiSelectBar() {
 		_msCancelBtn,
 	}) {
 		if (!btn->isHidden()) {
-			btn->moveToLeft(x, 0, w);
+			if (x > 0 && w > 0 && (x + btn->width() > w)) {
+				x = 0;
+				y += rowH + gap;
+			}
+			btn->moveToLeft(x, y + (rowH - btn->height()) / 2, w);
 			x += btn->width() + gap;
 		}
+	}
+	const auto neededH = y + rowH;
+	if (bar->height() != neededH) {
+		bar->resize(w, neededH);
 	}
 	_multiSelectWrap->toggle(true, anim::type::instant);
 }
@@ -3343,6 +3769,8 @@ void Music::refreshView() {
 
 	auto showAlbums = false;
 	auto showGroups = false;
+	auto showQuickPicks = false;
+	auto showRecHeading = false;
 	auto showList = false;
 	auto emptyNow = false;
 	qint64 totalMs = 0;
@@ -3469,10 +3897,11 @@ void Music::refreshView() {
 	} else if (isOnline && _onlineSub == OnlineSub::YouTube) {
 		if (PlayerYouTube()) {
 			std::vector<GroupList::Entry> groupEntries;
+			std::vector<QueueTrack> ytTracks;
 			for (const auto &it : _ytHomeItems) {
 				if (it.kind == SearchKind::Tracks && it.track.valid()) {
 					totalMs += std::max<qint64>(0, it.track.durationMs);
-					_displayedLocalTracks.push_back(it.track);
+					ytTracks.push_back(it.track);
 				} else if (!it.browseId.isEmpty()) {
 					_displayedSearchGroups.push_back(it);
 					groupEntries.push_back({
@@ -3490,12 +3919,30 @@ void Music::refreshView() {
 				_groups->setEntries(std::move(groupEntries));
 				showGroups = true;
 			}
-			if (!_displayedLocalTracks.empty()) {
-				_list->setQueueTracks(_displayedLocalTracks, -1);
-				showList = true;
+			if (!ytTracks.empty()) {
+				const auto total = int(ytTracks.size());
+				const auto quickPages = (total >= 28) ? 3 : (total >= 19) ? 2 : 1;
+				const auto quickCount = std::min(total, quickPages * 9);
+				std::vector<QueueTrack> quickTracks(
+					ytTracks.begin(),
+					ytTracks.begin() + quickCount);
+				const auto seedArtist = quickTracks.front().displayArtist();
+				const auto sub = seedArtist.isEmpty()
+					? TrNow("player_quick_picks_sub")
+					: JoinWithDot(TrNow("player_quick_picks_sub"), seedArtist);
+				_quickPicks->setTracks(std::move(quickTracks), sub);
+				showQuickPicks = true;
+				if (total > quickCount) {
+					_displayedLocalTracks.assign(
+						ytTracks.begin() + quickCount,
+						ytTracks.end());
+					_list->setQueueTracks(_displayedLocalTracks, -1);
+					showRecHeading = true;
+					showList = true;
+				}
 			}
-			countForSummary = int(_displayedLocalTracks.size());
-			emptyNow = !showGroups && !showList;
+			countForSummary = int(ytTracks.size());
+			emptyNow = !showGroups && !showQuickPicks && !showList;
 		} else {
 			emptyNow = false; // Consent card already shown.
 		}
@@ -3620,26 +4067,31 @@ void Music::refreshView() {
 	}
 	_albumsWrap->toggle(showAlbums, anim::type::instant);
 	_groupsWrap->toggle(showGroups, anim::type::instant);
-	_list->setVisible(showList);
+	_quickPicksWrap->toggle(showQuickPicks, anim::type::instant);
+	_recHeadingWrap->toggle(showRecHeading, anim::type::instant);
+	_listWrap->toggle(showList, anim::type::instant);
 	refreshPeers();
-	refreshActionRow();
 	refreshTexts();
 
-	if (showList) {
-		_summary->setText(FormatSummaryLine(countForSummary, totalMs));
-		_summary->show();
-	} else {
-		_summary->hide();
-	}
 	const auto isYtBrowse = isOnline && (_detailKind == DetailKind::YouTubeBrowse);
 	const auto isYtHome = isOnline
 		&& (_detailKind == DetailKind::None)
 		&& (_onlineSub == OnlineSub::YouTube)
 		&& PlayerYouTube();
+	const auto showHeading = !showYtConsent
+		&& !(_section == Section::Tracks && !inDetail && !searching && showList);
+	_headingWrap->toggle(showHeading, anim::type::instant);
+
+	_hasSummary = (showList && !isYtHome);
+	if (_hasSummary) {
+		_summary->setText(FormatSummaryLine(countForSummary, totalMs));
+	}
+	refreshActionRow();
+
 	QString ytPageError;
 	if (!searching && isYtBrowse && !showList && !showGroups && !_browseError.isEmpty()) {
 		ytPageError = _browseError;
-	} else if (!searching && isYtHome && !showList && !showGroups && !_ytHomeError.isEmpty()) {
+	} else if (!searching && isYtHome && !showQuickPicks && !showList && !showGroups && !_ytHomeError.isEmpty()) {
 		ytPageError = _ytHomeError;
 	}
 	if (!ytPageError.isEmpty()) {
@@ -3719,7 +4171,7 @@ void Music::refreshTexts() {
 		break;
 	case Section::Online:
 		_heading->setText((_onlineSub == OnlineSub::YouTube)
-			? TrNow("player_yt_home")
+			? TrNow("player_quick_picks")
 			: (_onlineSub == OnlineSub::Saved)
 			? TrNow("player_saved")
 			: (_onlineSub == OnlineSub::Downloads)
@@ -3824,7 +4276,7 @@ void Music::keyPressEvent(QKeyEvent *e) {
 		}
 		return;
 	}
-	if (e->key() == Qt::Key_Down && _list->isVisible() && _list->itemCount() > 0) {
+	if (e->key() == Qt::Key_Down && _listWrap->toggled() && _list->itemCount() > 0) {
 		_list->setFocus();
 	} else {
 		e->ignore();

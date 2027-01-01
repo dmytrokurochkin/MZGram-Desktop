@@ -83,6 +83,10 @@ struct GlyphPath {
 		"M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" };
 	case Glyph::VolumeOff: return {
 		"M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9.5l5 5M21 9.5l-5 5" };
+	case Glyph::Sort: return { "M4 7h16M4 12h16M4 17h16" };
+	case Glyph::Refresh: return {
+		"M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4" };
+	case Glyph::Back: return { "M15 6l-6 6 6 6" };
 	}
 	Unexpected("Glyph in PathFor.");
 }

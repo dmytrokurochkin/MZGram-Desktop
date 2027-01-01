@@ -103,6 +103,7 @@ private:
 	class DownloadsQueueCard;
 	class GroupList;
 	class PeerGrid;
+	class QuickPicksGrid;
 	class RailButton;
 	class RecapCard;
 
@@ -211,8 +212,9 @@ private:
 	ActionPill *_sourceBtn = nullptr;
 	Ui::SlideWrap<Ui::FlatLabel> *_searchNoticeWrap = nullptr;
 
-	// Detail header & action bar (Back / Play / Shuffle / Sort / Edit / Add).
+	// Detail header & action bar (single row: summary left, Play/Shuffle/Sort right).
 	Ui::SlideWrap<Ui::RpWidget> *_actionBarWrap = nullptr;
+	Ui::FlatLabel *_summary = nullptr;
 	ActionPill *_backDetailBtn = nullptr;
 	ActionPill *_playAllBtn = nullptr;
 	ActionPill *_shuffleBtn = nullptr;
@@ -222,6 +224,11 @@ private:
 	ActionPill *_renamePlaylistBtn = nullptr;
 	ActionPill *_deletePlaylistBtn = nullptr;
 	ActionPill *_addFolderBtn = nullptr;
+
+	// Online YouTube Home: Quick picks 9-card grid + Recommended heading.
+	Ui::SlideWrap<QuickPicksGrid> *_quickPicksWrap = nullptr;
+	QuickPicksGrid *_quickPicks = nullptr;
+	Ui::SlideWrap<Ui::FlatLabel> *_recHeadingWrap = nullptr;
 
 	// Background YouTube download queue card.
 	Ui::SlideWrap<DownloadsQueueCard> *_downloadsCardWrap = nullptr;
@@ -247,12 +254,13 @@ private:
 
 	Ui::SlideWrap<Ui::VerticalLayout> *_peersWrap = nullptr;
 	PeerGrid *_peers = nullptr;
+	Ui::SlideWrap<Ui::FlatLabel> *_headingWrap = nullptr;
 	Ui::FlatLabel *_heading = nullptr;
-	Ui::FlatLabel *_summary = nullptr;
 	Ui::SlideWrap<AlbumGrid> *_albumsWrap = nullptr;
 	AlbumGrid *_albums = nullptr;
 	Ui::SlideWrap<GroupList> *_groupsWrap = nullptr;
 	GroupList *_groups = nullptr;
+	Ui::SlideWrap<TrackList> *_listWrap = nullptr;
 	TrackList *_list = nullptr;
 	Ui::SlideWrap<Ui::RpWidget> *_ytErrorWrap = nullptr;
 	Ui::FlatLabel *_ytErrorLabel = nullptr;
@@ -275,6 +283,7 @@ private:
 	std::vector<SearchItem> _ytHomeItems;
 	bool _ytHomeLoading = false;
 	bool _ytHomeLoaded = false;
+	bool _hasSummary = false;
 	bool _ytConsentDismissed = false;
 	QString _ytHomeError;
 

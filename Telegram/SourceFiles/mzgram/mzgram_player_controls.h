@@ -40,6 +40,9 @@ enum class Glyph {
 	Info,
 	Volume,
 	VolumeOff,
+	Sort,
+	Refresh,
+	Back,
 };
 void PaintGlyph(QPainter &p, Glyph glyph, QRectF rect, QColor color);
 
