@@ -447,20 +447,20 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 			ctx->afterPos = -1;
 			ctx->secondSeekSent = false;
 			ctx->stageStart = crl::now();
-			ctx->server->setDelayMs(80);
-			::Media::Player::instance()->finishSeeking(kSong, 45.0 / 60.0, 45000);
+			ctx->server->setDelayMs(250);
+			::Media::Player::instance()->finishSeeking(kSong, 48.0 / 60.0, 48000);
 		},
 		.until = [=] {
 			if (!ctx->secondSeekSent && crl::now() - ctx->stageStart >= 40) {
 				ctx->secondSeekSent = true;
-				::Media::Player::instance()->finishSeeking(kSong, 20.0 / 60.0, 20000);
+				::Media::Player::instance()->finishSeeking(kSong, 22.0 / 60.0, 22000);
 				return false;
 			}
 			if (!ctx->secondSeekSent) {
 				return false;
 			}
 			const auto pos = CurrentPosMs();
-			if (IsCurrentlyPlaying() && pos >= 18000 && pos <= 28000) {
+			if (IsCurrentlyPlaying() && pos >= 20000 && pos <= 30000) {
 				if (ctx->firstPos < 0) {
 					ctx->firstPos = pos;
 				} else if (pos >= ctx->firstPos + 350) {

@@ -180,20 +180,30 @@ void HttpRangeLoader::handleReply(
 		reply->deleteLater();
 	});
 	const auto activeIt = _active.find(requestedOffset);
-	if (activeIt != _active.end() && activeIt->second == reply) {
-		_active.erase(activeIt);
+	if (activeIt == _active.end() || activeIt->second != reply) {
+		// Canceled, superseded, or aborted during URL refresh: ignore.
+		return;
 	}
+	_active.erase(activeIt);
 	if (_stopped || _failed) {
 		return;
 	}
 	const auto status = reply->attribute(
 		QNetworkRequest::HttpStatusCodeAttribute).toInt();
-	if ((status == 403 || status == 410) && _refresher && !_refreshedOnce) {
-		if (!ranges::contains(_waitingAfterRefresh, requestedOffset)) {
-			_waitingAfterRefresh.push_back(requestedOffset);
+	if ((status == 403 || status == 410) && _refresher) {
+		if (_refreshing) {
+			if (!ranges::contains(_waitingAfterRefresh, requestedOffset)) {
+				_waitingAfterRefresh.push_back(requestedOffset);
+			}
+			return;
 		}
-		refreshUrlAndRetry();
-		return;
+		if (!_refreshedOnce) {
+			if (!ranges::contains(_waitingAfterRefresh, requestedOffset)) {
+				_waitingAfterRefresh.push_back(requestedOffset);
+			}
+			refreshUrlAndRetry();
+			return;
+		}
 	}
 	if (reply->error() != QNetworkReply::NoError
 		|| (status != 200 && status != 206)) {
@@ -206,6 +216,7 @@ void HttpRangeLoader::handleReply(
 		return;
 	}
 	_firstChunkDone = true;
+	_refreshedOnce = false;
 
 	// If the server returned 200 instead of 206, slice from rangeStart.
 	const auto baseOffset = (status == 200) ? int64(0) : rangeStart;
@@ -263,7 +274,10 @@ void HttpRangeLoader::refreshUrlAndRetry() {
 	_refresher([=](QString newUrl, int64 newSize) {
 		crl::on_main(guard, [=] {
 			_refreshing = false;
-			if (_stopped || _failed || newUrl.isEmpty()) {
+			if (_stopped || _failed) {
+				return;
+			}
+			if (newUrl.isEmpty()) {
 				fail();
 				return;
 			}
@@ -273,7 +287,7 @@ void HttpRangeLoader::refreshUrlAndRetry() {
 			}
 			const auto pending = base::take(_waitingAfterRefresh);
 			for (const auto off : pending) {
-				loadFromNetwork(off);
+				loadOnMain(off);
 			}
 		});
 	});
