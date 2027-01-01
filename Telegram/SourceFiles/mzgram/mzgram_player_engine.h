@@ -14,11 +14,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_audio_msg_id.h"
 #include "mzgram/mzgram_player_queue_rules.h"
 
+#include <QtCore/QPointer>
 #include <QtGui/QImage>
 
 #include <memory>
 #include <optional>
 #include <vector>
+
+class QNetworkAccessManager;
+class QNetworkReply;
 
 namespace Main {
 class Session;
@@ -178,6 +182,8 @@ private:
 	std::optional<QueueTrack> _activeExternalTrack;
 	QImage _activeExternalCover;
 	QString _activeExternalLyrics;
+	std::shared_ptr<QNetworkAccessManager> _coverNetwork;
+	QPointer<QNetworkReply> _activeCoverReply;
 
 	base::flat_map<QString, AudioMsgId> _telegramTracks;
 	base::flat_set<not_null<Main::Session*>> _sessions;

@@ -145,6 +145,12 @@ public:
 		QRect rect,
 		int radius,
 		const Scheme *scheme = nullptr);
+	void paintRemoteCover(
+		QPainter &p,
+		const QString &coverUrl,
+		QRect rect,
+		int radius,
+		const Scheme *scheme = nullptr);
 
 private:
 	struct Entry {

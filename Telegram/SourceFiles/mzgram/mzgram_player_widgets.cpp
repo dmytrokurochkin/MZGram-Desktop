@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_library.h"
+#include "mzgram/mzgram_player_youtube.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_track_info.h"
 #include "storage/localimageloader.h"
@@ -798,6 +799,10 @@ CoverCache::CoverCache(Fn<void()> repaint) : _repaint(std::move(repaint)) {
 	) | rpl::on_next([=](const QString &) {
 		_repaint();
 	}, _lifetime);
+	YouTubeClient::Instance().thumbnailLoaded(
+	) | rpl::on_next([=](const QString &) {
+		_repaint();
+	}, _lifetime);
 }
 
 CoverCache::~CoverCache() = default;
@@ -919,6 +924,24 @@ void CoverCache::paintLocalCover(
 	PaintNoCover(p, rect, radius, scheme);
 }
 
+void CoverCache::paintRemoteCover(
+		QPainter &p,
+		const QString &coverUrl,
+		QRect rect,
+		int radius,
+		const Scheme *scheme) {
+	if (!coverUrl.isEmpty()) {
+		const auto img = YouTubeClient::Instance().thumbnailFor(coverUrl);
+		if (!img.isNull()) {
+			p.drawImage(
+				rect.topLeft(),
+				PrepareCover(img, rect.width(), radius));
+			return;
+		}
+	}
+	PaintNoCover(p, rect, radius, scheme);
+}
+
 void CoverCache::paintQueueTrack(
 		QPainter &p,
 		const QueueTrack &track,
@@ -948,6 +971,15 @@ void CoverCache::paintQueueTrack(
 			p.drawImage(
 				rect.topLeft(),
 				PrepareCover(cover, rect.width(), radius));
+			return;
+		}
+	}
+	if (!track.coverUrl.isEmpty()) {
+		const auto img = YouTubeClient::Instance().thumbnailFor(track.coverUrl);
+		if (!img.isNull()) {
+			p.drawImage(
+				rect.topLeft(),
+				PrepareCover(img, rect.width(), radius));
 			return;
 		}
 	}

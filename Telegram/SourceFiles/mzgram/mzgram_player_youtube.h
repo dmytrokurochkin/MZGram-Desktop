@@ -8,15 +8,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/flat_map.h"
+#include "base/flat_set.h"
 #include "base/weak_ptr.h"
 #include "mzgram/mzgram_player_youtube_rules.h"
 
+#include <QtCore/QPointer>
 #include <QtCore/QString>
+#include <QtGui/QImage>
 
+#include <deque>
 #include <memory>
 #include <vector>
 
 class QNetworkAccessManager;
+class QNetworkReply;
 
 namespace MZGram::Player {
 
@@ -69,6 +74,16 @@ public:
 	// Cached home items for instant 0ms hydration.
 	[[nodiscard]] std::vector<SearchItem> loadCachedHome() const;
 
+	// Small square thumbnail cache for visible list rows, album cards, and
+	// search results. Bounded in memory and concurrency; zero network requests
+	// when PlayerYouTube() is off or in UI scenes (unless demo cover set).
+	[[nodiscard]] QImage thumbnailFor(const QString &coverUrl);
+	[[nodiscard]] rpl::producer<QString> thumbnailLoaded() const {
+		return _thumbLoaded.events();
+	}
+	void setDemoThumbnail(const QString &coverUrl, QImage image);
+	void clearDemoThumbnails();
+
 private:
 	struct CachedStream {
 		YouTubeStream stream;
@@ -95,6 +110,7 @@ private:
 		Fn<void(YouTubeStream)> done,
 		Fn<void(QString)> fail);
 	void saveHomeCache(const std::vector<SearchItem> &items) const;
+	void pumpThumbnailQueue();
 
 	std::shared_ptr<QNetworkAccessManager> _network;
 	QString _visitorData;
@@ -102,6 +118,14 @@ private:
 	std::vector<Fn<void(QString)>> _visitorWaiters;
 	base::flat_map<QString, CachedStream> _streamCache;
 	bool _attachedToEngine = false;
+
+	base::flat_map<QString, QImage> _thumbCache;
+	std::deque<QString> _thumbOrder;
+	base::flat_set<QString> _thumbMissing;
+	std::deque<QString> _thumbQueue;
+	base::flat_map<QString, QPointer<QNetworkReply>> _thumbActive;
+	base::flat_map<QString, QImage> _demoThumbs;
+	rpl::event_stream<QString> _thumbLoaded;
 
 };
 

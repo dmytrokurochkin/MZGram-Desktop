@@ -413,11 +413,25 @@ protected:
 				rect.y() + pad,
 				_coverSide,
 				_coverSide);
-			_covers.paintLocalCover(
-				p,
-				album.coverTrackId,
-				coverRect,
-				st::mzPlayerRowCoverRadius);
+			if (!album.coverTrackId.isEmpty()) {
+				_covers.paintLocalCover(
+					p,
+					album.coverTrackId,
+					coverRect,
+					st::mzPlayerRowCoverRadius);
+			} else if (!album.coverUrl.isEmpty()) {
+				_covers.paintRemoteCover(
+					p,
+					album.coverUrl,
+					coverRect,
+					st::mzPlayerRowCoverRadius);
+			} else {
+				_covers.paintLocalCover(
+					p,
+					QString(),
+					coverRect,
+					st::mzPlayerRowCoverRadius);
+			}
 			const auto textTop = coverRect.bottom() + pad;
 			const auto textW = rect.width() - 2 * pad;
 			p.setFont(st::semiboldFont);
@@ -514,6 +528,7 @@ public:
 		QString subtitle;
 		QString trailing;
 		QString coverTrackId;
+		QString coverUrl;
 		const style::icon *icon = nullptr;
 		bool removableFolder = false;
 		bool customPlaylist = false;
@@ -578,6 +593,12 @@ protected:
 				_covers.paintLocalCover(
 					p,
 					entry.coverTrackId,
+					iconRect,
+					st::mzPlayerCoverRadius);
+			} else if (!entry.coverUrl.isEmpty()) {
+				_covers.paintRemoteCover(
+					p,
+					entry.coverUrl,
 					iconRect,
 					st::mzPlayerCoverRadius);
 			} else {
@@ -2333,6 +2354,7 @@ void Music::runUnifiedSearch() {
 			it.id = u"local_artist:"_q + a.key;
 			it.browseId = a.key;
 			it.title = a.title;
+			it.track.id = a.coverTrackId;
 			it.sourceLabel = TrNow("player_source_local");
 			localItems.push_back(std::move(it));
 		}
@@ -2344,6 +2366,7 @@ void Music::runUnifiedSearch() {
 			it.browseId = al.key;
 			it.title = al.title;
 			it.artist = al.subtitle;
+			it.track.id = al.coverTrackId;
 			it.sourceLabel = TrNow("player_source_local");
 			localItems.push_back(std::move(it));
 		}
@@ -3251,6 +3274,10 @@ void Music::refreshView() {
 							? TrNow("player_tab_albums")
 							: TrNow("player_tab_artists")),
 					.trailing = mixedSources ? item.sourceLabel : QString(),
+					.coverTrackId = (item.source == TrackSource::Local)
+						? item.track.id
+						: QString(),
+					.coverUrl = item.coverUrl,
 					.icon = (item.kind == SearchKind::Albums)
 						? &st::menuIconSoundOn
 						: &st::menuIconProfile,
@@ -3298,6 +3325,7 @@ void Music::refreshView() {
 						.key = it.id,
 						.title = it.title,
 						.subtitle = JoinWithDot(it.artist, label),
+						.coverUrl = it.coverUrl,
 						.icon = (it.kind == SearchKind::Artists)
 							? &st::menuIconProfile
 							: &st::menuIconSoundOn,
@@ -3348,6 +3376,7 @@ void Music::refreshView() {
 						.key = it.id,
 						.title = it.title,
 						.subtitle = it.artist,
+						.coverUrl = it.coverUrl,
 						.icon = (it.kind == SearchKind::Artists)
 							? &st::menuIconProfile
 							: &st::menuIconSoundOn,

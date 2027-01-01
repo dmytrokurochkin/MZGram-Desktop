@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_http_loader.h"
+#include "ui/image/image_prepare.h"
 
 #include <crl/crl_async.h>
 #include <crl/crl_on_main.h>
@@ -36,6 +37,12 @@ constexpr auto kRequestTimeoutMs = 15000;
 constexpr auto kStreamCacheTtlMs = crl::time(10 * 60 * 1000);
 constexpr auto kMaxStreamCacheEntries = 16;
 constexpr auto kHomeCacheTtlSec = qint64(6 * 3600);
+constexpr auto kThumbSide = 144;
+constexpr auto kMaxThumbCache = 300;
+constexpr auto kMaxThumbConcurrent = 4;
+constexpr auto kMaxThumbQueue = 32;
+constexpr auto kThumbTimeoutMs = 10000;
+constexpr auto kMaxThumbBytes = 2 * 1024 * 1024;
 
 const char kUaWeb[] =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -104,6 +111,46 @@ std::unique_ptr<YouTubeClient> SingleYouTube;
 	return QString();
 }
 
+[[nodiscard]] QString SmallThumbRequestUrl(const QString &url) {
+	if (!url.contains(u"googleusercontent.com"_q, Qt::CaseInsensitive)
+		&& !url.contains(u"ggpht.com"_q, Qt::CaseInsensitive)) {
+		return url;
+	}
+	const auto eq = url.lastIndexOf('=');
+	if (eq > 0 && url.mid(eq + 1).startsWith('w')) {
+		return url.left(eq + 1) + u"w180-h180-l90-rj"_q;
+	}
+	return url;
+}
+
+[[nodiscard]] QImage DecodeSmallSquareThumb(const QByteArray &bytes) {
+	if (bytes.isEmpty() || bytes.size() > kMaxThumbBytes) {
+		return QImage();
+	}
+	auto img = Images::Read({ .content = bytes }).image;
+	const auto side = std::min(img.width(), img.height());
+	if (side <= 0) {
+		return QImage();
+	}
+	if (img.width() != img.height()) {
+		img = img.copy(
+			(img.width() - side) / 2,
+			(img.height() - side) / 2,
+			side,
+			side);
+	}
+	if (side > kThumbSide) {
+		img = img.scaled(
+			kThumbSide,
+			kThumbSide,
+			Qt::IgnoreAspectRatio,
+			Qt::SmoothTransformation);
+	}
+	img.setDevicePixelRatio(1.);
+	return std::move(img).convertToFormat(
+		QImage::Format_ARGB32_Premultiplied);
+}
+
 } // namespace
 
 YouTubeClient &YouTubeClient::Instance() {
@@ -121,7 +168,16 @@ YouTubeClient::YouTubeClient()
 : _network(std::make_shared<QNetworkAccessManager>()) {
 }
 
-YouTubeClient::~YouTubeClient() = default;
+YouTubeClient::~YouTubeClient() {
+	for (auto &[url, rep] : base::take(_thumbActive)) {
+		if (rep) {
+			rep->disconnect();
+			rep->abort();
+			rep->deleteLater();
+		}
+	}
+	_thumbQueue.clear();
+}
 
 void YouTubeClient::attachToEngine() {
 	if (_attachedToEngine) {
@@ -720,6 +776,117 @@ std::vector<SearchItem> YouTubeClient::loadCachedHome() const {
 		}
 	}
 	return out;
+}
+
+QImage YouTubeClient::thumbnailFor(const QString &coverUrl) {
+	if (coverUrl.isEmpty()) {
+		return QImage();
+	}
+	if (const auto it = _demoThumbs.find(coverUrl); it != _demoThumbs.end()) {
+		return it->second;
+	}
+	if (const auto it = _thumbCache.find(coverUrl); it != _thumbCache.end()) {
+		return it->second;
+	}
+	if (_thumbMissing.contains(coverUrl) || _thumbActive.contains(coverUrl)) {
+		return QImage();
+	}
+	if (!PlayerYouTube() || !qEnvironmentVariableIsEmpty("MZGRAM_SCENES")) {
+		return QImage();
+	}
+	const auto existing = std::find(
+		_thumbQueue.begin(),
+		_thumbQueue.end(),
+		coverUrl);
+	if (existing == _thumbQueue.end()) {
+		_thumbQueue.push_front(coverUrl);
+		while (int(_thumbQueue.size()) > kMaxThumbQueue) {
+			_thumbQueue.pop_back();
+		}
+	}
+	pumpThumbnailQueue();
+	return QImage();
+}
+
+void YouTubeClient::pumpThumbnailQueue() {
+	if (!PlayerYouTube() || !qEnvironmentVariableIsEmpty("MZGRAM_SCENES")) {
+		_thumbQueue.clear();
+		return;
+	}
+	while (int(_thumbActive.size()) < kMaxThumbConcurrent
+		&& !_thumbQueue.empty()) {
+		const auto url = _thumbQueue.front();
+		_thumbQueue.pop_front();
+		if (url.isEmpty()
+			|| _thumbCache.contains(url)
+			|| _thumbMissing.contains(url)
+			|| _thumbActive.contains(url)) {
+			continue;
+		}
+		QNetworkRequest req{ QUrl(SmallThumbRequestUrl(url)) };
+		req.setAttribute(
+			QNetworkRequest::RedirectPolicyAttribute,
+			QNetworkRequest::NoLessSafeRedirectPolicy);
+		req.setTransferTimeout(kThumbTimeoutMs);
+		auto *reply = _network->get(req);
+		const auto guarded = QPointer<QNetworkReply>(reply);
+		_thumbActive.emplace(url, guarded);
+		const auto weak = base::make_weak(this);
+		QObject::connect(
+			reply,
+			&QNetworkReply::finished,
+			reply,
+			crl::guard(this, [=] {
+				if (!guarded) {
+					return;
+				}
+				const auto cleanup = gsl::finally([&] {
+					guarded->deleteLater();
+				});
+				_thumbActive.remove(url);
+				if (guarded->error() != QNetworkReply::NoError) {
+					_thumbMissing.emplace(url);
+					pumpThumbnailQueue();
+					return;
+				}
+				const auto bytes = guarded->readAll();
+				pumpThumbnailQueue();
+				if (bytes.isEmpty() || bytes.size() > kMaxThumbBytes) {
+					_thumbMissing.emplace(url);
+					return;
+				}
+				crl::async([=] {
+					auto img = DecodeSmallSquareThumb(bytes);
+					crl::on_main(weak, [=, img = std::move(img)]() mutable {
+						if (img.isNull()) {
+							_thumbMissing.emplace(url);
+							return;
+						}
+						if (!_thumbCache.contains(url)) {
+							while (int(_thumbOrder.size()) >= kMaxThumbCache) {
+								_thumbCache.remove(_thumbOrder.front());
+								_thumbOrder.pop_front();
+							}
+							_thumbOrder.push_back(url);
+						}
+						_thumbCache[url] = std::move(img);
+						_thumbLoaded.fire_copy(url);
+					});
+				});
+			}));
+	}
+}
+
+void YouTubeClient::setDemoThumbnail(const QString &coverUrl, QImage image) {
+	if (coverUrl.isEmpty() || image.isNull()) {
+		return;
+	}
+	_demoThumbs[coverUrl] = std::move(image);
+	_thumbLoaded.fire_copy(coverUrl);
+}
+
+void YouTubeClient::clearDemoThumbnails() {
+	_demoThumbs.clear();
 }
 
 } // namespace MZGram::Player

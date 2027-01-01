@@ -58,6 +58,7 @@ struct MusicGroup {
 	QString title;
 	QString subtitle;
 	QString coverTrackId;
+	QString coverUrl;
 	std::vector<LocalTrack> tracks;
 	qint64 totalDurationMs = 0;
 };

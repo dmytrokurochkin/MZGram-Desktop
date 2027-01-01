@@ -180,7 +180,7 @@ private:
 					weak->abort();
 					return;
 				}
-				if (path == u"/cover.png"_q) {
+				if (path.startsWith(u"/cover.png"_q)) {
 					++_coverRequests;
 					QByteArray resp;
 					resp += "HTTP/1.1 200 OK\r\n";
@@ -584,6 +584,43 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 				.arg(Engine::Instance().currentExternalCover().isNull() ? 1 : 0)
 				.arg(ctx->server ? ctx->server->coverRequests() : -1);
 		},
+	});
+
+	runner->add({
+		.name = u"thumbnail_cache_consent_and_load"_q,
+		.run = [=] {
+			const auto thumbUrl = u"http://127.0.0.1:%1/cover.png?thumb=1"_q.arg(ctx->server->port());
+			const auto beforeReqs = ctx->server->coverRequests();
+			// Without YouTube consent: zero requests must be made.
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(false);
+			const auto denied = YouTubeClient::Instance().thumbnailFor(thumbUrl);
+			if (!denied.isNull() || ctx->server->coverRequests() != beforeReqs) {
+				Fail(u"thumb_without_consent"_q, u"requested thumbnail while YouTube disabled"_q);
+				return;
+			}
+			// With consent: thumbnail loads, caches, and does not re-request.
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			[[maybe_unused]] const auto pending = YouTubeClient::Instance().thumbnailFor(thumbUrl);
+		},
+		.until = [=] {
+			const auto thumbUrl = u"http://127.0.0.1:%1/cover.png?thumb=1"_q.arg(ctx->server->port());
+			return !YouTubeClient::Instance().thumbnailFor(thumbUrl).isNull();
+		},
+		.then = [=] {
+			const auto thumbUrl = u"http://127.0.0.1:%1/cover.png?thumb=1"_q.arg(ctx->server->port());
+			const auto reqsBefore = ctx->server->coverRequests();
+			const auto cached = YouTubeClient::Instance().thumbnailFor(thumbUrl);
+			const auto reqsAfter = ctx->server->coverRequests();
+			LOG(("TEST_RESULT: PASS thumbnail_cache size=%1x%2 reqs=%3->%4")
+				.arg(cached.width())
+				.arg(cached.height())
+				.arg(reqsBefore)
+				.arg(reqsAfter));
+			if (cached.isNull() || cached.width() > 144 || reqsAfter != reqsBefore) {
+				Fail(u"thumb_cache_check"_q, u"unexpected cached thumbnail state"_q);
+			}
+		},
+		.timeout = crl::time(6000),
 	});
 
 	runner->add({

@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_document.h"
 #include "media/streaming/media_streaming_loader_local.h"
 #include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_ffmpeg.h"
 #include "mzgram/mzgram_player_stats.h"
@@ -99,16 +100,6 @@ std::unique_ptr<Engine> SingleEngine;
 		QImage::Format_ARGB32_Premultiplied);
 }
 
-[[nodiscard]] std::shared_ptr<QNetworkAccessManager> SharedCoverNetwork() {
-	static auto weak = std::weak_ptr<QNetworkAccessManager>();
-	auto result = weak.lock();
-	if (!result) {
-		result = std::make_shared<QNetworkAccessManager>();
-		weak = result;
-	}
-	return result;
-}
-
 } // namespace
 
 Engine &Engine::Instance() {
@@ -133,7 +124,15 @@ Engine::Engine()
 : _saveTimer([=] { saveStateNow(); }) {
 }
 
-Engine::~Engine() = default;
+Engine::~Engine() {
+	if (_activeCoverReply) {
+		_activeCoverReply->disconnect();
+		_activeCoverReply->abort();
+		_activeCoverReply->deleteLater();
+		_activeCoverReply = nullptr;
+	}
+	_coverNetwork.reset();
+}
 
 void Engine::ensureSubscribed() {
 	if (_subscribed || !Core::IsAppLaunched()) {
@@ -434,6 +433,12 @@ void Engine::clearQueue() {
 	_activeExternalTrack = std::nullopt;
 	_activeExternalCover = QImage();
 	_activeExternalLyrics.clear();
+	if (_activeCoverReply) {
+		_activeCoverReply->disconnect();
+		_activeCoverReply->abort();
+		_activeCoverReply->deleteLater();
+		_activeCoverReply = nullptr;
+	}
 	::Media::Player::instance()->stopAndClose();
 	_queueChanges.fire({});
 	saveStateNow();
@@ -804,27 +809,57 @@ void Engine::probeExternalMetadataAsync(
 		return;
 	}
 	if (!track.coverUrl.isEmpty()) {
-		const auto net = SharedCoverNetwork();
+		if (track.isYouTube() && !PlayerYouTube()) {
+			return;
+		}
+		if (_activeCoverReply) {
+			_activeCoverReply->disconnect();
+			_activeCoverReply->abort();
+			_activeCoverReply->deleteLater();
+			_activeCoverReply = nullptr;
+		}
+		if (!_coverNetwork) {
+			_coverNetwork = std::make_shared<QNetworkAccessManager>();
+		}
 		QNetworkRequest req{ QUrl(track.coverUrl) };
+		req.setAttribute(
+			QNetworkRequest::RedirectPolicyAttribute,
+			QNetworkRequest::NoLessSafeRedirectPolicy);
 		req.setTransferTimeout(12000);
-		auto *reply = net->get(req);
-		QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
-			const auto guard = gsl::finally([&] { reply->deleteLater(); });
-			if (reply->error() != QNetworkReply::NoError) {
-				return;
-			}
-			const auto bytes = reply->readAll();
-			crl::async([=] {
-				auto cover = DecodeSquareCover(bytes);
-				crl::on_main(weak, [=, cover = std::move(cover)]() mutable {
-					if (id != _activeExternalId || cover.isNull()) {
-						return;
-					}
-					_activeExternalCover = std::move(cover);
-					_metadataChanges.fire({});
+		auto *reply = _coverNetwork->get(req);
+		_activeCoverReply = reply;
+		const auto guarded = QPointer<QNetworkReply>(reply);
+		QObject::connect(
+			reply,
+			&QNetworkReply::finished,
+			reply,
+			crl::guard(this, [=] {
+				if (!guarded) {
+					return;
+				}
+				const auto guard = gsl::finally([&] { guarded->deleteLater(); });
+				if (_activeCoverReply == guarded) {
+					_activeCoverReply = nullptr;
+				}
+				if (id != _activeExternalId
+					|| guarded->error() != QNetworkReply::NoError) {
+					return;
+				}
+				const auto bytes = guarded->readAll();
+				if (bytes.isEmpty()) {
+					return;
+				}
+				crl::async([=] {
+					auto cover = DecodeSquareCover(bytes);
+					crl::on_main(weak, [=, cover = std::move(cover)]() mutable {
+						if (id != _activeExternalId || cover.isNull()) {
+							return;
+						}
+						_activeExternalCover = std::move(cover);
+						_metadataChanges.fire({});
+					});
 				});
-			});
-		});
+			}));
 	}
 }
 
