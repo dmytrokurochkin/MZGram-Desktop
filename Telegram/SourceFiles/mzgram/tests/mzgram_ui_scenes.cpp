@@ -1286,7 +1286,7 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 				locAlbum.title = u"Synth Horizons"_q;
 				locAlbum.artist = u"Neon Pulse"_q;
 				locAlbum.track.id = lib.tracks()[2].id;
-				locAlbum.sourceLabel = u"Local"_q;
+				locAlbum.sourceLabel = MZGram::TrNow("player_source_local");
 				localItems.push_back(std::move(locAlbum));
 
 				SearchItem locTrack;
@@ -1296,7 +1296,7 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 				locTrack.title = lib.tracks()[2].title;
 				locTrack.artist = lib.tracks()[2].artist;
 				locTrack.durationMs = lib.tracks()[2].durationMs;
-				locTrack.sourceLabel = u"Local"_q;
+				locTrack.sourceLabel = MZGram::TrNow("player_source_local");
 				locTrack.track = lib.tracks()[2].toQueueTrack();
 				localItems.push_back(std::move(locTrack));
 			}

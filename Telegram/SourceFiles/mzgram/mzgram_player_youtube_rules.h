@@ -93,6 +93,10 @@ struct YouTubeBrowsePage {
 	bool preferMp4,
 	const QString &userAgent);
 
+// When to ask for a small cover again after that many failures in a row.
+// A cover that isn't there or can't be read is not asked for again: -1.
+[[nodiscard]] qint64 ThumbRetryDelayMs(int failures, bool permanent);
+
 // Disk cache LRU eviction (pure, testable).
 struct CacheFileEntry {
 	QString path;

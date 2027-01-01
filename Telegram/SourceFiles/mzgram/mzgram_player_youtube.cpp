@@ -165,7 +165,12 @@ void YouTubeClient::Shutdown() {
 }
 
 YouTubeClient::YouTubeClient()
-: _network(std::make_shared<QNetworkAccessManager>()) {
+: _network(std::make_shared<QNetworkAccessManager>())
+, _thumbRetryTimer([=] {
+	// Whoever shows the covers repaints and asks for the missing ones.
+	scheduleThumbnailRetry();
+	_thumbLoaded.fire(QString());
+}) {
 }
 
 YouTubeClient::~YouTubeClient() {
@@ -794,7 +799,7 @@ QImage YouTubeClient::thumbnailFor(const QString &coverUrl) {
 	if (const auto it = _thumbCache.find(coverUrl); it != _thumbCache.end()) {
 		return it->second;
 	}
-	if (_thumbMissing.contains(coverUrl) || _thumbActive.contains(coverUrl)) {
+	if (_thumbActive.contains(coverUrl) || thumbnailWaitsForRetry(coverUrl)) {
 		return QImage();
 	}
 	if (!PlayerYouTube() || !qEnvironmentVariableIsEmpty("MZGRAM_SCENES")) {
@@ -825,8 +830,8 @@ void YouTubeClient::pumpThumbnailQueue() {
 		_thumbQueue.pop_front();
 		if (url.isEmpty()
 			|| _thumbCache.contains(url)
-			|| _thumbMissing.contains(url)
-			|| _thumbActive.contains(url)) {
+			|| _thumbActive.contains(url)
+			|| thumbnailWaitsForRetry(url)) {
 			continue;
 		}
 		QNetworkRequest req{ QUrl(SmallThumbRequestUrl(url)) };
@@ -851,23 +856,28 @@ void YouTubeClient::pumpThumbnailQueue() {
 				});
 				_thumbActive.remove(url);
 				if (guarded->error() != QNetworkReply::NoError) {
-					_thumbMissing.emplace(url);
+					const auto error = guarded->error();
+					thumbnailFailed(
+						url,
+						(error == QNetworkReply::ContentNotFoundError)
+							|| (error == QNetworkReply::ContentGoneError));
 					pumpThumbnailQueue();
 					return;
 				}
 				const auto bytes = guarded->readAll();
 				pumpThumbnailQueue();
 				if (bytes.isEmpty() || bytes.size() > kMaxThumbBytes) {
-					_thumbMissing.emplace(url);
+					thumbnailFailed(url, !bytes.isEmpty());
 					return;
 				}
 				crl::async([=] {
 					auto img = DecodeSmallSquareThumb(bytes);
 					crl::on_main(weak, [=, img = std::move(img)]() mutable {
 						if (img.isNull()) {
-							_thumbMissing.emplace(url);
+							thumbnailFailed(url, true);
 							return;
 						}
+						_thumbFailures.remove(url);
 						if (!_thumbCache.contains(url)) {
 							while (int(_thumbOrder.size()) >= kMaxThumbCache) {
 								_thumbCache.remove(_thumbOrder.front());
@@ -880,6 +890,36 @@ void YouTubeClient::pumpThumbnailQueue() {
 					});
 				});
 			}));
+	}
+}
+
+bool YouTubeClient::thumbnailWaitsForRetry(const QString &url) const {
+	const auto i = _thumbFailures.find(url);
+	return (i != end(_thumbFailures))
+		&& (!i->second.retryAt || i->second.retryAt > crl::now());
+}
+
+void YouTubeClient::thumbnailFailed(const QString &url, bool permanent) {
+	auto &failure = _thumbFailures[url];
+	const auto delay = ThumbRetryDelayMs(++failure.count, permanent);
+	failure.retryAt = (delay < 0) ? 0 : (crl::now() + delay);
+	scheduleThumbnailRetry();
+}
+
+void YouTubeClient::scheduleThumbnailRetry() {
+	const auto now = crl::now();
+	auto nearest = crl::time();
+	for (const auto &[url, failure] : _thumbFailures) {
+		// The ones in the past are only waiting to be painted.
+		if (failure.retryAt > now
+			&& (!nearest || failure.retryAt < nearest)) {
+			nearest = failure.retryAt;
+		}
+	}
+	if (nearest) {
+		_thumbRetryTimer.callOnce(nearest - now);
+	} else {
+		_thumbRetryTimer.cancel();
 	}
 }
 

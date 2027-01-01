@@ -135,6 +135,8 @@ public:
 		return _pendingRestorePositionMs;
 	}
 	bool resumePendingRestore();
+	// Play after an error or after the end of the queue.
+	bool restartStoppedTrack();
 	void saveStateNow();
 
 	// Update metadata in active track & queue (e.g. after download completes).
@@ -173,6 +175,11 @@ private:
 		const QueueTrack &track,
 		crl::time startPosition,
 		bool startPaused);
+	void requestTelegramTrack(
+		const QueueTrack &track,
+		crl::time startPosition,
+		bool startPaused,
+		crl::time deadline);
 	void playResolvedTelegramTrack(
 		const AudioMsgId &audioId,
 		const QueueTrack &track,
@@ -207,6 +214,10 @@ private:
 	uint64_t _radioSessionToken = 0;
 	int _consecutiveErrors = 0;
 	int _youtubeRequestToken = 0;
+	bool _startInFlight = false; // The track is not playing yet.
+	bool _stoppedByError = false;
+	QString _lastPlayedId; // Where to go on from after an error.
+	crl::time _lastPlayedPosition = 0;
 	QString _statsTrackId;
 	bool _statsRecorded = false;
 

@@ -5302,6 +5302,17 @@ void TestPlayerYouTubeParsingAndCache() {
 	Check(evict.size() == 1 && evict[0] == u"oldest.webm"_q,
 		"player youtube: 150 MB LRU cache evicts oldest files down to target",
 		"wrong cache eviction");
+
+	Check(ThumbRetryDelayMs(1, false) > 0
+		&& ThumbRetryDelayMs(2, false) > ThumbRetryDelayMs(1, false)
+		&& ThumbRetryDelayMs(3, false) > ThumbRetryDelayMs(2, false)
+		&& ThumbRetryDelayMs(4, false) > ThumbRetryDelayMs(3, false)
+		&& ThumbRetryDelayMs(1000, false) == ThumbRetryDelayMs(4, false),
+		"player youtube: a cover that failed is asked for again, less and less often",
+		"wrong cover retry delays");
+	Check(ThumbRetryDelayMs(1, true) < 0,
+		"player youtube: a cover that isn't there is not asked for again",
+		"missing cover is requested again");
 }
 
 void TestPlayerDownloadsAndTags() {

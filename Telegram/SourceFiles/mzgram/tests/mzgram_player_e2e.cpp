@@ -132,6 +132,12 @@ public:
 	[[nodiscard]] int coverRequests() const {
 		return _coverRequests;
 	}
+	[[nodiscard]] int flakyThumbRequests() const {
+		return _flakyThumbRequests;
+	}
+	[[nodiscard]] int missingThumbRequests() const {
+		return _missingThumbRequests;
+	}
 	[[nodiscard]] int forbiddenSent() const {
 		return _forbiddenSent;
 	}
@@ -180,7 +186,18 @@ private:
 					weak->abort();
 					return;
 				}
-				if (path.startsWith(u"/cover.png"_q)) {
+				if (path == u"/thumb_missing.png"_q) {
+					++_missingThumbRequests;
+				}
+				if (path == u"/thumb_flaky.png"_q
+					&& ++_flakyThumbRequests == 1) {
+					weak->write("HTTP/1.1 503 Service Unavailable\r\n"
+						"Content-Length: 0\r\nConnection: close\r\n\r\n");
+					weak->disconnectFromHost();
+					return;
+				}
+				if (path.startsWith(u"/cover.png"_q)
+					|| path == u"/thumb_flaky.png"_q) {
 					++_coverRequests;
 					QByteArray resp;
 					resp += "HTTP/1.1 200 OK\r\n";
@@ -252,6 +269,8 @@ private:
 	int _delayMs = 0;
 	int _coverRequests = 0;
 	int _forbiddenSent = 0;
+	int _flakyThumbRequests = 0;
+	int _missingThumbRequests = 0;
 };
 
 [[nodiscard]] crl::time CurrentPosMs() {
@@ -276,6 +295,9 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 		crl::time afterPos = -1;
 		int refreshCount = 0;
 		bool secondSeekSent = false;
+		bool dropFixed = false;
+		bool replayed = false;
+		Fn<void()> lateReady;
 		crl::time stageStart = 0;
 	};
 	auto ctx = std::make_shared<Ctx>();
@@ -320,7 +342,8 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 						++ctx->refreshCount;
 						done(baseUrl + u"/audio.wav"_q, audioSize);
 					};
-				} else if (track.videoId == u"e2edroptrck"_q) {
+				} else if (track.videoId == u"e2edroptrck"_q
+					&& !ctx->dropFixed) {
 					opts.url = baseUrl + u"/audio_drop.wav"_q;
 				} else {
 					opts.url = baseUrl + u"/audio.wav"_q;
@@ -624,6 +647,34 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 	});
 
 	runner->add({
+		.name = u"thumbnail_retry_after_error"_q,
+		.until = [=] {
+			// Painted again and again, as a visible row is.
+			const auto base = u"http://127.0.0.1:%1"_q.arg(ctx->server->port());
+			auto &yt = YouTubeClient::Instance();
+			[[maybe_unused]] const auto missing = yt.thumbnailFor(
+				base + u"/thumb_missing.png"_q);
+			return !yt.thumbnailFor(base + u"/thumb_flaky.png"_q).isNull();
+		},
+		.then = [=] {
+			const auto flaky = ctx->server->flakyThumbRequests();
+			const auto missing = ctx->server->missingThumbRequests();
+			if (flaky != 2 || missing != 1) {
+				Fail(u"thumb_retry_count"_q,
+					u"flaky=%1 missing=%2"_q.arg(flaky).arg(missing));
+				return;
+			}
+			LOG(("TEST_RESULT: PASS thumbnail_retry_after_error"));
+		},
+		.timeout = crl::time(12000),
+		.timeoutDetails = [=] {
+			return u"flaky=%1 missing=%2"_q
+				.arg(ctx->server->flakyThumbRequests())
+				.arg(ctx->server->missingThumbRequests());
+		},
+	});
+
+	runner->add({
 		.name = u"http_drop_error"_q,
 		.run = [=] {
 			ctx->errors.clear();
@@ -646,6 +697,109 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 		.timeoutDetails = [=] {
 			return u"no error emitted on dropped HTTP stream"_q;
 		},
+	});
+
+	runner->add({
+		.name = u"play_after_error"_q,
+		.run = [=] {
+			ctx->dropFixed = true;
+			::Media::Player::instance()->play(kSong);
+		},
+		.until = [=] {
+			return IsCurrentlyPlaying() && CurrentPosMs() >= 300;
+		},
+		.then = [=] {
+			LOG(("TEST_RESULT: PASS play_after_error pos=%1ms")
+				.arg(CurrentPosMs()));
+		},
+		.timeout = crl::time(8000),
+		.timeoutDetails = [=] {
+			return u"Play did nothing after an error, pos=%1ms"_q
+				.arg(CurrentPosMs());
+		},
+	});
+
+	runner->add({
+		.name = u"play_after_queue_end"_q,
+		.run = [=] {
+			ctx->replayed = false;
+			::Media::Player::instance()->tracksFinished(
+			) | rpl::filter([=](AudioMsgId::Type type) {
+				return (type == kSong) && !ctx->replayed;
+			}) | rpl::on_next([=] {
+				// As a click on the button in the bar, after the end.
+				crl::on_main([=] {
+					if (!std::exchange(ctx->replayed, true)) {
+						::Media::Player::instance()->play(kSong);
+					}
+				});
+			}, ctx->lifetime);
+			::Media::Player::instance()->finishSeeking(
+				kSong,
+				59. / 60.,
+				59000);
+		},
+		.until = [=] {
+			const auto pos = CurrentPosMs();
+			return ctx->replayed
+				&& IsCurrentlyPlaying() && pos >= 300 && pos < 20000;
+		},
+		.then = [=] {
+			LOG(("TEST_RESULT: PASS play_after_queue_end pos=%1ms")
+				.arg(CurrentPosMs()));
+		},
+		.timeout = crl::time(12000),
+		.timeoutDetails = [=] {
+			return u"ended=%1 pos=%2ms"_q
+				.arg(ctx->replayed ? 1 : 0)
+				.arg(CurrentPosMs());
+		},
+	});
+
+	runner->add({
+		.name = u"close_while_track_is_starting"_q,
+		.run = [=] {
+			auto &engine = Engine::Instance();
+			const auto url = u"http://127.0.0.1:%1/audio.wav"_q.arg(
+				ctx->server->port());
+			const auto size = ctx->server->audioSize();
+			engine.setYouTubeLoaderFactory([=](
+					const QueueTrack &track,
+					Fn<void(std::unique_ptr<::Media::Streaming::Loader>, crl::time)> ready,
+					Fn<void(QString)> failed) {
+				ctx->lateReady = [=] {
+					HttpRangeLoader::Options opts;
+					opts.size = size;
+					opts.url = url;
+					ready(std::make_unique<HttpRangeLoader>(std::move(opts)), 60000);
+				};
+			});
+			QueueTrack t;
+			t.source = TrackSource::YouTube;
+			t.videoId = u"e2elatetrck"_q;
+			t.id = MakeYouTubeTrackId(t.videoId);
+			t.title = u"Late Track"_q;
+			t.durationMs = 60000;
+			engine.playTrack(std::move(t), u"E2E"_q);
+			if (!ctx->lateReady) {
+				Fail(u"late_factory"_q, u"loader was not requested"_q);
+				return;
+			}
+			::Media::Player::instance()->stopAndClose();
+			base::take(ctx->lateReady)();
+			ctx->stageStart = crl::now();
+		},
+		.until = [=] {
+			return crl::now() >= ctx->stageStart + 1000;
+		},
+		.then = [=] {
+			if (IsCurrentlyPlaying()) {
+				Fail(u"late_start"_q, u"the track started after closing"_q);
+				return;
+			}
+			LOG(("TEST_RESULT: PASS close_while_track_is_starting"));
+		},
+		.timeout = crl::time(5000),
 	});
 
 	runner->add({

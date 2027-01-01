@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_engine.h"
 
 #include "apiwrap.h"
+#include "base/call_delayed.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_document.h"
@@ -53,6 +54,8 @@ constexpr auto kSong = AudioMsgId::Type::Song;
 constexpr auto kSaveDelay = crl::time(1500);
 constexpr auto kPeriodicSaveInterval = crl::time(10000);
 constexpr auto kMaxCoverDim = 1000;
+constexpr auto kTelegramStartTimeout = crl::time(15000);
+constexpr auto kTelegramPeerCheckDelay = crl::time(500);
 
 std::unique_ptr<Engine> SingleEngine;
 
@@ -165,6 +168,10 @@ void Engine::ensureSubscribed() {
 			}
 			if (state.frequency > 0) {
 				if (const auto track = trackForAudioId(state.id)) {
+					if (track->id == _lastPlayedId) {
+						_lastPlayedPosition = crl::time(
+							(state.position * 1000) / state.frequency);
+					}
 					if (_statsTrackId != track->id) {
 						_statsTrackId = track->id;
 						_statsRecorded = false;
@@ -479,6 +486,8 @@ void Engine::moveInQueue(int fromIndex, int toIndex) {
 
 void Engine::clearQueue() {
 	++_youtubeRequestToken;
+	_startInFlight = false;
+	_stoppedByError = false;
 	++_radioSessionToken;
 	_queue.clear();
 	_customQueueActive = false;
@@ -629,6 +638,10 @@ void Engine::onTelegramPlayDirect(const AudioMsgId &id) {
 	}
 	// User explicitly started a track from a Telegram chat: release any
 	// previous custom queue so chat playback follows the chat normally.
+	// A track that was still on its way must not replace the chosen one.
+	++_youtubeRequestToken;
+	_startInFlight = false;
+	_stoppedByError = false;
 	++_radioSessionToken;
 	_radioMode = false;
 	_radioFetchInFlight = false;
@@ -677,11 +690,15 @@ void Engine::onExternalStreamingError(const QString &overrideMessage) {
 			return;
 		}
 	}
-	// Stop cleanly without infinite looping.
+	// Stop cleanly without infinite looping. Play tries this track again.
 	::Media::Player::instance()->stop(kSong);
+	_stoppedByError = _customQueueActive;
 }
 
 void Engine::onSongStopped() {
+	// Whatever was still on its way must not start after that.
+	++_youtubeRequestToken;
+	_startInFlight = false;
 	_radioPendingAutoContinue = false;
 	if (_customQueueActive) {
 		scheduleSave();
@@ -767,6 +784,10 @@ void Engine::startCurrentTrack(crl::time startPosition, bool startPaused) {
 	}
 	const auto track = *cur;
 	++_youtubeRequestToken;
+	_startInFlight = false;
+	_stoppedByError = false;
+	_lastPlayedId = track.id;
+	_lastPlayedPosition = startPosition;
 	if (_radioMode) {
 		maybePrefetchRadio();
 	}
@@ -837,13 +858,19 @@ void Engine::startYouTubeTrack(
 		onExternalStreamingError();
 		return;
 	}
+	_startInFlight = true;
 	const auto token = _youtubeRequestToken;
 	const auto weak = base::make_weak(this);
 	_youtubeLoaderFactory(
 		track,
 		[=](std::unique_ptr<::Media::Streaming::Loader> loader, crl::time dur) {
 			crl::on_main(weak, [=, loader = std::move(loader)]() mutable {
-				if (token != _youtubeRequestToken || !loader) {
+				if (token != _youtubeRequestToken) {
+					return;
+				}
+				_startInFlight = false;
+				if (!loader) {
+					onExternalStreamingError();
 					return;
 				}
 				auto document = std::make_shared<::Media::Streaming::Document>(
@@ -867,6 +894,7 @@ void Engine::startYouTubeTrack(
 				if (token != _youtubeRequestToken) {
 					return;
 				}
+				_startInFlight = false;
 				onExternalStreamingError(error);
 			});
 		});
@@ -887,10 +915,53 @@ void Engine::startTelegramTrack(
 		return;
 	}
 	_activeExternalTrack = track;
+	_startInFlight = true;
+	const auto token = _youtubeRequestToken;
+	// Without a connection the answer may never come.
+	base::call_delayed(kTelegramStartTimeout, crl::guard(this, [=] {
+		if (token == _youtubeRequestToken && _startInFlight) {
+			_startInFlight = false;
+			onExternalStreamingError();
+		}
+	}));
+	requestTelegramTrack(
+		track,
+		startPosition,
+		startPaused,
+		crl::now() + kTelegramStartTimeout);
+}
+
+void Engine::requestTelegramTrack(
+		const QueueTrack &track,
+		crl::time startPosition,
+		bool startPaused,
+		crl::time deadline) {
+	auto *session = sessionForAccount(track.accountUserId);
+	if (!session) {
+		_startInFlight = false;
+		onExternalStreamingError();
+		return;
+	}
 	const auto token = _youtubeRequestToken;
 	const auto peerId = PeerId(uint64(track.peerId));
 	const auto msgId = MsgId(track.msgId);
 	const auto peer = session->data().peerLoaded(peerId);
+	if (!peer && peerIsChannel(peerId)) {
+		// Right after the start the chats are still loading, and without the
+		// channel the same number would mean a message in another chat.
+		if (crl::now() + kTelegramPeerCheckDelay < deadline) {
+			base::call_delayed(kTelegramPeerCheckDelay, crl::guard(this, [=] {
+				if (token == _youtubeRequestToken && _startInFlight) {
+					requestTelegramTrack(
+						track,
+						startPosition,
+						startPaused,
+						deadline);
+				}
+			}));
+		}
+		return;
+	}
 	const auto weak = base::make_weak(this);
 	session->api().requestMessageData(
 		peer,
@@ -900,6 +971,7 @@ void Engine::startTelegramTrack(
 				if (token != _youtubeRequestToken) {
 					return;
 				}
+				_startInFlight = false;
 				if (const auto audioId = resolveTelegramTrack(track)) {
 					rememberTelegram(track.id, audioId);
 					playResolvedTelegramTrack(
@@ -1081,6 +1153,8 @@ void Engine::updateTrackMetadata(const QueueTrack &updated) {
 crl::time Engine::currentPlaybackPositionMs() const {
 	if (_pendingRestoreStart) {
 		return _pendingRestorePositionMs;
+	} else if (_stoppedByError) {
+		return _lastPlayedPosition;
 	}
 	const auto state = ::Media::Player::instance()->getState(kSong);
 	if (!state.id || state.frequency <= 0 || state.position <= 0) {
@@ -1169,6 +1243,20 @@ bool Engine::resumePendingRestore() {
 	return true;
 }
 
+bool Engine::restartStoppedTrack() {
+	if (!_customQueueActive || _queue.empty()) {
+		return false;
+	} else if (_startInFlight) {
+		return true;
+	}
+	const auto position = _stoppedByError ? _lastPlayedPosition : 0;
+	_consecutiveErrors = 0;
+	_radioPendingAutoContinue = false;
+	startCurrentTrack(position, false);
+	_queueChanges.fire({});
+	return true;
+}
+
 bool EngineHandlesSongQueue() {
 	return SingleEngine && SingleEngine->handlesSongQueue();
 }
@@ -1190,7 +1278,9 @@ bool EnginePrevious() {
 }
 
 bool EngineResumePending() {
-	return SingleEngine && SingleEngine->resumePendingRestore();
+	return SingleEngine
+		&& (SingleEngine->resumePendingRestore()
+			|| SingleEngine->restartStoppedTrack());
 }
 
 void EngineOnTelegramPlayDirect(const AudioMsgId &id) {

@@ -70,6 +70,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace MZGram::Player {
 namespace {
 
+constexpr auto kSearchPlaceholderOpacity = 0.68;
 constexpr auto kMusic = Storage::SharedMediaType::MusicFile;
 constexpr auto kSearchTimeout = crl::time(220);
 constexpr auto kPeersLimit = 12;
@@ -115,6 +116,12 @@ constexpr auto kPeersFromPages = 3;
 		? TrNow("player_duration_hm").arg(mins / 60).arg(mins % 60)
 		: TrNow("player_duration_m").arg(mins);
 	return JoinWithDot(countText, timeText);
+}
+
+[[nodiscard]] QColor SearchFieldBg() {
+	return Material::Enabled()
+		? Material::Color(Material::Colors().surfaceHigh)
+		: st::windowBgOver->c;
 }
 
 } // namespace
@@ -1619,6 +1626,24 @@ private:
 
 };
 
+// The gray of the theme for a placeholder is too faint on this field.
+struct Music::SearchStyle {
+	SearchStyle()
+	: placeholder([] {
+		return anim::color(
+			SearchFieldBg(),
+			st::windowFg->c,
+			kSearchPlaceholderOpacity);
+	})
+	, field(st::mzMusicSearch) {
+		field.placeholderFg = placeholder.color();
+		field.placeholderFgActive = placeholder.color();
+	}
+
+	style::complex_color placeholder;
+	style::InputField field;
+};
+
 Music::Music(
 	QWidget *parent,
 	not_null<Window::SessionController*> controller)
@@ -1626,7 +1651,8 @@ Music::Music(
 , _controller(controller)
 , _session(&controller->session())
 , _api(&_session->mtp())
-, _search(this, st::mzMusicSearch, Tr("player_search_all"))
+, _searchStyle(std::make_unique<SearchStyle>())
+, _search(this, _searchStyle->field, Tr("player_search_all"))
 , _scroll(Ui::CreateChild<Ui::ScrollArea>(this, st::mzPlayerScroll))
 , _queryTimer([=] { applyQuery(); }) {
 	setAcceptDrops(true);
@@ -1855,7 +1881,7 @@ void Music::setupContent() {
 	_onlineYouTubeBtn = Ui::CreateChild<ActionPill>(
 		onlineBar,
 		TrNow("player_source_youtube"),
-		&st::menuIconLinks,
+		Glyph::Play,
 		ActionPill::Tone::Tonal);
 	_onlineOverviewBtn = Ui::CreateChild<ActionPill>(
 		onlineBar,
@@ -4392,9 +4418,7 @@ void Music::paintEvent(QPaintEvent *e) {
 	auto hq = PainterHighQualityEnabler(p);
 	const auto outline = st::mzMusicSearchOutline;
 	const auto half = outline / 2.;
-	p.setBrush(Material::Enabled()
-		? QBrush(Material::Color(Material::Colors().surfaceHigh))
-		: st::windowBgOver->b);
+	p.setBrush(SearchFieldBg());
 	if (_search->hasFocus() || Ui::InFocusChain(_search.data())) {
 		p.setPen(QPen(st::windowActiveTextFg->c, outline));
 	} else {
@@ -4402,8 +4426,8 @@ void Music::paintEvent(QPaintEvent *e) {
 	}
 	p.drawRoundedRect(
 		QRectF(_searchRect).marginsRemoved({ half, half, half, half }),
-		st::mzPlayerRadius,
-		st::mzPlayerRadius);
+		st::mzMusicSearchRadius - half,
+		st::mzMusicSearchRadius - half);
 	const auto &icon = st::mzMusicSearchIcon;
 	const auto place = st::mzMusicSearchLeft;
 	icon.paintInCenter(p, QRect(

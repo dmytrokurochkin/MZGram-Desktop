@@ -795,4 +795,17 @@ std::vector<QString> SelectCacheFilesToEvict(
 	return toDelete;
 }
 
+qint64 ThumbRetryDelayMs(int failures, bool permanent) {
+	if (permanent) {
+		return -1;
+	}
+	return (failures <= 1)
+		? 5'000
+		: (failures == 2)
+		? 15'000
+		: (failures == 3)
+		? 60'000
+		: 300'000;
+}
+
 } // namespace MZGram::Player

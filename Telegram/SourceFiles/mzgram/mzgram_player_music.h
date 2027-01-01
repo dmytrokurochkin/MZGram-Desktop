@@ -99,6 +99,7 @@ protected:
 
 private:
 	class ActionPill;
+	struct SearchStyle;
 	class AlbumGrid;
 	class DownloadsQueueCard;
 	class GroupList;
@@ -186,6 +187,7 @@ private:
 	MTP::Sender _api;
 
 	std::vector<not_null<RailButton*>> _rail;
+	const std::unique_ptr<SearchStyle> _searchStyle;
 	object_ptr<Ui::InputField> _search;
 	ActionPill *_refreshBtn = nullptr;
 	const not_null<Ui::ScrollArea*> _scroll;

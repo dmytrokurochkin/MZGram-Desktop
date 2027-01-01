@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/flat_map.h"
-#include "base/flat_set.h"
+#include "base/timer.h"
 #include "base/weak_ptr.h"
 #include "mzgram/mzgram_player_youtube_rules.h"
 
@@ -91,6 +91,11 @@ private:
 		bool preferMp4 = false;
 	};
 
+	struct ThumbFailure {
+		int count = 0;
+		crl::time retryAt = 0; // Never, if zero.
+	};
+
 	void ensureVisitorData(Fn<void(QString)> ready);
 	void postInnerTube(
 		const QUrl &url,
@@ -111,6 +116,9 @@ private:
 		Fn<void(QString)> fail);
 	void saveHomeCache(const std::vector<SearchItem> &items) const;
 	void pumpThumbnailQueue();
+	void thumbnailFailed(const QString &url, bool permanent);
+	void scheduleThumbnailRetry();
+	[[nodiscard]] bool thumbnailWaitsForRetry(const QString &url) const;
 
 	std::shared_ptr<QNetworkAccessManager> _network;
 	QString _visitorData;
@@ -121,7 +129,8 @@ private:
 
 	base::flat_map<QString, QImage> _thumbCache;
 	std::deque<QString> _thumbOrder;
-	base::flat_set<QString> _thumbMissing;
+	base::flat_map<QString, ThumbFailure> _thumbFailures;
+	base::Timer _thumbRetryTimer;
 	std::deque<QString> _thumbQueue;
 	base::flat_map<QString, QPointer<QNetworkReply>> _thumbActive;
 	base::flat_map<QString, QImage> _demoThumbs;
