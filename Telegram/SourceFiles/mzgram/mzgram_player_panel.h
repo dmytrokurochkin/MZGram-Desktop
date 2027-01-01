@@ -47,12 +47,20 @@ class TrackList;
 // they take the place of the cover. All of its colors come from the cover.
 class Panel final : public Ui::RpWidget {
 public:
+	enum class Tab {
+		None = -1,
+		Lyrics,
+		Queue,
+		About,
+	};
+
 	Panel(
 		QWidget *parent,
 		not_null<Window::SessionController*> controller);
 	~Panel();
 
 	void setInnerFocus();
+	void showTab(Tab tab);
 
 	[[nodiscard]] rpl::producer<> closeRequests() const {
 		return _closeRequests.events();
@@ -69,12 +77,6 @@ protected:
 private:
 	class About;
 	class From;
-	enum class Tab {
-		None = -1,
-		Lyrics,
-		Queue,
-		About,
-	};
 	static constexpr auto kTabs = 3;
 
 	void setupHeader();
@@ -102,7 +104,6 @@ private:
 	void applyScheme();
 	void prepareBackdrop();
 
-	void showTab(Tab tab);
 	[[nodiscard]] Tab shownTab() const;
 	void updateLayout();
 	void layoutHeader();

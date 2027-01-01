@@ -711,7 +711,10 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 				}
 				engine.saveStateNow();
 				QFile check(statePath);
-				check.open(QIODevice::ReadOnly);
+				if (!check.open(QIODevice::ReadOnly)) {
+					Fail(u"save_after_restore"_q, u"cannot reopen state file"_q);
+					return;
+				}
 				const auto saved = QueueModel::Deserialize(check.readAll());
 				if (!saved || saved->tracks.size() != 3 || saved->positionMs != 12500) {
 					Fail(u"save_after_restore"_q, u"saved queue lost on exit"_q);

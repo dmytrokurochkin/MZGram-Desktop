@@ -420,6 +420,16 @@ void Library::setDemoData(
 	_playlistsChanges.fire({});
 }
 
+void Library::setDemoCover(const QString &trackId, QImage image) {
+	if (!_demoMode || trackId.isEmpty() || image.isNull()) {
+		return;
+	}
+	_coverMissing.remove(trackId);
+	_coverPending.remove(trackId);
+	_coverCache[trackId] = std::move(image);
+	_coverLoaded.fire_copy(trackId);
+}
+
 void Library::clearDemoData() {
 	if (!_demoMode) {
 		return;

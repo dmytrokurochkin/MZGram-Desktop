@@ -129,7 +129,7 @@ $pairs = @{
 	settings = 'settings'; menu = 'settings'; profile = 'settings'
 	settings_mzgram = 'settings_mzgram'
 	settings_chat = 'settings_switches'; settings_notifications = 'settings_switches'
-	music = 'music'; player = 'player'
+	music = 'music'; music_yt_home = 'music_online'; player = 'player'
 }
 1..8 | ForEach-Object { $pairs["mzgram_$_"] = 'settings_switches' }
 $pairs['mzgram_2_ghost_on'] = 'settings_switches'

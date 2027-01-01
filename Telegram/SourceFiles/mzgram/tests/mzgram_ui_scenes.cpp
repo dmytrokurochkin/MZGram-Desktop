@@ -49,8 +49,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_music.h"
+#include "mzgram/mzgram_player_panel.h"
 #include "mzgram/mzgram_player_stats.h"
+#include "mzgram/mzgram_player_youtube.h"
 #include "mzgram/mzgram_settings.h"
+#include <QtGui/QPainter>
+#include <QtGui/QPainterPath>
 #include "settings/sections/settings_active_sessions.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_blocked_peers.h"
@@ -802,6 +806,103 @@ void StartDemoSong() {
 	::Media::Player::instance()->play(AudioMsgId(doc, FullMsgId(peer, kAudioMsgId)));
 }
 
+// Original geometric album cover art generated locally (no external images).
+[[nodiscard]] QImage MakeDemoCover(int variant) {
+	struct Palette {
+		QColor a;
+		QColor b;
+		QColor accent;
+	};
+	static const std::array<Palette, 12> kPalettes = {{
+		{ QColor(0x16, 0x3A, 0x5F), QColor(0x2B, 0x7A, 0x9B), QColor(0x90, 0xE0, 0xEF) },
+		{ QColor(0x4A, 0x19, 0x42), QColor(0x89, 0x31, 0x68), QColor(0xF6, 0xBD, 0x60) },
+		{ QColor(0x1B, 0x43, 0x32), QColor(0x40, 0x91, 0x6C), QColor(0xD8, 0xF3, 0xDC) },
+		{ QColor(0x6C, 0x2B, 0x1F), QColor(0xC8, 0x55, 0x3D), QColor(0xFF, 0xD5, 0xC2) },
+		{ QColor(0x23, 0x2B, 0x4E), QColor(0x4E, 0x5D, 0x94), QColor(0xC5, 0xD1, 0xEB) },
+		{ QColor(0x3D, 0x2B, 0x1F), QColor(0x8C, 0x5E, 0x3C), QColor(0xF4, 0xD3, 0x5E) },
+		{ QColor(0x0F, 0x3D, 0x3E), QColor(0x1F, 0x7A, 0x7C), QColor(0xE2, 0xDC, 0xC8) },
+		{ QColor(0x4A, 0x1C, 0x24), QColor(0x9B, 0x22, 0x26), QColor(0xEE, 0x9B, 0x00) },
+		{ QColor(0x26, 0x32, 0x38), QColor(0x54, 0x6E, 0x7A), QColor(0x80, 0xDE, 0xEA) },
+		{ QColor(0x3C, 0x16, 0x42), QColor(0x08, 0x63, 0x75), QColor(0xAF, 0xFC, 0x41) },
+		{ QColor(0x5F, 0x0F, 0x40), QColor(0x9A, 0x03, 0x1E), QColor(0xFB, 0x8B, 0x24) },
+		{ QColor(0x1D, 0x35, 0x57), QColor(0x45, 0x7B, 0x9D), QColor(0xE6, 0x39, 0x46) },
+	}};
+	const auto &pal = kPalettes[std::abs(variant) % int(kPalettes.size())];
+	QImage img(240, 240, QImage::Format_ARGB32_Premultiplied);
+	QPainter p(&img);
+	p.setRenderHint(QPainter::Antialiasing, true);
+	QLinearGradient bg(0, 0, 240, 240);
+	bg.setColorAt(0.0, pal.a);
+	bg.setColorAt(1.0, pal.b);
+	p.fillRect(img.rect(), bg);
+
+	const auto motif = std::abs(variant) % 4;
+	if (motif == 0) {
+		// Concentric vinyl rings.
+		p.setBrush(Qt::NoBrush);
+		for (int r = 34; r <= 96; r += 18) {
+			QColor c = pal.accent;
+			c.setAlpha(45 + r);
+			p.setPen(QPen(c, 5.0));
+			p.drawEllipse(QPointF(120, 120), r, r);
+		}
+		p.setPen(Qt::NoPen);
+		p.setBrush(pal.accent);
+		p.drawEllipse(QPointF(120, 120), 20, 20);
+	} else if (motif == 1) {
+		// Horizon sun + layered waves.
+		p.setPen(Qt::NoPen);
+		p.setBrush(pal.accent);
+		p.drawEllipse(QPointF(158, 78), 38, 38);
+		QPainterPath w1;
+		w1.moveTo(0, 152);
+		w1.cubicTo(70, 118, 150, 186, 240, 140);
+		w1.lineTo(240, 240);
+		w1.lineTo(0, 240);
+		w1.closeSubpath();
+		QColor c1 = pal.a.darker(125);
+		c1.setAlpha(210);
+		p.setBrush(c1);
+		p.drawPath(w1);
+	} else if (motif == 2) {
+		// Diagonal geometric bands.
+		p.setPen(Qt::NoPen);
+		QColor band = pal.accent;
+		band.setAlpha(180);
+		p.setBrush(band);
+		QPolygonF tri;
+		tri << QPointF(30, 210) << QPointF(120, 42) << QPointF(210, 210);
+		p.drawPolygon(tri);
+		QColor inner = pal.a;
+		inner.setAlpha(190);
+		p.setBrush(inner);
+		QPolygonF tri2;
+		tri2 << QPointF(78, 186) << QPointF(120, 102) << QPointF(162, 186);
+		p.drawPolygon(tri2);
+	} else {
+		// Soundwave bars.
+		p.setPen(Qt::NoPen);
+		const int heights[] = { 46, 92, 134, 72, 152, 108, 60 };
+		for (int i = 0; i < 7; ++i) {
+			QColor bar = pal.accent;
+			bar.setAlpha(150 + (i % 3) * 35);
+			p.setBrush(bar);
+			const int h = heights[i];
+			p.drawRoundedRect(QRectF(28 + i * 28, (240 - h) / 2.0, 16, h), 8, 8);
+		}
+	}
+	return img;
+}
+
+[[nodiscard]] MZGram::Player::Music *FindMusicWidget() {
+	for (auto *child : Root()->findChildren<QWidget*>()) {
+		if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
+			return music;
+		}
+	}
+	return nullptr;
+}
+
 void StartMixedDemoQueue() {
 	constexpr auto kAudioMsgId = MsgId(106);
 	const auto peer = peerFromUser(UserId(kDirectChat));
@@ -825,6 +926,30 @@ void StartMixedDemoQueue() {
 		tracks.push_back(engine.trackFromTelegram(
 			AudioMsgId(doc, FullMsgId(peer, kAudioMsgId))));
 	}
+	const auto yt1Url = u"https://demo.invalid/q1.jpg"_q;
+	const auto yt2Url = u"https://demo.invalid/q2.jpg"_q;
+	MZGram::Player::YouTubeClient::Instance().setDemoThumbnail(yt1Url, MakeDemoCover(1));
+	MZGram::Player::YouTubeClient::Instance().setDemoThumbnail(yt2Url, MakeDemoCover(4));
+	MZGram::Player::QueueTrack yt1;
+	yt1.source = MZGram::Player::TrackSource::YouTube;
+	yt1.id = u"yt:demoQueue001"_q;
+	yt1.videoId = u"demoQueue001"_q;
+	yt1.title = u"Starlight Drive"_q;
+	yt1.artist = u"Neon Pulse"_q;
+	yt1.album = u"Synth Horizons"_q;
+	yt1.coverUrl = yt1Url;
+	yt1.durationMs = 234000;
+	tracks.push_back(std::move(yt1));
+	MZGram::Player::QueueTrack yt2;
+	yt2.source = MZGram::Player::TrackSource::YouTube;
+	yt2.id = u"yt:demoQueue002"_q;
+	yt2.videoId = u"demoQueue002"_q;
+	yt2.title = u"Northern Lights"_q;
+	yt2.artist = u"Arctic Echo"_q;
+	yt2.album = u"Polaris"_q;
+	yt2.coverUrl = yt2Url;
+	yt2.durationMs = 212000;
+	tracks.push_back(std::move(yt2));
 	engine.playList(std::move(tracks), 0, u"Mixed Queue"_q, false);
 }
 
@@ -861,6 +986,7 @@ void SeedDemoLocalLibrary() {
 		mk(u"01_creek.ogg"_q, u"Quiet Creek"_q, u"River Stones"_q, u"Woodland"_q, u"C:/Users/Demo/Music/MZGram"_q, 1, 185000),
 	};
 	tracks[0].path = wav;
+	tracks[0].id = MakeLocalTrackId(wav);
 	PlaylistsStore store;
 	store.toggleFavorite(tracks[0].toQueueTrack());
 	store.toggleFavorite(tracks[2].toQueueTrack());
@@ -870,7 +996,33 @@ void SeedDemoLocalLibrary() {
 	const auto pl2 = store.create(u"Road Mix"_q);
 	store.addTrack(pl2, tracks[1].toQueueTrack());
 	store.addTrack(pl2, tracks[4].toQueueTrack());
+	const std::vector<QString> ids = {
+		tracks[0].id,
+		tracks[1].id,
+		tracks[2].id,
+		tracks[3].id,
+		tracks[4].id,
+	};
 	Library::Instance().setDemoData(std::move(tracks), std::move(store));
+	// Drawn covers for Home Sessions (0), Synth Horizons (1), Woodland (2).
+	const auto cov0 = MakeDemoCover(0);
+	const auto cov1 = MakeDemoCover(1);
+	const auto cov2 = MakeDemoCover(2);
+	Library::Instance().setDemoCover(ids[0], cov0);
+	Library::Instance().setDemoCover(ids[1], cov0);
+	Library::Instance().setDemoCover(ids[2], cov1);
+	Library::Instance().setDemoCover(ids[3], cov1);
+	Library::Instance().setDemoCover(ids[4], cov2);
+}
+
+void CleanupMusicScene() {
+	if (auto *music = FindMusicWidget()) {
+		music->clearDemoStates();
+	}
+	Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+	MZGram::Player::YouTubeClient::Instance().clearDemoThumbnails();
+	MZGram::Player::Library::Instance().clearDemoData();
+	base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(false);
 }
 
 void SelectMusicTab(MZGram::Player::Music::Section section) {
@@ -1115,27 +1267,376 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		.name = u"music_search"_q,
 		.size = wide,
 		.open = [] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
 			SeedDemoLocalLibrary();
 			Core::App().activePrimaryWindow()->widget()->showMusic();
 		},
 		.afterSettle = [] {
-			for (auto *child : Root()->findChildren<QWidget*>()) {
-				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
-					music->setSearchQuery(u"Pulse"_q);
-					return;
-				}
+			using namespace MZGram::Player;
+			auto *music = FindMusicWidget();
+			if (!music) return;
+			const auto &lib = Library::Instance();
+			std::vector<SearchItem> localItems;
+			if (lib.tracks().size() >= 4) {
+				SearchItem locAlbum;
+				locAlbum.kind = SearchKind::Albums;
+				locAlbum.source = TrackSource::Local;
+				locAlbum.id = u"local_album:synth"_q;
+				locAlbum.browseId = u"synth horizons"_q;
+				locAlbum.title = u"Synth Horizons"_q;
+				locAlbum.artist = u"Neon Pulse"_q;
+				locAlbum.track.id = lib.tracks()[2].id;
+				locAlbum.sourceLabel = u"Local"_q;
+				localItems.push_back(std::move(locAlbum));
+
+				SearchItem locTrack;
+				locTrack.kind = SearchKind::Tracks;
+				locTrack.source = TrackSource::Local;
+				locTrack.id = lib.tracks()[2].id;
+				locTrack.title = lib.tracks()[2].title;
+				locTrack.artist = lib.tracks()[2].artist;
+				locTrack.durationMs = lib.tracks()[2].durationMs;
+				locTrack.sourceLabel = u"Local"_q;
+				locTrack.track = lib.tracks()[2].toQueueTrack();
+				localItems.push_back(std::move(locTrack));
+			}
+
+			std::vector<SearchItem> tgItems;
+			{
+				SearchItem tgTrack;
+				tgTrack.kind = SearchKind::Tracks;
+				tgTrack.source = TrackSource::Telegram;
+				tgTrack.id = u"tg:demo:201"_q;
+				tgTrack.title = u"Pulse of Kyiv (Live)"_q;
+				tgTrack.artist = u"Night Tram"_q;
+				tgTrack.durationMs = 228000;
+				tgTrack.sourceLabel = u"Music Club"_q;
+				tgTrack.track.source = TrackSource::Telegram;
+				tgTrack.track.id = tgTrack.id;
+				tgTrack.track.title = tgTrack.title;
+				tgTrack.track.artist = tgTrack.artist;
+				tgTrack.track.durationMs = tgTrack.durationMs;
+				tgTrack.track.sourceLabel = tgTrack.sourceLabel;
+				tgItems.push_back(std::move(tgTrack));
+			}
+
+			std::vector<SearchItem> ytItems;
+			const auto ytUrl1 = u"https://demo.invalid/search_yt1.jpg"_q;
+			const auto ytUrl2 = u"https://demo.invalid/search_yt2.jpg"_q;
+			const auto ytArtUrl = u"https://demo.invalid/search_art.jpg"_q;
+			YouTubeClient::Instance().setDemoThumbnail(ytUrl1, MakeDemoCover(3));
+			YouTubeClient::Instance().setDemoThumbnail(ytUrl2, MakeDemoCover(5));
+			YouTubeClient::Instance().setDemoThumbnail(ytArtUrl, MakeDemoCover(7));
+			{
+				SearchItem ytArt;
+				ytArt.kind = SearchKind::Artists;
+				ytArt.source = TrackSource::YouTube;
+				ytArt.id = u"yt:artist:UCdemoPulse"_q;
+				ytArt.browseId = u"UCdemoPulse"_q;
+				ytArt.title = u"Neon Pulse"_q;
+				ytArt.artist = u"1.2M monthly listeners"_q;
+				ytArt.coverUrl = ytArtUrl;
+				ytArt.sourceLabel = u"YouTube Music"_q;
+				ytItems.push_back(std::move(ytArt));
+
+				auto mkYt = [&](const QString &vid, const QString &t, const QString &a, const QString &u, qint64 d) {
+					SearchItem s;
+					s.kind = SearchKind::Tracks;
+					s.source = TrackSource::YouTube;
+					s.id = u"yt:"_q + vid;
+					s.title = t;
+					s.artist = a;
+					s.coverUrl = u;
+					s.durationMs = d;
+					s.sourceLabel = u"YouTube Music"_q;
+					s.track.source = TrackSource::YouTube;
+					s.track.id = s.id;
+					s.track.videoId = vid;
+					s.track.title = t;
+					s.track.artist = a;
+					s.track.coverUrl = u;
+					s.track.durationMs = d;
+					return s;
+				};
+				ytItems.push_back(mkYt(u"srchYt00001"_q, u"Electric Pulse (Remastered)"_q, u"Neon Pulse"_q, ytUrl1, 254000));
+				ytItems.push_back(mkYt(u"srchYt00002"_q, u"Afterglow Pulse"_q, u"Skyline Waves"_q, ytUrl2, 196000));
+			}
+			music->setDemoUnifiedSearch(u"Pulse"_q, std::move(localItems), std::move(tgItems), std::move(ytItems));
+		},
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_yt_home"_q,
+		.size = tall,
+		.open = [] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			using namespace MZGram::Player;
+			auto *music = FindMusicWidget();
+			if (!music) return;
+			struct DemoSong {
+				const char *title;
+				const char *artist;
+				int durSec;
+			};
+			static const DemoSong kSongs[] = {
+				{ "Instant Horizon", "Neon Pulse", 242 },
+				{ "Midnight Overdrive", "Neon Pulse", 218 },
+				{ "Around the Coast", "Neon Pulse", 264 },
+				{ "Solar Echoes", "Skyline Waves", 195 },
+				{ "Velvet Static", "Glass Harbor", 231 },
+				{ "Hollow Thunder", "Iron Valley", 287 },
+				{ "Copper Rain", "River Stones", 204 },
+				{ "Starlight Transit", "Arctic Echo", 256 },
+				{ "Paper Lanterns", "Acoustic Duo", 189 },
+				{ "Night Ferry", "Olena Synth", 224 },
+				{ "Silver Pines", "Mountain Wave", 212 },
+				{ "Driftwood", "River Stones", 198 },
+				{ "Amber Signal", "Glass Harbor", 245 },
+				{ "Redwood Trail", "Urban Folk", 208 },
+				{ "Quiet Storm", "Arctic Echo", 271 },
+				{ "Blue Hour", "Acoustic Duo", 193 },
+				{ "Parallel Lines", "Skyline Waves", 236 },
+				{ "Golden Gate Dusk", "Urban Folk", 220 },
+				{ "Summer Horizon", "Cerrone Wave", 359 },
+				{ "Carpathian Wind", "Mountain Wave", 244 },
+				{ "Kyiv After Rain", "Olena Synth", 215 },
+				{ "Harbor Lights", "Glass Harbor", 238 },
+			};
+			std::vector<SearchItem> items;
+			items.reserve(std::size(kSongs));
+			for (int i = 0; i < int(std::size(kSongs)); ++i) {
+				const auto url = u"https://demo.invalid/yt_home_%1.jpg"_q.arg(i);
+				YouTubeClient::Instance().setDemoThumbnail(url, MakeDemoCover(i));
+				const auto vid = u"ytHome%1"_q.arg(i, 5, 10, QChar('0'));
+				SearchItem it;
+				it.kind = SearchKind::Tracks;
+				it.source = TrackSource::YouTube;
+				it.id = u"yt:"_q + vid;
+				it.title = QString::fromUtf8(kSongs[i].title);
+				it.artist = QString::fromUtf8(kSongs[i].artist);
+				it.coverUrl = url;
+				it.durationMs = kSongs[i].durSec * 1000LL;
+				it.track.source = TrackSource::YouTube;
+				it.track.id = it.id;
+				it.track.videoId = vid;
+				it.track.title = it.title;
+				it.track.artist = it.artist;
+				it.track.coverUrl = url;
+				it.track.durationMs = it.durationMs;
+				items.push_back(std::move(it));
+			}
+			music->setDemoYouTubeHome(std::move(items), false, QString());
+		},
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_yt_artist"_q,
+		.size = wide,
+		.open = [] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			using namespace MZGram::Player;
+			auto *music = FindMusicWidget();
+			if (!music) return;
+			YouTubeBrowsePage page;
+			page.ok = true;
+			page.isArtist = true;
+			page.browseId = u"UCdemoArtist01"_q;
+			page.title = u"Neon Pulse"_q;
+			page.subtitle = u"1.2M monthly listeners"_q;
+			auto mkGroup = [&](SearchKind kind, const QString &bid, const QString &t, const QString &a, int cov) {
+				const auto u = u"https://demo.invalid/art_%1.jpg"_q.arg(cov);
+				YouTubeClient::Instance().setDemoThumbnail(u, MakeDemoCover(cov));
+				SearchItem s;
+				s.kind = kind;
+				s.source = TrackSource::YouTube;
+				s.id = u"yt:g:"_q + bid;
+				s.browseId = bid;
+				s.title = t;
+				s.artist = a;
+				s.coverUrl = u;
+				return s;
+			};
+			page.albums.push_back(mkGroup(SearchKind::Albums, u"MPREb_demo1"_q, u"Synth Horizons"_q, u"2026"_q, 1));
+			page.albums.push_back(mkGroup(SearchKind::Albums, u"MPREb_demo2"_q, u"Night Drive"_q, u"2024"_q, 4));
+			page.singles.push_back(mkGroup(SearchKind::Albums, u"MPREb_demo3"_q, u"Electric Pulse (Single)"_q, u"2026"_q, 9));
+			page.similarArtists.push_back(mkGroup(SearchKind::Artists, u"UCdemoSim1"_q, u"Skyline Waves"_q, u"640K listeners"_q, 6));
+			for (int i = 0; i < 4; ++i) {
+				const auto u = u"https://demo.invalid/art_t_%1.jpg"_q.arg(i);
+				YouTubeClient::Instance().setDemoThumbnail(u, MakeDemoCover(i + 2));
+				SearchItem tr;
+				tr.kind = SearchKind::Tracks;
+				tr.source = TrackSource::YouTube;
+				tr.id = u"yt:artT%1"_q.arg(i);
+				tr.title = QStringList({ u"Midnight Highway"_q, u"Distant Echoes"_q, u"Electric Pulse"_q, u"Neon Horizon"_q })[i];
+				tr.artist = u"Neon Pulse"_q;
+				tr.coverUrl = u;
+				tr.durationMs = (210 + i * 19) * 1000LL;
+				tr.track.source = TrackSource::YouTube;
+				tr.track.id = tr.id;
+				tr.track.videoId = u"artVid0000%1"_q.arg(i);
+				tr.track.title = tr.title;
+				tr.track.artist = tr.artist;
+				tr.track.coverUrl = u;
+				tr.track.durationMs = tr.durationMs;
+				page.tracks.push_back(std::move(tr));
+			}
+			music->setDemoYouTubeBrowse(std::move(page), false, QString());
+		},
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_yt_album"_q,
+		.size = wide,
+		.open = [] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			using namespace MZGram::Player;
+			auto *music = FindMusicWidget();
+			if (!music) return;
+			const auto albCov = u"https://demo.invalid/alb_cover.jpg"_q;
+			YouTubeClient::Instance().setDemoThumbnail(albCov, MakeDemoCover(1));
+			YouTubeBrowsePage page;
+			page.ok = true;
+			page.isArtist = false;
+			page.browseId = u"MPREb_demo1"_q;
+			page.title = u"Synth Horizons"_q;
+			page.artistName = u"Neon Pulse"_q;
+			page.artistBrowseId = u"UCdemoArtist01"_q;
+			const QStringList titles = {
+				u"01. Opening Signal"_q,
+				u"02. Midnight Highway"_q,
+				u"03. Distant Echoes"_q,
+				u"04. Glass Skyline"_q,
+				u"05. Afterglow"_q,
+			};
+			for (int i = 0; i < titles.size(); ++i) {
+				SearchItem tr;
+				tr.kind = SearchKind::Tracks;
+				tr.source = TrackSource::YouTube;
+				tr.id = u"yt:albT%1"_q.arg(i);
+				tr.title = titles[i];
+				tr.artist = u"Neon Pulse"_q;
+				tr.coverUrl = albCov;
+				tr.durationMs = (195 + i * 22) * 1000LL;
+				tr.track.source = TrackSource::YouTube;
+				tr.track.id = tr.id;
+				tr.track.videoId = u"albVid0000%1"_q.arg(i);
+				tr.track.title = tr.title;
+				tr.track.artist = tr.artist;
+				tr.track.album = page.title;
+				tr.track.coverUrl = albCov;
+				tr.track.durationMs = tr.durationMs;
+				page.tracks.push_back(std::move(tr));
+			}
+			music->setDemoYouTubeBrowse(std::move(page), false, QString());
+		},
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_yt_loading"_q,
+		.size = wide,
+		.open = [] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			if (auto *music = FindMusicWidget()) {
+				music->setDemoYouTubeHome({}, true, QString());
 			}
 		},
-		.cleanup = [] {
-			for (auto *child : Root()->findChildren<QWidget*>()) {
-				if (auto *music = dynamic_cast<MZGram::Player::Music*>(child)) {
-					music->setSearchQuery(QString());
-					break;
-				}
-			}
-			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
-			MZGram::Player::Library::Instance().clearDemoData();
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_yt_error"_q,
+		.size = wide,
+		.open = [] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
 		},
+		.afterSettle = [] {
+			if (auto *music = FindMusicWidget()) {
+				music->setDemoYouTubeHome(
+					{},
+					false,
+					u"YouTube Music request failed (HTTP 503). Check your connection and try again."_q);
+			}
+		},
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_empty"_q,
+		.size = wide,
+		.open = [] {
+			MZGram::Player::Library::Instance().setDemoData({}, {});
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Tracks);
+		},
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_long_titles"_q,
+		.size = wide,
+		.open = [] {
+			using namespace MZGram::Player;
+			auto mk = [](int idx, const QString &title, const QString &artist, const QString &album) {
+				LocalTrack t;
+				t.path = u"C:/Users/Demo/Music/VeryLongCollectionFolderNameForTestingElision/track_%1.flac"_q.arg(idx);
+				t.id = MakeLocalTrackId(t.path);
+				t.folderPath = QFileInfo(t.path).absolutePath();
+				t.folderName = QFileInfo(t.folderPath).fileName();
+				t.title = title;
+				t.artist = artist;
+				t.album = album;
+				t.durationMs = 312000 + idx * 45000;
+				t.format = u"FLAC"_q;
+				return t;
+			};
+			std::vector<LocalTrack> tracks = {
+				mk(1, u"An Extraordinarily Long Symphonic Movement Title With Extended Orchestral Variations in D Minor (2026 Remastered Edition)"_q, u"The Grand Philharmonic Chamber Ensemble Featuring Guest Soloists From Kyiv & Lviv"_q, u"Complete Anthology of Midnight Symphonies Vol. IV"_q),
+				mk(2, u"ContinuousUnbrokenSuperLongFilenameWithoutAnySpacesOrHyphensWhatsoever_2026_FinalMaster_24bit_96kHz"_q, u"UnbrokenArtistIdentifierStringWithoutSpacesToVerifyCleanElision"_q, u"UnbrokenAlbumTitleWithoutSpaces"_q),
+				mk(3, u"Short Title"_q, u"An Unusually Verbose Collaborative Artist Credit That Keeps Going Past The Column Edge"_q, u"Standard Album"_q),
+			};
+			std::vector<QString> ids = { tracks[0].id, tracks[1].id, tracks[2].id };
+			Library::Instance().setDemoData(std::move(tracks), {});
+			for (int i = 0; i < 3; ++i) {
+				Library::Instance().setDemoCover(ids[i], MakeDemoCover(i + 5));
+			}
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Tracks);
+		},
+		.cleanup = CleanupMusicScene,
+	});
+	pages.push_back({
+		.name = u"music_multiselect"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.afterSettle = [] {
+			SelectMusicTab(MZGram::Player::Music::Section::Tracks);
+			if (auto *music = FindMusicWidget()) {
+				music->setDemoMultiSelect({ 0, 2 });
+			}
+		},
+		.cleanup = CleanupMusicScene,
 	});
 	pages.push_back({
 		.name = u"music_online_consent"_q,
@@ -1295,10 +1796,17 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 				LOG(("TEST_RESULT: FAIL player_queue next/prev failed"));
 			}
 			Core::App().activePrimaryWindow()->widget()->showPlayer();
+			for (auto *child : Root()->findChildren<QWidget*>()) {
+				if (auto *panel = dynamic_cast<MZGram::Player::Panel*>(child)) {
+					panel->showTab(MZGram::Player::Panel::Tab::Queue);
+					break;
+				}
+			}
 		},
 		.cleanup = [] {
 			Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
 			MZGram::Player::Engine::Instance().clearQueue();
+			MZGram::Player::YouTubeClient::Instance().clearDemoThumbnails();
 		},
 	});
 	pages.push_back({
@@ -1319,6 +1827,19 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		pages.push_back(std::move(scene));
 	}
 	result.insert(menus, pages.begin(), pages.end());
+	result.push_back({
+		.name = u"music_menu"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			Core::App().activePrimaryWindow()->widget()->showMusic();
+		},
+		.popup = true,
+		.afterSettle = [] {
+			ContextMenu({ u"MZGram::Player::TrackList"_q }, QPoint(180, 28));
+		},
+		.cleanup = CleanupMusicScene,
+	});
 	return result;
 }
 

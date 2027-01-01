@@ -66,6 +66,7 @@ public:
 	void setDemoData(
 		std::vector<LocalTrack> tracks,
 		PlaylistsStore playlists);
+	void setDemoCover(const QString &trackId, QImage image);
 	void clearDemoData();
 
 	// Hybrid playlists & favorites.
