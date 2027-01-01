@@ -701,7 +701,7 @@ YouTubeStreamResult ParseYouTubePlayerResponse(
 	YouTubeStreamResult res;
 	const auto doc = QJsonDocument::fromJson(json);
 	if (!doc.isObject()) {
-		res.reason = u"Invalid response"_q;
+		res.error = YouTubeStreamError::InvalidResponse;
 		return res;
 	}
 	const auto root = doc.object();
@@ -709,6 +709,7 @@ YouTubeStreamResult ParseYouTubePlayerResponse(
 	res.playabilityStatus = playability.value(u"status"_q).toString();
 	res.reason = playability.value(u"reason"_q).toString();
 	if (res.playabilityStatus != u"OK"_q) {
+		res.error = YouTubeStreamError::Unplayable;
 		res.unavailable = (res.playabilityStatus == u"UNPLAYABLE"_q
 			|| res.playabilityStatus == u"LOGIN_REQUIRED"_q
 			|| res.playabilityStatus == u"ERROR"_q
@@ -758,7 +759,7 @@ YouTubeStreamResult ParseYouTubePlayerResponse(
 		: (bestWebm.valid() ? bestWebm : bestMp4);
 	if (!chosen.valid()) {
 		res.unavailable = true;
-		res.reason = u"No playable audio stream"_q;
+		res.error = YouTubeStreamError::NoPlayableAudio;
 		return res;
 	}
 	res.ok = true;

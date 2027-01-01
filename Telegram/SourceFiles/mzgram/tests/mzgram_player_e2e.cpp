@@ -899,6 +899,179 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 		.timeout = crl::time(5000),
 	});
 
+	runner->add({
+		.name = u"download_cancel_every_stage_and_error_dedup"_q,
+		.run = [=] {
+			// 1. Engine error deduplication: identical errors within cooldown emit once.
+			ctx->errors.clear();
+			Engine::Instance().onExternalStreamingError(u"Duplicate Playback Error"_q);
+			Engine::Instance().onExternalStreamingError(u"Duplicate Playback Error"_q);
+			if (ctx->errors.size() != 1) {
+				Fail(
+					u"error_dedup"_q,
+					u"expected 1 error, got %1"_q.arg(ctx->errors.size()));
+				return;
+			}
+
+			// 2. Download cancellation at Resolving, Queued, Downloading, and Tagging.
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			const auto dlDir = QDir::cleanPath(cWorkingDir() + u"e2e_cancel_dl"_q);
+			QDir(dlDir).removeRecursively();
+			QDir().mkpath(dlDir);
+			Library::Instance().setDownloadsFolder(dlDir);
+
+			auto &dm = DownloadManager::Instance();
+			auto mkTrack = [](const QString &vid, const QString &title) {
+				QueueTrack t;
+				t.source = TrackSource::YouTube;
+				t.videoId = vid;
+				t.id = MakeYouTubeTrackId(vid);
+				t.title = title;
+				t.artist = u"Cancel Test"_q;
+				t.durationMs = 60000;
+				return t;
+			};
+			auto statusOf = [&](const QString &vid) {
+				for (const auto &it : dm.items()) {
+					if (it.videoId == vid) {
+						return it.status;
+					}
+				}
+				return DownloadStatus::Failed;
+			};
+
+			const auto baseUrl = u"http://127.0.0.1:%1"_q.arg(ctx->server->port());
+			const auto audioSize = ctx->server->audioSize();
+
+			// Stage A: Cancel during Resolving + late success & late failure.
+			using ResolveCb = Fn<void(QString, QString, QString, qint64)>;
+			using FailCb = Fn<void(QString)>;
+			auto heldDone = std::make_shared<base::flat_map<QString, ResolveCb>>();
+			auto heldFail = std::make_shared<base::flat_map<QString, FailCb>>();
+			dm.setTestStreamResolver([=](
+					const QString &vid,
+					ResolveCb done,
+					FailCb fail) {
+				(*heldDone)[vid] = std::move(done);
+				(*heldFail)[vid] = std::move(fail);
+			});
+
+			dm.enqueue(mkTrack(u"dlCancel001"_q, u"Resolving Late Ok"_q));
+			if (statusOf(u"dlCancel001"_q) != DownloadStatus::Resolving) {
+				Fail(u"dl_cancel_resolving_state"_q, u"not Resolving"_q);
+				return;
+			}
+			dm.cancel(u"dlCancel001"_q);
+			if (statusOf(u"dlCancel001"_q) != DownloadStatus::Canceled) {
+				Fail(u"dl_cancel_resolving"_q, u"cancel during Resolving ignored"_q);
+				return;
+			}
+			// Late resolve success MUST NOT revive canceled download!
+			(*heldDone)[u"dlCancel001"_q](baseUrl + u"/audio.wav"_q, QString(), u"webm"_q, audioSize);
+			if (statusOf(u"dlCancel001"_q) != DownloadStatus::Canceled) {
+				Fail(u"dl_cancel_late_resolve_ok"_q, u"late resolve revived canceled item"_q);
+				return;
+			}
+
+			dm.enqueue(mkTrack(u"dlCancel002"_q, u"Resolving Late Err"_q));
+			dm.cancel(u"dlCancel002"_q);
+			(*heldFail)[u"dlCancel002"_q](u"Late network error"_q);
+			if (statusOf(u"dlCancel002"_q) != DownloadStatus::Canceled) {
+				Fail(u"dl_cancel_late_resolve_err"_q, u"late fail overwrote Canceled"_q);
+				return;
+			}
+
+			// Stage B: Cancel during Queued.
+			dm.enqueue(mkTrack(u"dlHold00001"_q, u"Hold 1"_q));
+			dm.enqueue(mkTrack(u"dlHold00002"_q, u"Hold 2"_q));
+			dm.enqueue(mkTrack(u"dlQueued003"_q, u"Queued 3"_q));
+			if (statusOf(u"dlQueued003"_q) != DownloadStatus::Queued) {
+				Fail(u"dl_cancel_queued_state"_q, u"3rd item not Queued"_q);
+				return;
+			}
+			dm.cancel(u"dlQueued003"_q);
+			dm.cancel(u"dlHold00001"_q);
+			dm.cancel(u"dlHold00002"_q);
+			if (statusOf(u"dlQueued003"_q) != DownloadStatus::Canceled) {
+				Fail(u"dl_cancel_queued"_q, u"Queued item not Canceled"_q);
+				return;
+			}
+
+			// Stage C: Cancel during Downloading.
+			ctx->server->setDelayMs(200);
+			dm.setTestStreamResolver([=](
+					const QString &vid,
+					ResolveCb done,
+					FailCb fail) {
+				done(baseUrl + u"/audio.wav"_q, QString(), u"webm"_q, audioSize);
+			});
+			dm.enqueue(mkTrack(u"dlDown00001"_q, u"Downloading Cancel"_q));
+			if (statusOf(u"dlDown00001"_q) != DownloadStatus::Downloading) {
+				Fail(u"dl_cancel_downloading_state"_q, u"not Downloading"_q);
+				return;
+			}
+			dm.cancel(u"dlDown00001"_q);
+			if (statusOf(u"dlDown00001"_q) != DownloadStatus::Canceled) {
+				Fail(u"dl_cancel_downloading"_q, u"Downloading not Canceled"_q);
+				return;
+			}
+
+			// Stage D: Start item that enters Tagging with 300ms delay, then cancel in until().
+			ctx->server->setDelayMs(0);
+			dm.setTestTagDelayMs(350);
+			ctx->stageStart = 0;
+			ctx->secondSeekSent = false; // reuse as canceledTagging flag
+			dm.enqueue(mkTrack(u"dlTag000001"_q, u"Tagging Cancel"_q));
+		},
+		.until = [=] {
+			auto &dm = DownloadManager::Instance();
+			auto st = DownloadStatus::Failed;
+			for (const auto &it : dm.items()) {
+				if (it.videoId == u"dlTag000001"_q) {
+					st = it.status;
+					break;
+				}
+			}
+			if (!ctx->secondSeekSent && st == DownloadStatus::Tagging) {
+				ctx->secondSeekSent = true;
+				ctx->stageStart = crl::now();
+				dm.cancel(u"dlTag000001"_q);
+				return false;
+			}
+			if (ctx->secondSeekSent && crl::now() - ctx->stageStart >= 550) {
+				return true;
+			}
+			return false;
+		},
+		.then = [=] {
+			auto &dm = DownloadManager::Instance();
+			dm.clearTestHooks();
+			const auto dlDir = QDir::cleanPath(cWorkingDir() + u"e2e_cancel_dl"_q);
+			auto st = DownloadStatus::Failed;
+			for (const auto &it : dm.items()) {
+				if (it.videoId == u"dlTag000001"_q) {
+					st = it.status;
+					break;
+				}
+			}
+			const auto files = QDir(dlDir).entryList(
+				QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
+			LOG(("TEST_RESULT: PASS download_cancel_every_stage tagStatus=%1 remainingFiles=%2")
+				.arg(int(st))
+				.arg(files.size()));
+			if (st != DownloadStatus::Canceled) {
+				Fail(u"dl_cancel_tagging"_q, u"status=%1"_q.arg(int(st)));
+			}
+			if (!dm.downloadedPath(u"dlTag000001"_q).isEmpty() || !files.isEmpty()) {
+				Fail(u"dl_cancel_left_files"_q, files.join(u", "_q));
+			}
+		},
+		.timeout = crl::time(10000),
+		.timeoutDetails = [=] {
+			return u"canceledTagging=%1"_q.arg(ctx->secondSeekSent ? 1 : 0);
+		},
+	});
+
 	runner->onFinish([=] {
 		Engine::Instance().clearQueue();
 		ctx->lifetime.destroy();

@@ -42,9 +42,17 @@ struct YouTubeStream {
 	}
 };
 
+enum class YouTubeStreamError {
+	None,
+	InvalidResponse,
+	NoPlayableAudio,
+	Unplayable,
+};
+
 struct YouTubeStreamResult {
 	bool ok = false;
 	bool unavailable = false; // DRM, age-restricted, bot-check, unplayable.
+	YouTubeStreamError error = YouTubeStreamError::None;
 	QString playabilityStatus;
 	QString reason;
 	YouTubeStream stream;

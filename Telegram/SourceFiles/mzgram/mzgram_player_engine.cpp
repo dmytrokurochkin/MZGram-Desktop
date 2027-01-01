@@ -646,14 +646,29 @@ void Engine::onTelegramPlayDirect(const AudioMsgId &id) {
 	}
 }
 
-void Engine::onExternalStreamingError() {
+void Engine::emitError(const QString &message) {
+	if (message.isEmpty()) {
+		return;
+	}
+	const auto now = crl::now();
+	if (message == _lastErrorMessage && (now - _lastErrorAt) < 2500) {
+		return;
+	}
+	_lastErrorMessage = message;
+	_lastErrorAt = now;
+	_errors.fire_copy(message);
+}
+
+void Engine::onExternalStreamingError(const QString &overrideMessage) {
 	const auto title = _activeExternalTrack
 		? _activeExternalTrack->displayTitle()
 		: QString();
-	const auto msg = title.isEmpty()
+	const auto msg = !overrideMessage.isEmpty()
+		? overrideMessage
+		: title.isEmpty()
 		? TrNow("player_file_unavailable")
 		: TrNow("player_track_unavailable").arg(title);
-	_errors.fire_copy(msg);
+	emitError(msg);
 
 	++_consecutiveErrors;
 	if (_customQueueActive
@@ -852,10 +867,7 @@ void Engine::startYouTubeTrack(
 				if (token != _youtubeRequestToken) {
 					return;
 				}
-				if (!error.isEmpty()) {
-					_errors.fire_copy(error);
-				}
-				onExternalStreamingError();
+				onExternalStreamingError(error);
 			});
 		});
 }

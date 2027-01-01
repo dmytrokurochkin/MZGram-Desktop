@@ -1365,6 +1365,96 @@ void Music::setSearchQuery(const QString &query) {
 	applyQuery();
 }
 
+void Music::setDemoYouTubeHome(
+		std::vector<SearchItem> items,
+		bool loading,
+		const QString &error) {
+	_section = Section::Online;
+	_onlineSub = OnlineSub::YouTube;
+	_detailKind = DetailKind::None;
+	_detailKey.clear();
+	_detailTitle.clear();
+	_browseStack.clear();
+	_ytHomeItems = std::move(items);
+	_ytHomeLoading = loading;
+	_ytHomeLoaded = !loading && error.isEmpty();
+	_ytHomeError = error;
+	_browseLoading = false;
+	_browseError.clear();
+	refreshView();
+}
+
+void Music::setDemoYouTubeBrowse(
+		YouTubeBrowsePage page,
+		bool loading,
+		const QString &error) {
+	_section = Section::Online;
+	_onlineSub = OnlineSub::YouTube;
+	_detailKind = DetailKind::YouTubeBrowse;
+	_detailKey = page.browseId;
+	_detailTitle = page.title;
+	_browseStack.clear();
+	if (page.ok && !loading && error.isEmpty()) {
+		_browseStack.push_back(std::move(page));
+	}
+	_browseLoading = loading;
+	_browseError = error;
+	_ytHomeLoading = false;
+	_ytHomeError.clear();
+	refreshView();
+}
+
+void Music::setDemoUnifiedSearch(
+		const QString &query,
+		std::vector<SearchItem> localItems,
+		std::vector<SearchItem> telegramItems,
+		std::vector<SearchItem> youtubeItems) {
+	_queryTimer.cancel();
+	_query = query;
+	_search->setText(query);
+	const auto gen = _searchCoord.startSearch(
+		query,
+		SearchSource::All,
+		SearchKind::All);
+	_searchCoord.acceptResults(gen, TrackSource::Local, std::move(localItems), false);
+	_searchCoord.acceptResults(gen, TrackSource::Telegram, std::move(telegramItems), false);
+	_searchCoord.acceptResults(gen, TrackSource::YouTube, std::move(youtubeItems), false);
+	refreshView();
+}
+
+void Music::setDemoMultiSelect(std::vector<int> indices) {
+	if (!_list) {
+		return;
+	}
+	_list->clearSelection();
+	if (!indices.empty()) {
+		_list->setSelectionMode(true);
+		for (const auto idx : indices) {
+			_list->toggleChecked(idx);
+		}
+	}
+	refreshMultiSelectBar();
+}
+
+void Music::clearDemoStates() {
+	if (_list) {
+		_list->clearSelection();
+	}
+	_ytHomeItems.clear();
+	_ytHomeLoading = false;
+	_ytHomeLoaded = false;
+	_ytHomeError.clear();
+	_browseStack.clear();
+	_browseLoading = false;
+	_browseError.clear();
+	_detailKind = DetailKind::None;
+	_detailKey.clear();
+	_detailTitle.clear();
+	_query.clear();
+	_search->clear();
+	refreshView();
+}
+
 void Music::setupRail() {
 	const auto add = [&](
 			const style::icon &icon,
@@ -2008,6 +2098,36 @@ void Music::setupContent() {
 		}),
 		{ rowLeft, 0, rowRight, padding.bottom() });
 
+	_ytErrorWrap = content->add(object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+		content,
+		object_ptr<Ui::RpWidget>(content),
+		style::margins(left, 0, right, padding.bottom())));
+	const auto ytErrBox = _ytErrorWrap->entity();
+	_ytErrorLabel = Ui::CreateChild<Ui::FlatLabel>(
+		ytErrBox,
+		st::mzMusicEmpty);
+	_ytRetryBtn = Ui::CreateChild<ActionPill>(
+		ytErrBox,
+		TrNow("player_download_retry"),
+		nullptr,
+		ActionPill::Tone::Tonal);
+	_ytRetryBtn->setClickedCallback([=] {
+		if (_detailKind == DetailKind::YouTubeBrowse && !_detailKey.isEmpty()) {
+			openYouTubeBrowse(_detailKey, _detailTitle);
+		} else {
+			loadYouTubeHome(true);
+		}
+	});
+	ytErrBox->widthValue() | rpl::on_next([=](int w) {
+		const auto innerW = std::max(w, 60);
+		_ytErrorLabel->resizeToWidth(innerW);
+		_ytErrorLabel->moveToLeft(0, 0, w);
+		const auto btnY = _ytErrorLabel->height() + st::mzPlayerRowSkip;
+		_ytRetryBtn->moveToLeft(0, btnY, w);
+		ytErrBox->resize(w, btnY + _ytRetryBtn->height());
+	}, ytErrBox->lifetime());
+	_ytErrorWrap->hide(anim::type::instant);
+
 	_empty = content->add(object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
 		content,
 		object_ptr<Ui::FlatLabel>(content, st::mzMusicEmpty),
@@ -2185,6 +2305,7 @@ void Music::loadYouTubeHome(bool forceRefresh) {
 	}
 	_ytHomeLoading = true;
 	_ytHomeError.clear();
+	refreshView();
 	const auto guard = base::make_weak(this);
 	YouTubeClient::Instance().fetchHome(
 		[=](std::vector<SearchItem> items) {
@@ -3295,7 +3416,9 @@ void Music::refreshView() {
 	if (searching) {
 		// Already populated above.
 	} else if (isOnline && _detailKind == DetailKind::YouTubeBrowse) {
-		if (!_browseStack.empty()) {
+		const auto hasPage = !_browseStack.empty()
+			&& (_detailKey.isEmpty() || _browseStack.back().browseId == _detailKey);
+		if (hasPage) {
 			const auto &page = _browseStack.back();
 			std::vector<GroupList::Entry> groupEntries;
 			const auto addGroups = [&](const std::vector<SearchItem> &src, const QString &label) {
@@ -3508,11 +3631,43 @@ void Music::refreshView() {
 	} else {
 		_summary->hide();
 	}
+	const auto isYtBrowse = isOnline && (_detailKind == DetailKind::YouTubeBrowse);
+	const auto isYtHome = isOnline
+		&& (_detailKind == DetailKind::None)
+		&& (_onlineSub == OnlineSub::YouTube)
+		&& PlayerYouTube();
+	QString ytPageError;
+	if (!searching && isYtBrowse && !showList && !showGroups && !_browseError.isEmpty()) {
+		ytPageError = _browseError;
+	} else if (!searching && isYtHome && !showList && !showGroups && !_ytHomeError.isEmpty()) {
+		ytPageError = _ytHomeError;
+	}
+	if (!ytPageError.isEmpty()) {
+		_ytErrorLabel->setText(ytPageError);
+		if (const auto w = _ytErrorWrap->entity()->width(); w > 0) {
+			_ytErrorLabel->resizeToWidth(w);
+			const auto btnY = _ytErrorLabel->height() + st::mzPlayerRowSkip;
+			_ytRetryBtn->moveToLeft(0, btnY, w);
+			_ytErrorWrap->entity()->resize(w, btnY + _ytRetryBtn->height());
+		}
+		_ytErrorWrap->show(anim::type::instant);
+		emptyNow = false;
+	} else {
+		_ytErrorWrap->hide(anim::type::instant);
+	}
 	if (emptyNow) {
 		if (_section == Section::Recap) {
 			_empty->entity()->setText(PlayerStats()
 				? TrNow("player_recap_empty")
 				: TrNow("player_stats_disabled_note"));
+		} else if (!searching && isYtBrowse) {
+			_empty->entity()->setText(_browseLoading
+				? TrNow("player_loading")
+				: TrNow("player_nothing_found"));
+		} else if (!searching && isYtHome) {
+			_empty->entity()->setText(_ytHomeLoading
+				? TrNow("player_loading")
+				: TrNow("player_no_music"));
 		} else if (isOnline) {
 			_empty->entity()->setText(!_loaded
 				? TrNow("player_loading")

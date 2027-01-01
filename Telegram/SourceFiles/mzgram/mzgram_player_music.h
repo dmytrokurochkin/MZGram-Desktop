@@ -69,6 +69,23 @@ public:
 	void selectSection(Section section);
 	void setSearchQuery(const QString &query);
 
+	// Demo state injection for automated UI scenes (zero network).
+	void setDemoYouTubeHome(
+		std::vector<SearchItem> items,
+		bool loading = false,
+		const QString &error = QString());
+	void setDemoYouTubeBrowse(
+		YouTubeBrowsePage page,
+		bool loading = false,
+		const QString &error = QString());
+	void setDemoUnifiedSearch(
+		const QString &query,
+		std::vector<SearchItem> localItems,
+		std::vector<SearchItem> telegramItems,
+		std::vector<SearchItem> youtubeItems);
+	void setDemoMultiSelect(std::vector<int> indices);
+	void clearDemoStates();
+
 	[[nodiscard]] rpl::producer<> closeRequests() const {
 		return _closeRequests.events();
 	}
@@ -237,6 +254,9 @@ private:
 	Ui::SlideWrap<GroupList> *_groupsWrap = nullptr;
 	GroupList *_groups = nullptr;
 	TrackList *_list = nullptr;
+	Ui::SlideWrap<Ui::RpWidget> *_ytErrorWrap = nullptr;
+	Ui::FlatLabel *_ytErrorLabel = nullptr;
+	ActionPill *_ytRetryBtn = nullptr;
 	Ui::SlideWrap<Ui::FlatLabel> *_empty = nullptr;
 
 	Section _section = Section::Tracks;

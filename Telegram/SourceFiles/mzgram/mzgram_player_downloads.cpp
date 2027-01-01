@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_downloads.h"
 
 #include "core/core_settings.h"
+#include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_engine.h"
 #include "mzgram/mzgram_player_library.h"
@@ -28,6 +29,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtNetwork/QNetworkRequest>
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 
 namespace MZGram::Player {
 namespace {
@@ -60,6 +63,11 @@ void DownloadManager::Shutdown() {
 DownloadManager::DownloadManager() = default;
 
 DownloadManager::~DownloadManager() {
+	for (auto &[id, flag] : base::take(_taggingCancel)) {
+		if (flag) {
+			flag->store(true, std::memory_order_release);
+		}
+	}
 	for (auto &[id, tr] : _active) {
 		tr->canceled = true;
 		if (tr->audioReply) {
@@ -213,6 +221,7 @@ EnqueueDownloadResult DownloadManager::enqueue(const QueueTrack &track) {
 			.status = DownloadStatus::Queued,
 		});
 	}
+	++_itemGen[videoId];
 	_changes.fire({});
 	pumpQueue();
 	return EnqueueDownloadResult::Started;
@@ -246,16 +255,27 @@ DownloadManager::BatchResult DownloadManager::enqueueBatch(
 }
 
 void DownloadManager::cancel(const QString &videoId) {
+	++_itemGen[videoId];
+	if (const auto tagIt = _taggingCancel.find(videoId);
+		tagIt != _taggingCancel.end()) {
+		if (tagIt->second) {
+			tagIt->second->store(true, std::memory_order_release);
+		}
+		_taggingCancel.erase(tagIt);
+	}
 	if (_active.contains(videoId)) {
 		abortTransfer(videoId, DownloadStatus::Canceled, QString());
 		pumpQueue();
 		return;
 	}
 	if (auto *item = findItem(videoId)) {
-		if (item->status == DownloadStatus::Queued) {
+		if (item->status == DownloadStatus::Queued
+			|| IsActiveStatus(item->status)) {
 			item->status = DownloadStatus::Canceled;
 			item->progress = 0;
+			item->error.clear();
 			_changes.fire({});
+			pumpQueue();
 		}
 	}
 }
@@ -267,6 +287,7 @@ void DownloadManager::retry(const QString &videoId) {
 	if (auto *item = findItem(videoId)) {
 		if (item->status == DownloadStatus::Failed
 			|| item->status == DownloadStatus::Canceled) {
+			++_itemGen[videoId];
 			item->status = DownloadStatus::Queued;
 			item->progress = 0;
 			item->receivedBytes = 0;
@@ -318,6 +339,19 @@ void DownloadManager::clearDemoDownloads() {
 	_changes.fire({});
 }
 
+void DownloadManager::setTestStreamResolver(TestStreamResolver resolver) {
+	_testResolver = std::move(resolver);
+}
+
+void DownloadManager::setTestTagDelayMs(int ms) {
+	_testTagDelayMs = ms;
+}
+
+void DownloadManager::clearTestHooks() {
+	_testResolver = nullptr;
+	_testTagDelayMs = 0;
+}
+
 void DownloadManager::pumpQueue() {
 	if (_demoMode || !MZGram::PlayerYouTube()) {
 		return;
@@ -341,34 +375,59 @@ void DownloadManager::startItem(const QString &videoId) {
 	if (!item) {
 		return;
 	}
+	const auto gen = ++_itemGen[videoId];
 	item->status = DownloadStatus::Resolving;
 	item->progress = 0;
 	item->error.clear();
 	_changes.fire({});
 
+	auto onResolved = crl::guard(this, [=](
+			QString url,
+			QString userAgent,
+			QString ext,
+			qint64 expectedBytes) {
+		const auto genIt = _itemGen.find(videoId);
+		if (genIt == _itemGen.end() || genIt->second != gen) {
+			pumpQueue();
+			return;
+		}
+		auto *it = findItem(videoId);
+		if (!it || it->status != DownloadStatus::Resolving) {
+			pumpQueue();
+			return;
+		}
+		startTransfer(videoId, url, userAgent, ext, expectedBytes);
+	});
+	auto onFailed = crl::guard(this, [=](QString error) {
+		const auto genIt = _itemGen.find(videoId);
+		if (genIt == _itemGen.end() || genIt->second != gen) {
+			pumpQueue();
+			return;
+		}
+		auto *it = findItem(videoId);
+		if (!it || it->status != DownloadStatus::Resolving) {
+			pumpQueue();
+			return;
+		}
+		finishWithError(videoId, error);
+	});
+
+	if (_testResolver) {
+		_testResolver(videoId, std::move(onResolved), std::move(onFailed));
+		return;
+	}
+
 	YouTubeClient::Instance().resolveStream(
 		videoId,
 		/*preferMp4=*/true,
 		/*forceFresh=*/false,
-		crl::guard(this, [=](YouTubeStream stream) {
-			auto *it = findItem(videoId);
-			if (!it || it->status != DownloadStatus::Resolving) {
-				pumpQueue();
-				return;
-			}
+		[onResolved = std::move(onResolved)](YouTubeStream stream) {
 			const auto ext = stream.mimeType.contains(u"webm"_q, Qt::CaseInsensitive)
 				? u"webm"_q
 				: u"m4a"_q;
-			startTransfer(
-				videoId,
-				stream.url,
-				stream.userAgent,
-				ext,
-				stream.contentLength);
-		}),
-		crl::guard(this, [=](QString error) {
-			finishWithError(videoId, error);
-		}));
+			onResolved(stream.url, stream.userAgent, ext, stream.contentLength);
+		},
+		std::move(onFailed));
 }
 
 void DownloadManager::startTransfer(
@@ -386,7 +445,7 @@ void DownloadManager::startTransfer(
 	}
 	const auto folder = Library::Instance().downloadsFolder();
 	if (!QDir().mkpath(folder)) {
-		finishWithError(videoId, u"Cannot create downloads folder"_q);
+		finishWithError(videoId, TrNow("player_dl_err_folder"));
 		return;
 	}
 
@@ -414,7 +473,7 @@ void DownloadManager::startTransfer(
 	transfer->expectedBytes = expectedBytes;
 	transfer->file = std::make_unique<QFile>(partPath);
 	if (!transfer->file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-		finishWithError(videoId, u"Cannot open temporary file"_q);
+		finishWithError(videoId, TrNow("player_dl_err_temp"));
 		return;
 	}
 
@@ -557,7 +616,7 @@ void DownloadManager::requestNextAudioChunk(const QString &videoId) {
 					abortTransfer(
 						videoId,
 						DownloadStatus::Failed,
-						u"Disk write failed (out of space?)"_q);
+						TrNow("player_dl_err_write"));
 					pumpQueue();
 					return;
 				}
@@ -633,8 +692,29 @@ void DownloadManager::maybeFinalizeTransfer(const QString &videoId) {
 	tr.partPath.clear();
 	_active.erase(it);
 
+	const auto gen = _itemGen[videoId];
+	auto cancelFlag = std::make_shared<std::atomic<bool>>(false);
+	_taggingCancel[videoId] = cancelFlag;
+	const auto tagDelayMs = _testTagDelayMs;
 	const auto weak = base::make_weak(this);
 	crl::async([=] {
+		if (tagDelayMs > 0) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(tagDelayMs));
+		}
+		if (cancelFlag->load(std::memory_order_acquire)) {
+			QFile::remove(partPath);
+			crl::on_main([=] {
+				if (!weak) {
+					return;
+				}
+				if (const auto cit = _taggingCancel.find(videoId);
+					cit != _taggingCancel.end() && cit->second == cancelFlag) {
+					_taggingCancel.erase(cit);
+				}
+				pumpQueue();
+			});
+			return;
+		}
 		auto err = QString();
 		const auto ok = FinalizeAtomicDownload(
 			partPath,
@@ -642,8 +722,29 @@ void DownloadManager::maybeFinalizeTransfer(const QString &videoId) {
 			expectedBytes,
 			tags,
 			&err);
+		const auto canceledAfter = cancelFlag->load(std::memory_order_acquire);
+		if (canceledAfter) {
+			QFile::remove(finalPath);
+			QFile::remove(partPath);
+		}
 		crl::on_main([=] {
 			if (!weak) {
+				if (canceledAfter) {
+					QFile::remove(finalPath);
+					QFile::remove(partPath);
+				}
+				return;
+			}
+			if (const auto cit = _taggingCancel.find(videoId);
+				cit != _taggingCancel.end() && cit->second == cancelFlag) {
+				_taggingCancel.erase(cit);
+			}
+			const auto genIt = _itemGen.find(videoId);
+			const auto stale = (genIt == _itemGen.end() || genIt->second != gen);
+			if (canceledAfter || stale || cancelFlag->load(std::memory_order_acquire)) {
+				QFile::remove(finalPath);
+				QFile::remove(partPath);
+				pumpQueue();
 				return;
 			}
 			if (!ok) {

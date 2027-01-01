@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QFile>
 #include <QtCore/QString>
 
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -105,6 +106,15 @@ public:
 	void setDemoDownloads(std::vector<DownloadItem> items);
 	void clearDemoDownloads();
 
+	// Test hooks for automated cancel-at-every-stage verification.
+	using TestStreamResolver = Fn<void(
+		const QString &videoId,
+		Fn<void(QString url, QString userAgent, QString ext, qint64 expectedBytes)> done,
+		Fn<void(QString error)> fail)>;
+	void setTestStreamResolver(TestStreamResolver resolver);
+	void setTestTagDelayMs(int ms);
+	void clearTestHooks();
+
 	[[nodiscard]] rpl::producer<> changes() const {
 		return _changes.events();
 	}
@@ -151,6 +161,10 @@ private:
 	DownloadsRegistry _registry;
 	std::vector<DownloadItem> _items;
 	base::flat_map<QString, std::unique_ptr<ActiveTransfer>> _active;
+	base::flat_map<QString, uint64_t> _itemGen;
+	base::flat_map<QString, std::shared_ptr<std::atomic<bool>>> _taggingCancel;
+	TestStreamResolver _testResolver;
+	int _testTagDelayMs = 0;
 	bool _loaded = false;
 	bool _demoMode = false;
 	int _tempCounter = 0;

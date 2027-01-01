@@ -115,7 +115,7 @@ public:
 	bool next(bool autonext);
 	bool previous();
 	void onTelegramPlayDirect(const AudioMsgId &id);
-	void onExternalStreamingError();
+	void onExternalStreamingError(const QString &overrideMessage = QString());
 	void onSongStopped();
 
 	// Stage 4 YouTube streaming registration & radio auto-continuation hook.
@@ -191,6 +191,7 @@ private:
 	[[nodiscard]] QueueOrder currentOrder() const;
 	[[nodiscard]] crl::time currentPlaybackPositionMs() const;
 	[[nodiscard]] QString stateFilePath() const;
+	void emitError(const QString &message);
 	void scheduleSave();
 
 	QueueModel _queue;
@@ -225,6 +226,8 @@ private:
 
 	base::Timer _saveTimer;
 	crl::time _lastPeriodicSave = 0;
+	QString _lastErrorMessage;
+	crl::time _lastErrorAt = 0;
 
 	rpl::event_stream<> _queueChanges;
 	rpl::event_stream<> _metadataChanges;

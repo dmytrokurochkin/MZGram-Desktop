@@ -621,9 +621,14 @@ void YouTubeClient::resolveStreamWithProfile(
 					done,
 					fail);
 			} else {
-				fail(parsed.reason.isEmpty()
-					? TrNow("player_yt_unavailable")
-					: parsed.reason);
+				const auto msg = !parsed.reason.isEmpty()
+					? parsed.reason
+					: (parsed.error == YouTubeStreamError::InvalidResponse)
+					? TrNow("player_yt_err_invalid")
+					: (parsed.error == YouTubeStreamError::NoPlayableAudio)
+					? TrNow("player_yt_err_no_audio")
+					: TrNow("player_yt_unavailable");
+				fail(msg);
 			}
 		},
 		[=](QString err) {
