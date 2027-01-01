@@ -1963,6 +1963,14 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		},
 		.cleanup = CleanupMusicScene,
 	});
+	for (auto &scene : MZGram::Test::RestScenes()) {
+		result.push_back(std::move(scene));
+	}
+
+	// Closed at once, this box comes back above the scenes after it.
+	std::stable_partition(result.begin(), result.end(), [](const Scene &scene) {
+		return scene.name != u"box_gift_craft"_q;
+	});
 	return result;
 }
 

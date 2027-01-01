@@ -34,6 +34,10 @@ struct Scene {
 // News, lists and dialogs that need no server.
 [[nodiscard]] std::vector<Scene> MoreScenes();
 
+// Login, topics, replies, admin log, media viewer, stories, export. They
+// add chats and stories to the account, so they go after all the others.
+[[nodiscard]] std::vector<Scene> RestScenes();
+
 } // namespace MZGram::Test
 
 #endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS

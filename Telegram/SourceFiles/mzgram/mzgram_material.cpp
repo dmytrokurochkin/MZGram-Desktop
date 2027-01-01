@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h"
 #include "ui/power_saving.h"
 #include "ui/style/style_core.h"
+#include "ui/ui_utility.h"
 
 #include "styles/palette.h"
 #include "styles/style_edit_peer_members.h"
@@ -28,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QPainter>
 #include <QtGui/QPen>
+#include <QtWidgets/QApplication>
 
 namespace MZGram::Material {
 namespace {
@@ -121,11 +123,12 @@ void ApplyControlTones() {
 	rights.toggleOver.toggledFg = kPrimary.color();
 }
 
-const style::color &SectionBarBg() {
-	static const auto kTone = style::complex_color([] {
-		return Color(Colors().surfaceLow);
-	});
-	return Enabled() ? kTone.color() : st::searchedBarBg;
+const style::color &SectionBarBg(bool inBox) {
+	return !Enabled()
+		? st::searchedBarBg
+		: inBox
+		? st::boxBg
+		: st::dialogsBg;
 }
 
 const style::color &SectionBarFg() {
@@ -157,6 +160,38 @@ void PaintSearchPill(QPainter &p, QSize size) {
 	p.drawRoundedRect(rect, radius, radius);
 }
 
+namespace {
+
+void ApplyFieldShape() {
+	const auto fill = [](
+			const style::InputField &st,
+			const style::margins &margins) {
+		auto &field = const_cast<style::InputField&>(st);
+		field.textBg = st::transparent;
+		field.textBgActive = st::transparent;
+		field.border = field.borderActive = 0;
+		field.heightMin = st::mzMaterialFieldHeight;
+		field.textMargins = margins;
+	};
+	const auto label = [&](const style::InputField &st) {
+		fill(st, st::mzMaterialFieldLabelMargins);
+		auto &field = const_cast<style::InputField&>(st);
+		field.placeholderMargins.setTop(st::mzMaterialFieldLabelTop);
+		field.placeholderShift = st::mzMaterialFieldLabelShift;
+	};
+	fill(st::introCountry, st::mzMaterialFieldMargins);
+	fill(st::introPhone, st::mzMaterialFieldMargins);
+	fill(st::introCountryCode, st::mzMaterialFieldCodeMargins);
+	label(st::introName);
+	label(st::introPassword);
+	label(st::passcodeInput);
+	const_cast<QPoint&>(st::introCountryIconPosition) = QPoint(
+		st::mzMaterialFieldMargins.left(),
+		(st::mzMaterialFieldHeight - st::introCountryIcon.height()) / 2);
+}
+
+} // namespace
+
 void ApplyDialogShape() {
 	if (!Enabled()) {
 		return;
@@ -187,12 +222,86 @@ void ApplyDialogShape() {
 	clear(st::defaultDividerBar);
 	clear(st::defaultDividerLabel.bar);
 	const_cast<style::PremiumCover&>(st::startGiveawayCover).bg = st::boxBg;
+	ApplyFieldShape();
 	const auto radius = st::mzMaterialDialogRadius;
 	const_cast<int&>(st::boxRadius) = radius;
 	const_cast<style::Shadow&>(st::boxRoundShadow)
 		= st::mzMaterialDialogShadow;
 	const_cast<style::InfoTopBar&>(st::infoLayerTopBar).radius = radius;
 	const_cast<style::ShortInfoCover&>(st::shortInfoCover).radius = radius;
+}
+
+namespace {
+
+class FieldBackdrop final : public Ui::RpWidget {
+public:
+	explicit FieldBackdrop(not_null<QWidget*> field);
+
+protected:
+	bool eventFilter(QObject *o, QEvent *e) override;
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	void follow();
+
+	const not_null<QWidget*> _field;
+
+};
+
+FieldBackdrop::FieldBackdrop(not_null<QWidget*> field)
+: RpWidget(field->parentWidget())
+, _field(field) {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
+	_field->installEventFilter(this);
+	connect(_field, &QObject::destroyed, this, &QObject::deleteLater);
+	connect(qApp, &QApplication::focusChanged, this, [=] { update(); });
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		update();
+	}, lifetime());
+	follow();
+}
+
+void FieldBackdrop::follow() {
+	setGeometry(_field->geometry());
+	setVisible(!_field->isHidden());
+	stackUnder(_field);
+}
+
+bool FieldBackdrop::eventFilter(QObject *o, QEvent *e) {
+	const auto type = e->type();
+	if (type == QEvent::Move
+		|| type == QEvent::Resize
+		|| type == QEvent::ShowToParent
+		|| type == QEvent::HideToParent
+		|| type == QEvent::ZOrderChange) {
+		follow();
+	}
+	return false;
+}
+
+void FieldBackdrop::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	const auto radius = st::mzMaterialFieldRadius;
+	{
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(Color(Colors().surfaceContainer));
+		p.drawRoundedRect(rect(), radius, radius);
+	}
+	const auto focused = QApplication::focusWidget();
+	if (focused
+		&& (focused == _field || _field->isAncestorOf(focused))) {
+		PaintFocusRing(p, rect(), radius);
+	}
+}
+
+} // namespace
+
+void FillField(not_null<QWidget*> field) {
+	if (Enabled()) {
+		new FieldBackdrop(field); // Owned by the parent of the field.
+	}
 }
 
 void KeepDialogCorners(not_null<QObject*> polished) {

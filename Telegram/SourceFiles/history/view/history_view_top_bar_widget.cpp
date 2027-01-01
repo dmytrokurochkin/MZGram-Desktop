@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_top_bar_widget.h"
 
 #include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_button.h"
 #include "mzgram/mzgram_material_chat.h"
 
 #include "api/api_chat_participants.h"
@@ -142,11 +143,11 @@ TopBarWidget::TopBarWidget(
 , _onlineUpdater([=] { updateOnlineDisplay(); }) {
 	setAttribute(Qt::WA_OpaquePaintEvent);
 
-	_clear->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-	_forward->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-	_sendNow->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-	_delete->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-	_askAi->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_clear->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
+	_forward->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
+	_sendNow->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
+	_delete->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
+	_askAi->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 	Lang::Updated(
 	) | rpl::on_next([=] {

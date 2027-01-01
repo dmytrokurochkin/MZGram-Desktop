@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/click_handler_types.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_button.h"
 #include "passport/ui/passport_form_row.h"
 #include "passport/passport_panel_controller.h"
 #include "ui/controls/userpic_button.h"
@@ -37,7 +38,7 @@ PanelForm::PanelForm(
 		this,
 		tr::lng_passport_authorize(),
 		st::passportPanelAuthorize) {
-	_submit->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_submit->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	setupControls();
 }
 

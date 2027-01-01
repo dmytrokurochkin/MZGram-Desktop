@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "passport/passport_panel_edit_document.h"
 
+#include "mzgram/mzgram_material_button.h"
 #include "mzgram/mzgram_material_text.h"
 #include "boxes/abstract_box.h"
 #include "countries/countries_instance.h"
@@ -221,7 +222,7 @@ PanelEditDocument::PanelEditDocument(
 		this,
 		tr::lng_passport_save_value(),
 		st::passportPanelSaveValue) {
-	_done->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_done->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	setupControls(
 		&error,
 		&data,
@@ -248,7 +249,7 @@ PanelEditDocument::PanelEditDocument(
 		this,
 		tr::lng_passport_save_value(),
 		st::passportPanelSaveValue) {
-	_done->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_done->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	setupControls(
 		nullptr,
 		nullptr,
@@ -272,7 +273,7 @@ PanelEditDocument::PanelEditDocument(
 		this,
 		tr::lng_passport_save_value(),
 		st::passportPanelSaveValue) {
-	_done->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_done->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	setupControls(&error, &data, nullptr, nullptr, {}, {}, {});
 }
 

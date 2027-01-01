@@ -44,8 +44,8 @@ void SetOptionEnabled(bool enabled);
 void ApplyControlTones();
 
 // The strip above a part of a list: "Recent", "Global search". The tone of
-// the page under Material, the grey bar of Telegram otherwise.
-[[nodiscard]] const style::color &SectionBarBg();
+// the list or of the box under Material, the grey bar of Telegram otherwise.
+[[nodiscard]] const style::color &SectionBarBg(bool inBox = false);
 [[nodiscard]] const style::color &SectionBarFg();
 
 // What a part of a dialog that goes on with a divider is painted with.
@@ -58,6 +58,10 @@ void PaintSearchPill(QPainter &p, QSize size);
 // The corners and the shadow of every dialog. Called once, right after the
 // styles are ready and before the first corner is cached.
 void ApplyDialogShape();
+
+// A field of the login or of the lock screen lies on a rounded tone with a
+// ring while it is typed in, as on the phone, instead of a line below it.
+void FillField(not_null<QWidget*> field);
 
 // The contents of a dialog are a filled rectangle. Where it reaches into the
 // rounded corners the dialog itself, of the same color, is left to be seen.

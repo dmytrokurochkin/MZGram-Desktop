@@ -674,7 +674,7 @@ std::vector<Scene> ServerDataScenes() {
 		},
 	});
 
-	// The last one: closed at once, it comes back above the next scenes.
+	// Moved to the very end of the run, see Scenes().
 	add(u"box_gift_craft"_q, [] {
 		Ui::ShowTestGiftCraftBox(Controller(), {
 			{ Unique(17), Data::SavedStarGiftId::User(MsgId(5)) },

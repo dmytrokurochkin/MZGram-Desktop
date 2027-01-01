@@ -1998,6 +1998,7 @@ PRIVATE
     mzgram/tests/mzgram_ui_scenes.cpp
     mzgram/tests/mzgram_ui_scenes.h
     mzgram/tests/mzgram_ui_scenes_more.cpp
+    mzgram/tests/mzgram_ui_scenes_rest.cpp
     mzgram/tests/mzgram_ui_scenes_server.cpp
     media/audio/media_audio.cpp
     media/audio/media_audio.h

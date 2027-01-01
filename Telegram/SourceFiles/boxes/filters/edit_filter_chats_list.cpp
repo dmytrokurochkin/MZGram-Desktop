@@ -386,7 +386,7 @@ object_ptr<Ui::RpWidget> CreatePeerListSectionSubtitle(
 	raw->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(raw);
-		p.fillRect(clip, MZGram::Material::SectionBarBg());
+		p.fillRect(clip, MZGram::Material::SectionBarBg(true));
 	}, raw->lifetime());
 
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(

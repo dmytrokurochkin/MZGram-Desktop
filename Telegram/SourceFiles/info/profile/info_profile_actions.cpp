@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_actions.h"
 
+#include "mzgram/mzgram_material_button.h"
 #include "mzgram/mzgram_material_text.h"
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_participants.h"
@@ -450,7 +451,7 @@ void SetupAboutPeerIdDrag(
 			st::infoHoursOuter),
 		LabeledPadding() - st::infoHoursOuterMargin);
 	const auto button = result->entity();
-	button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	const auto inner = Ui::CreateChild<Ui::VerticalLayout>(button);
 	button->widthValue() | rpl::on_next([=](int width) {
 		const auto margin = st::infoHoursOuterMargin;
@@ -939,7 +940,7 @@ void DeleteContactNote(
 		LabeledPadding() - st::infoHoursOuterMargin);
 	result->setDuration(st::infoSlideDuration);
 	const auto button = result->entity();
-	button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 	auto outer = Ui::CreateChild<Ui::SlideWrap<Ui::VerticalLayout>>(
 		button,

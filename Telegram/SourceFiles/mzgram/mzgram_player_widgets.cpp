@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_file_origin.h"
 #include "data/data_peer.h"
 #include "data/data_peer_values.h"
+#include "data/data_saved_music.h"
 #include "data/data_session.h"
 #include "data/data_thread.h"
 #include "data/data_user.h"
@@ -676,6 +677,19 @@ void FillQueueTrackMenu(
 						item,
 						tg.audio(),
 						controller);
+				}
+				const auto music = &tg.audio()->owner().savedMusic();
+				if (music->has(tg.audio())
+					&& (&item->history()->session()
+						== &controller->session())) {
+					menu->addAction(
+						TrNow("player_remove_from_profile"),
+						crl::guard(controller, [=] {
+							music->remove(tg.audio());
+							controller->showToast(
+								TrNow("player_removed_from_profile"));
+						}),
+						&st::menuIconDelete);
 				}
 			}
 		}

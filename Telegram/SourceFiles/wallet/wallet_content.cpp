@@ -6489,7 +6489,7 @@ rpl::producer<bool> RecentMoneyRecipientsController::shownValue() const {
 		clear->moveToRight(padding.right(), (height - clear->height()) / 2);
 	}, header->lifetime());
 	header->paintRequest() | rpl::on_next([=](QRect clip) {
-		QPainter(header).fillRect(clip, MZGram::Material::SectionBarBg());
+		QPainter(header).fillRect(clip, MZGram::Material::SectionBarBg(true));
 	}, header->lifetime());
 
 	Ui::AddSkip(container, st::walletSendRecentListTopSkip);

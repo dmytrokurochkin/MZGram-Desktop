@@ -120,6 +120,17 @@ mzMaterialNoDividerBottom: icon {{ "box_divider_bottom", transparent }};
 
 // The search in dialogs, its padding is inside of the margin.
 mzMaterialSearchPillRadius: 20px;
+
+// Login and passcode: a filled field, the text in the middle or under a label.
+mzMaterialFieldHeight: 56px;
+mzMaterialFieldRadius: 14px;
+mzMaterialFieldMargins: margins(14px, 17px, 14px, 17px);
+mzMaterialFieldCodeMargins: margins(4px, 17px, 4px, 17px);
+mzMaterialFieldLabelMargins: margins(14px, 25px, 14px, 9px);
+mzMaterialFieldLabelTop: -8px;
+mzMaterialFieldLabelShift: -12px;
+mzMaterialFieldButtonSkip: 8px;
+
 mzMaterialSearchPillMargin: margins(14px, 4px, 14px, 4px);
 mzMaterialSearchPillPadding: margins(18px, 8px, 18px, 8px);
 mzMaterialSearchMargin: margins(12px, 8px, 12px, 8px);

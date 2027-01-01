@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_button.h"
 #include "settings/settings_common.h"
 #include "ui/controls/slider_tick_labels.h"
 #include "ui/effects/premium_top_bar.h"
@@ -449,7 +450,7 @@ private:
 		rpl::single(QString()),
 		st::starrefBottomButton);
 	const auto raw = result.data();
-	raw->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	raw->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	rpl::combine(
 		parent->widthValue(),
 		raw->widthValue()

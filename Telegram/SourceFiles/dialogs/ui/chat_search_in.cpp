@@ -441,7 +441,7 @@ void ChatSearchIn::updateSection(
 		section->shadow = std::make_unique<Ui::PlainShadow>(this);
 		section->shadow->show();
 
-		const auto st = &st::dialogsCancelSearchInPeer;
+		const auto st = &st::dialogsCancelSearchIn; // MZGram: fits the row.
 		section->cancel = std::make_unique<Ui::IconButton>(raw, *st);
 		section->cancel->setAccessibleName(tr::lng_cancel(tr::now));
 		section->cancel->show();

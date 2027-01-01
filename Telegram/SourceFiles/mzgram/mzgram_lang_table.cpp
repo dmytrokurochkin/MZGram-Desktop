@@ -744,6 +744,8 @@ const std::vector<Phrase> kPhrases = {
 	{ "player_folder_open", "Folder", "Папка" },
 	{ "player_forward_to_telegram", "Forward to Telegram", "Переслати в Telegram" },
 	{ "player_save_to_saved", "Save to Saved Messages", "Зберегти у Збережене" },
+	{ "player_remove_from_profile", "Remove from profile", "Прибрати з профілю" },
+	{ "player_removed_from_profile", "Removed from profile", "Прибрано з профілю" },
 	{ "player_sent_to_chat", "Sent to Telegram", "Надіслано в Telegram" },
 	{ "player_delete_from_pc", "Delete from computer", "Видалити з комп'ютера" },
 	{ "player_delete_file_confirm", "Delete \"%1\" from your computer?", "Видалити \"%1\" з комп'ютера?" },

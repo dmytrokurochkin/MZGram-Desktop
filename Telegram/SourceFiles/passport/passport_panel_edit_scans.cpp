@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "passport/passport_panel_edit_scans.h"
 
+#include "mzgram/mzgram_material_button.h"
 #include "mzgram/mzgram_material_text.h"
 #include "boxes/abstract_box.h"
 #include "core/file_utilities.h"
@@ -329,7 +330,7 @@ ScanButton::ScanButton(
 		this,
 		tr::lng_passport_delete_scan_undo(),
 		_st.restore)) {
-	_restore->entity()->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_restore->entity()->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	_delete->toggle(!deleted, anim::type::instant);
 	_restore->toggle(deleted, anim::type::instant);
 }

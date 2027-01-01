@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_domain.h"
 #include "mainwindow.h"
+#include "mzgram/mzgram_material.h"
 #include "storage/storage_domain.h"
 #include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/buttons.h"
@@ -27,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_slide_animation.h"
 
 #include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_passcode_box.h"
 #include "styles/style_window_lock_widgets.h"
 
@@ -124,6 +126,7 @@ PasscodeLockWidget::PasscodeLockWidget(
 , _passcode(this, st::passcodeInput, tr::lng_passcode_ph())
 , _submit(this, tr::lng_passcode_submit(), st::passcodeSubmit)
 , _logout(this, tr::lng_passcode_logout(tr::now)) {
+	MZGram::Material::FillField(_passcode); // MZGram: a filled field.
 	connect(_passcode, &Ui::MaskedInputField::changed, [=] { changed(); });
 	connect(_passcode, &Ui::MaskedInputField::submitted, [=] { submit(); });
 	_submit->setClickedCallback([=] { submit(); });
@@ -212,7 +215,11 @@ void PasscodeLockWidget::setupSystemUnlock() {
 	button->showOn(_systemUnlockAllowed.value(
 	) | rpl::map(rpl::mappers::_1 != SystemUnlockType::None));
 	_passcode->sizeValue() | rpl::on_next([=](QSize size) {
-		button->moveToRight(0, size.height() - button->height());
+		// MZGram: in the middle of the filled field.
+		const auto filled = MZGram::Material::Enabled();
+		button->moveToRight(
+			filled ? st::mzMaterialFieldButtonSkip : 0,
+			(size.height() - button->height()) / (filled ? 2 : 1));
 	}, button->lifetime());
 	button->setClickedCallback([=] {
 		const auto delay = st::passcodeSystemUnlock.ripple.hideDuration;

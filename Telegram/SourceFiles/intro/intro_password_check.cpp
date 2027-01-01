@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "intro/intro_widget.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "mzgram/mzgram_material.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/fields/input_field.h"
@@ -39,6 +40,9 @@ PasswordCheckWidget::PasswordCheckWidget(
 , _toRecover(this, tr::lng_signin_recover(tr::now))
 , _toPassword(this, tr::lng_signin_try_password(tr::now)) {
 	Expects(_passwordState.hasPassword);
+
+	MZGram::Material::FillField(_pwdField); // MZGram: filled fields.
+	MZGram::Material::FillField(_codeField);
 
 	Lang::Updated(
 	) | rpl::on_next([=] {

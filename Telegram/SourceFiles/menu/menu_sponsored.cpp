@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/boxes/report_box_graphics.h" // AddReportOptionButton.
+#include "mzgram/mzgram_material_button.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
@@ -266,7 +267,7 @@ void AboutBox(
 			box,
 			tr::lng_box_ok(),
 			st::defaultActiveButton);
-		button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+		button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 		button->resizeToWidth(box->width()
 			- st.buttonPadding.left()
 			- st.buttonPadding.left());

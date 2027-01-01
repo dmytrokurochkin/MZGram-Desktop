@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "settings/settings_common.h" // CreateLottieIcon
 #include "settings/settings_credits_graphics.h" // AddBalanceWidget
+#include "mzgram/mzgram_material_button.h"
 #include "ui/controls/ton_common.h"
 #include "ui/text/custom_emoji_helper.h"
 #include "ui/text/custom_emoji_text_badge.h"
@@ -393,7 +394,7 @@ void AddStakePresets(
 				wrap,
 				rpl::single(FormatTonAmount(nanoTon).full + diamond),
 				st::stakePresetButton);
-			button->setTextTransform(RoundButtonTextTransform::ToUpper);
+			button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 			button->setClickedCallback([=] {
 				callback(nanoTon);
 			});

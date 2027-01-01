@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_button.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium_common.h"
 #include "settings/settings_builder.h"
@@ -960,7 +961,7 @@ void BuildCurrencyWithdrawalSection(
 				stButton),
 			st::boxRowPadding,
 			style::al_top);
-		button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+		button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 		const auto label = Ui::CreateChild<Ui::FlatLabel>(
 			button,

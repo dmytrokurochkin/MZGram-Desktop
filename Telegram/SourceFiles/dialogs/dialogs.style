@@ -338,12 +338,19 @@ dialogsFilter: InputField(defaultInputField) {
 
 	heightMin: 35px;
 }
+dialogsSearchInHeight: 38px;
 dialogsCancelSearchInPeer: IconButton(dialogsMenuToggle) {
 	icon: icon {{ "dialogs/dialogs_cancel_search", dialogsMenuIconFg }};
 	iconOver: icon {{ "dialogs/dialogs_cancel_search", dialogsMenuIconFgOver }};
 	iconPosition: point(11px, 11px);
 	rippleAreaPosition: point(3px, 3px);
 	rippleAreaSize: 34px;
+}
+// MZGram: the same button, as high as the row of the chat search.
+dialogsCancelSearchIn: IconButton(dialogsCancelSearchInPeer) {
+	height: dialogsSearchInHeight;
+	iconPosition: point(11px, 10px);
+	rippleAreaPosition: point(3px, 2px);
 }
 dialogsCancelSearch: CrossButton {
 	width: 35px;
@@ -472,7 +479,6 @@ dialogsUpdateButton: FlatButton {
 }
 
 
-dialogsSearchInHeight: 38px;
 dialogsSearchInPhotoSize: 28px;
 dialogsSearchInPhotoPadding: 10px;
 dialogsSearchInSkip: 10px;

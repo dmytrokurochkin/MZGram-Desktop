@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_stories.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_button.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/controls/feature_list.h"
 #include "ui/layers/generic_box.h"
@@ -240,7 +241,7 @@ struct State {
 		st.box.button);
 	const auto raw = result.data();
 	raw->setFullRadius(true);
-	raw->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	raw->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(
 		raw,

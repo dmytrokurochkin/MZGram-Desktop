@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/unixtime.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_button.h"
 #include "styles/palette.h"
 #include "ui/chat/group_call_userpics.h"
 #include "ui/widgets/buttons.h"
@@ -201,7 +202,7 @@ void GroupCallBar::refreshScheduledProcess() {
 			_inner.get(),
 			_scheduledProcess->text(GroupCallScheduledLeft::Negative::Show),
 			st::groupCallTopBarOpen);
-		_open->setTextTransform(RoundButtonTextTransform::ToUpper);
+		_open->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 		setupRightButton(_open.get());
 		_open->widthValue(
 		) | rpl::on_next([=] {

@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/widgets/fields/special_fields.h"
 #include "ui/widgets/buttons.h"
@@ -61,6 +62,11 @@ PhoneWidget::PhoneWidget(
 	st::introPhone,
 	[](const QString &s) { return Countries::Groups(s); })
 , _checkRequestTimer([=] { checkRequest(); }) {
+	// MZGram: filled fields.
+	MZGram::Material::FillField(_country);
+	MZGram::Material::FillField(_code);
+	MZGram::Material::FillField(_phone);
+
 	_code->setAccessibleName(tr::lng_country_code(tr::now));
 	_phone->setAccessibleName(tr::lng_phone_number(tr::now));
 	_phone->frontBackspaceEvent(

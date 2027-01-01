@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_button.h"
 #include "mzgram/mzgram_material_settings.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
@@ -2420,12 +2421,12 @@ void EditPeerColorBox(
 		buttonContainer,
 		tr::lng_settings_color_apply(),
 		box->getDelegate()->style().button);
-	profileButton->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	profileButton->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	const auto nameButton = Ui::CreateChild<Ui::RoundButton>(
 		buttonContainer,
 		tr::lng_settings_color_apply(),
 		box->getDelegate()->style().button);
-	nameButton->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	nameButton->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	rpl::combine(
 		buttonContainer->widthValue(),
 		profileButton->sizeValue(),

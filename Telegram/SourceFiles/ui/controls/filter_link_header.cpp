@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/controls/filter_link_header.h"
 
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_button.h"
 #include "ui/image/image_prepare.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/buttons.h"
@@ -500,7 +501,7 @@ object_ptr<RoundButton> FilterLinkProcessButton(
 	const auto st = &st::filterInviteBox.button;
 	const auto badgeSt = &st::filterInviteButtonBadgeStyle;
 	auto result = object_ptr<RoundButton>(parent, rpl::single(u""_q), *st);
-	result->setTextTransform(RoundButtonTextTransform::ToUpper);
+	result->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 	struct Data {
 		TextWithEntities text;

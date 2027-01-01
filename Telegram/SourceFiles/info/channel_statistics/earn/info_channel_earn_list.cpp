@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_button.h"
 #include "mzgram/mzgram_material_settings.h"
 #include "settings/settings_credits_graphics.h"
 #include "statistics/chart_widget.h"
@@ -150,7 +151,7 @@ void AddRecipient(not_null<Ui::GenericBox*> box, const TextWithEntities &t) {
 			rpl::single(QString()),
 			st::channelEarnHistoryRecipientButton),
 		style::al_top);
-	container->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	container->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(
 		container,
 		rpl::single(t),
@@ -879,7 +880,7 @@ void InnerWidget::fill() {
 				stButton),
 			st::boxRowPadding,
 			style::al_justify);
-		button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+		button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 		const auto label = Ui::CreateChild<Ui::FlatLabel>(
 			button,
@@ -1229,7 +1230,7 @@ void InnerWidget::fill() {
 								? tr::lng_channel_earn_history_out_button()
 								: tr::lng_box_ok(),
 							st::defaultActiveButton);
-						button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+						button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 						button->resizeToWidth(box->width()
 							- st.buttonPadding.left()
 							- st.buttonPadding.left());

@@ -25,7 +25,7 @@ param(
 	[switch]$NoBuild,
 	[switch]$NoMaterial,
 	[switch]$List,
-	[int]$Timeout = 180
+	[int]$Timeout = 300
 )
 
 $ErrorActionPreference = 'Stop'

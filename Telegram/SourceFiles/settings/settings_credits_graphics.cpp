@@ -60,6 +60,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_single_player.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_button.h"
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_form.h"
 #include "payments/payments_non_panel_process.h"
@@ -3550,7 +3551,7 @@ void AddWithdrawalWidget(
 		buttonsContainer,
 		rpl::never<QString>(),
 		stButton);
-	button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 	const auto buttonCredits = Ui::CreateChild<Ui::RoundButton>(
 		buttonsContainer,

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "payments/ui/payments_edit_card.h"
 
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_button.h"
 #include "payments/ui/payments_field.h"
 #include "payments/ui/payments_panel_delegate.h"
 #include "stripe/stripe_card_validator.h"
@@ -222,8 +223,8 @@ EditCard::EditCard(
 		this,
 		tr::lng_cancel(),
 		st::paymentsPanelButton) {
-	_submit->setTextTransform(RoundButtonTextTransform::ToUpper);
-	_cancel->setTextTransform(RoundButtonTextTransform::ToUpper);
+	_submit->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
+	_cancel->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	setupControls();
 }
 

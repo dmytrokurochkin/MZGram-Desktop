@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
+#include "mzgram/mzgram_material_button.h"
 #include "platform/platform_notifications_manager.h"
 #include "storage/file_download.h"
 #include "ui/platform/ui_platform_utility.h"
@@ -695,7 +696,7 @@ Notification::Notification(
 , _fromScheduled(fromScheduled)
 , _close(this, st::notifyClose)
 , _reply(this, tr::lng_notification_reply(), st::defaultBoxButton) {
-	_reply->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_reply->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 
 	Lang::Updated(
 	) | rpl::on_next([=] {

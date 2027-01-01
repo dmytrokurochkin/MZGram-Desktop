@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "info/profile/info_profile_icon.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_button.h"
 #include "passport/passport_panel_controller.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/widgets/fields/password_input.h"
@@ -50,7 +51,7 @@ PanelAskPassword::PanelAskPassword(
 	tr::lng_passport_password_placeholder())
 , _submit(this, tr::lng_passport_next(), st::passportPasswordSubmit)
 , _forgot(this, tr::lng_signin_recover(tr::now), st::defaultLinkButton) {
-	_submit->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_submit->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	connect(_password, &Ui::PasswordInput::submitted, this, [=] {
 		submit();
 	});
@@ -231,7 +232,7 @@ void PanelNoPassword::refreshBottom() {
 				tr::lng_passport_password_create(),
 				st::defaultBoxButton),
 			style::al_top);
-		button->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+		button->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 		button->addClickHandler([=] {
 			_controller->setupPassword();
 		});

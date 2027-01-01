@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "mtproto/mtproto_dc_options.h"
+#include "mzgram/mzgram_material_button.h"
 #include "storage/localstorage.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
@@ -95,7 +96,7 @@ Widget::Widget(
 		this,
 		account,
 		rpl::single(true))) {
-	_settings->entity()->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_settings->entity()->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	controller->setDefaultFloatPlayerDelegate(floatPlayerDelegate());
 
 	getData()->country = ComputeNewAccountCountry();
@@ -318,7 +319,7 @@ void Widget::checkUpdateStatus() {
 				this,
 				tr::lng_menu_update(),
 				st::defaultBoxButton));
-		_update->entity()->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+		_update->entity()->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 		if (!_showAnimation) {
 			_update->setVisible(true);
 		}
@@ -496,7 +497,7 @@ void Widget::showResetButton() {
 			this,
 			tr::lng_signin_reset_account(),
 			st::introResetButton);
-		entity->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+		entity->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 		_resetAccount.create(this, std::move(entity));
 		_resetAccount->hide(anim::type::instant);
 		_resetAccount->entity()->setClickedCallback([this] { resetAccount(); });

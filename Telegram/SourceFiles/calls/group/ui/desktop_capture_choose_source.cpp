@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/platform/base_platform_info.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_button.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/image/image.h"
 #include "ui/platform/ui_platform_window_title.h"
@@ -273,8 +274,8 @@ ChooseSourceProcess::ChooseSourceProcess(
 		tr::lng_group_call_screen_share_audio(tr::now),
 		false,
 		st::desktopCaptureWithAudio)) {
-	_submit->setTextTransform(RoundButtonTextTransform::ToUpper);
-	_finish->setTextTransform(RoundButtonTextTransform::ToUpper);
+	_submit->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
+	_finish->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	setupPanel();
 	setupSources();
 	activate();
@@ -368,7 +369,7 @@ void ChooseSourceProcess::setupPanel() {
 		_bottom.get(),
 		tr::lng_cancel(),
 		st::desktopCaptureCancel);
-	cancel->setTextTransform(RoundButtonTextTransform::ToUpper);
+	cancel->setTextTransform(MZGram::Material::ButtonCaps()); // MZGram: no capitals
 	cancel->setClickedCallback([=] {
 		_window->close();
 	});

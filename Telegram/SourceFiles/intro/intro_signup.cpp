@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/abstract_box.h"
 #include "intro/intro_widget.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/widgets/fields/input_field.h"
@@ -33,6 +34,9 @@ SignupWidget::SignupWidget(
 , _first(this, st::introName, tr::lng_signup_firstname())
 , _last(this, st::introName, tr::lng_signup_lastname())
 , _invertOrder(langFirstNameGoesSecond()) {
+	MZGram::Material::FillField(_first); // MZGram: filled fields.
+	MZGram::Material::FillField(_last);
+
 	_photo->showCustomOnChosen();
 
 	Lang::Updated(
