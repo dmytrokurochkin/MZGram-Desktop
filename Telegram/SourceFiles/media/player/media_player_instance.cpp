@@ -976,6 +976,10 @@ not_null<Instance*> instance() {
 void Instance::play(AudioMsgId::Type type) {
 	if (const auto data = getData(type)) {
 		if (!data->streamed || IsStopped(getState(type).state)) {
+			if (type == AudioMsgId::Type::Song
+				&& MZGram::Player::EngineResumePending()) { // MZGram: resume paused restored queue on demand.
+				return;
+			}
 			play(data->current);
 		} else {
 			if (data->streamed->instance.active()) {
@@ -1307,6 +1311,10 @@ void Instance::setupShuffleData(not_null<Data*> data) {
 void Instance::playPause(AudioMsgId::Type type) {
 	if (const auto data = getData(type)) {
 		if (!data->streamed) {
+			if (type == AudioMsgId::Type::Song
+				&& MZGram::Player::EngineResumePending()) { // MZGram: resume paused restored queue on demand.
+				return;
+			}
 			play(data->current);
 		} else {
 			auto &streamed = data->streamed->instance;

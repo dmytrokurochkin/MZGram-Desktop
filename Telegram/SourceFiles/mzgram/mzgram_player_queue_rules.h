@@ -48,6 +48,7 @@ struct QueueTrack {
 	qint64 peerId = 0;
 	qint64 msgId = 0;
 	qint64 docId = 0;
+	qint64 accountUserId = 0;
 	QString title;
 	QString artist;
 	QString album;

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mzgram/mzgram_player_engine.h"
 
+#include "apiwrap.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_document.h"
@@ -16,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_account.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "media/audio/media_audio.h"
 #include "media/media_common.h"
@@ -202,6 +204,7 @@ QueueTrack Engine::trackFromTelegram(const AudioMsgId &track) {
 	result.peerId = qint64(contextId.peer.value);
 	result.msgId = qint64(contextId.msg.bare);
 	result.docId = qint64(doc->id);
+	result.accountUserId = qint64(doc->session().userId().bare);
 	result.id = MakeTelegramTrackId(result.peerId, result.msgId, result.docId);
 	const auto composed = Ui::Text::FormatSongNameFor(doc).composedName();
 	result.title = composed.title;
@@ -261,18 +264,46 @@ void Engine::subscribeSession(not_null<Main::Session*> session) {
 	}, _lifetime);
 }
 
+Main::Session *Engine::sessionForAccount(qint64 accountUserId) const {
+	if (accountUserId != 0) {
+		for (const auto &session : _sessions) {
+			if (qint64(session->userId().bare) == accountUserId) {
+				return session.get();
+			}
+		}
+		if (Core::IsAppLaunched()) {
+			for (const auto &[index, account] : Core::App().domain().accounts()) {
+				if (account && account->sessionExists()) {
+					auto *session = &account->session();
+					if (qint64(session->userId().bare) == accountUserId) {
+						return session;
+					}
+				}
+			}
+		}
+		return nullptr;
+	}
+	return _primarySession;
+}
+
 AudioMsgId Engine::resolveTelegramTrack(const QueueTrack &track) const {
 	if (const auto it = _telegramTracks.find(track.id);
 		it != _telegramTracks.end()) {
-		return it->second;
+		const auto doc = it->second.audio();
+		if (doc
+			&& (track.accountUserId == 0
+				|| qint64(doc->session().userId().bare) == track.accountUserId)) {
+			return it->second;
+		}
 	}
-	if (!_primarySession || track.peerId == 0 || track.msgId == 0) {
+	auto *session = sessionForAccount(track.accountUserId);
+	if (!session || track.peerId == 0 || track.msgId == 0) {
 		return AudioMsgId();
 	}
 	const auto fullId = FullMsgId(
 		PeerId(uint64(track.peerId)),
 		MsgId(track.msgId));
-	const auto item = _primarySession->data().message(fullId);
+	const auto item = session->data().message(fullId);
 	const auto media = item ? item->media() : nullptr;
 	const auto doc = media ? media->document() : nullptr;
 	if (doc && doc->isSong()) {
@@ -302,6 +333,8 @@ void Engine::playList(
 		Core::App().saveSettingsDelayed();
 	}
 	_customQueueActive = true;
+	_pendingRestoreStart = false;
+	_pendingRestorePositionMs = 0;
 	_consecutiveErrors = 0;
 	_queue.setQueue(
 		std::move(tracks),
@@ -321,6 +354,8 @@ void Engine::playQueueIndex(int index) {
 	if (!_queue.setCurrentIndex(index)) {
 		return;
 	}
+	_pendingRestoreStart = false;
+	_pendingRestorePositionMs = 0;
 	_consecutiveErrors = 0;
 	startCurrentTrack(0, false);
 	_queueChanges.fire({});
@@ -427,8 +462,11 @@ void Engine::moveInQueue(int fromIndex, int toIndex) {
 }
 
 void Engine::clearQueue() {
+	++_youtubeRequestToken;
 	_queue.clear();
 	_customQueueActive = false;
+	_pendingRestoreStart = false;
+	_pendingRestorePositionMs = 0;
 	_activeExternalId = AudioMsgId();
 	_activeExternalTrack = std::nullopt;
 	_activeExternalCover = QImage();
@@ -470,6 +508,9 @@ std::optional<QueueTrack> Engine::currentTrack() const {
 std::optional<QueueTrack> Engine::trackForAudioId(
 		const AudioMsgId &id) const {
 	if (!id) {
+		if (_pendingRestoreStart && _activeExternalTrack) {
+			return _activeExternalTrack;
+		}
 		return std::nullopt;
 	}
 	if (!id.audio()) {
@@ -537,6 +578,8 @@ bool Engine::next(bool autonext) {
 		return false;
 	}
 	_queue.advanceTo(*target);
+	_pendingRestoreStart = false;
+	_pendingRestorePositionMs = 0;
 	startCurrentTrack(0, false);
 	_queueChanges.fire({});
 	scheduleSave();
@@ -552,6 +595,8 @@ bool Engine::previous() {
 		return false;
 	}
 	_queue.advanceTo(*target);
+	_pendingRestoreStart = false;
+	_pendingRestorePositionMs = 0;
 	startCurrentTrack(0, false);
 	_queueChanges.fire({});
 	scheduleSave();
@@ -564,6 +609,8 @@ void Engine::onTelegramPlayDirect(const AudioMsgId &id) {
 	}
 	// User explicitly started a track from a Telegram chat: release any
 	// previous custom queue so chat playback follows the chat normally.
+	_pendingRestoreStart = false;
+	_pendingRestorePositionMs = 0;
 	_activeExternalId = AudioMsgId();
 	_activeExternalTrack = std::nullopt;
 	_activeExternalCover = QImage();
@@ -725,12 +772,50 @@ void Engine::startTelegramTrack(
 		const QueueTrack &track,
 		crl::time startPosition,
 		bool startPaused) {
-	const auto audioId = resolveTelegramTrack(track);
-	if (!audioId) {
+	if (const auto audioId = resolveTelegramTrack(track)) {
+		playResolvedTelegramTrack(audioId, track, startPosition, startPaused);
+		return;
+	}
+	auto *session = sessionForAccount(track.accountUserId);
+	if (!session || track.peerId == 0 || track.msgId == 0) {
 		_activeExternalTrack = track;
 		onExternalStreamingError();
 		return;
 	}
+	_activeExternalTrack = track;
+	const auto token = _youtubeRequestToken;
+	const auto peerId = PeerId(uint64(track.peerId));
+	const auto msgId = MsgId(track.msgId);
+	const auto peer = session->data().peerLoaded(peerId);
+	const auto weak = base::make_weak(this);
+	session->api().requestMessageData(
+		peer,
+		msgId,
+		[=] {
+			crl::on_main(weak, [=] {
+				if (token != _youtubeRequestToken) {
+					return;
+				}
+				if (const auto audioId = resolveTelegramTrack(track)) {
+					rememberTelegram(track.id, audioId);
+					playResolvedTelegramTrack(
+						audioId,
+						track,
+						startPosition,
+						startPaused);
+				} else {
+					_activeExternalTrack = track;
+					onExternalStreamingError();
+				}
+			});
+		});
+}
+
+void Engine::playResolvedTelegramTrack(
+		const AudioMsgId &audioId,
+		const QueueTrack &track,
+		crl::time startPosition,
+		bool startPaused) {
 	_activeExternalId = AudioMsgId();
 	_activeExternalTrack = std::nullopt;
 	_activeExternalCover = QImage();
@@ -890,6 +975,9 @@ void Engine::updateTrackMetadata(const QueueTrack &updated) {
 }
 
 crl::time Engine::currentPlaybackPositionMs() const {
+	if (_pendingRestoreStart) {
+		return _pendingRestorePositionMs;
+	}
 	const auto state = ::Media::Player::instance()->getState(kSong);
 	if (!state.id || state.frequency <= 0 || state.position <= 0) {
 		return 0;
@@ -930,7 +1018,10 @@ void Engine::restoreSavedQueue(not_null<Main::Session*> session) {
 		return;
 	}
 	_restoredOnce = true;
+	restoreSavedQueueFromDisk();
+}
 
+void Engine::restoreSavedQueueFromDisk() {
 	QFile file(stateFilePath());
 	if (!file.open(QIODevice::ReadOnly)) {
 		return;
@@ -939,28 +1030,39 @@ void Engine::restoreSavedQueue(not_null<Main::Session*> session) {
 	if (!restored || restored->tracks.empty()) {
 		return;
 	}
-	// Only restore if the current track is actually playable right now
-	// (local file exists or Telegram message resolves); start paused.
+	// Never wipe the saved queue when a track is temporarily unavailable
+	// (offline, disconnected drive, Telegram message not fetched yet), and
+	// never contact YouTube at startup: hold the queue paused until Play.
 	_queue.setQueue(
 		restored->tracks,
 		restored->currentIndex,
 		restored->sourceName);
 	const auto *cur = _queue.current();
 	if (!cur) {
-		_queue.clear();
-		return;
-	}
-	if (cur->isLocal() && !QFileInfo::exists(cur->localPath)) {
-		_queue.clear();
-		return;
-	}
-	if (cur->isTelegram() && !resolveTelegramTrack(*cur)) {
-		_queue.clear();
 		return;
 	}
 	_customQueueActive = true;
-	startCurrentTrack(restored->positionMs, true);
+	_pendingRestoreStart = true;
+	_pendingRestorePositionMs = std::max<crl::time>(0, restored->positionMs);
+	_activeExternalId = AudioMsgId();
+	_activeExternalTrack = *cur;
+	_activeExternalCover = QImage();
+	_activeExternalLyrics.clear();
 	_queueChanges.fire({});
+	_metadataChanges.fire({});
+}
+
+bool Engine::resumePendingRestore() {
+	if (!_pendingRestoreStart || !_customQueueActive || _queue.empty()) {
+		return false;
+	}
+	const auto pos = _pendingRestorePositionMs;
+	_pendingRestoreStart = false;
+	_pendingRestorePositionMs = 0;
+	_consecutiveErrors = 0;
+	startCurrentTrack(pos, false);
+	_queueChanges.fire({});
+	return true;
 }
 
 bool EngineHandlesSongQueue() {
@@ -981,6 +1083,10 @@ bool EngineNext(bool autonext) {
 
 bool EnginePrevious() {
 	return SingleEngine && SingleEngine->previous();
+}
+
+bool EngineResumePending() {
+	return SingleEngine && SingleEngine->resumePendingRestore();
 }
 
 void EngineOnTelegramPlayDirect(const AudioMsgId &id) {

@@ -308,6 +308,27 @@ void Bar::refreshModes() {
 void Bar::refreshTrack() {
 	const auto track = Instance()->current(kSong);
 	if (!track) {
+		if (Engine::Instance().hasPendingRestore()) {
+			_track = AudioMsgId();
+			_seekPosition = -1;
+			_meta->setTrack(AudioMsgId());
+			const auto cur = Engine::Instance().currentTrack();
+			_duration = cur ? std::max<crl::time>(0, cur->durationMs) : 0;
+			const auto posMs = Engine::Instance().pendingRestorePositionMs();
+			_position = Ui::FormatDurationText(posMs / 1000);
+			_play->setState(PlayButton::State::Play);
+			_playing = false;
+			if (_duration > 0) {
+				_seek->setValue(std::clamp(
+					double(posMs) / double(_duration),
+					0.,
+					1.));
+			}
+			refreshClock();
+			refreshNearby();
+			updateVisibility();
+			updateLayout();
+		}
 		return; // The bar is about to hide with the last track on it.
 	}
 	_track = track;

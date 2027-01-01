@@ -529,6 +529,9 @@ QByteArray QueueModel::serialize(qint64 positionMs) const {
 		if (t.docId != 0) {
 			o[u"doc"_q] = t.docId;
 		}
+		if (t.accountUserId != 0) {
+			o[u"uid"_q] = t.accountUserId;
+		}
 		if (!t.title.isEmpty()) {
 			o[u"t"_q] = t.title;
 		}
@@ -611,6 +614,7 @@ std::optional<QueueModel::Restored> QueueModel::Deserialize(
 		t.peerId = o.value(u"peer"_q).toVariant().toLongLong();
 		t.msgId = o.value(u"msg"_q).toVariant().toLongLong();
 		t.docId = o.value(u"doc"_q).toVariant().toLongLong();
+		t.accountUserId = o.value(u"uid"_q).toVariant().toLongLong();
 		t.title = o.value(u"t"_q).toString();
 		t.artist = o.value(u"a"_q).toString();
 		t.album = o.value(u"al"_q).toString();

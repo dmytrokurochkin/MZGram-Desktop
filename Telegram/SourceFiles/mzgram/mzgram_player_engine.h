@@ -121,6 +121,14 @@ public:
 
 	// Persistence across restarts (restores paused at saved position).
 	void restoreSavedQueue(not_null<Main::Session*> session);
+	void restoreSavedQueueFromDisk();
+	[[nodiscard]] bool hasPendingRestore() const {
+		return _pendingRestoreStart;
+	}
+	[[nodiscard]] crl::time pendingRestorePositionMs() const {
+		return _pendingRestorePositionMs;
+	}
+	bool resumePendingRestore();
 	void saveStateNow();
 
 	// Update metadata in active track & queue (e.g. after download completes).
@@ -155,11 +163,18 @@ private:
 		const QueueTrack &track,
 		crl::time startPosition,
 		bool startPaused);
+	void playResolvedTelegramTrack(
+		const AudioMsgId &audioId,
+		const QueueTrack &track,
+		crl::time startPosition,
+		bool startPaused);
 	void probeExternalMetadataAsync(
 		const AudioMsgId &id,
 		const QueueTrack &track);
 	void rememberTelegram(const QString &id, const AudioMsgId &audioId);
 	void subscribeSession(not_null<Main::Session*> session);
+	[[nodiscard]] Main::Session *sessionForAccount(
+		qint64 accountUserId) const;
 	[[nodiscard]] AudioMsgId resolveTelegramTrack(
 		const QueueTrack &track) const;
 	[[nodiscard]] QueueRepeat currentRepeat() const;
@@ -173,6 +188,8 @@ private:
 	bool _internalTransition = false;
 	bool _subscribed = false;
 	bool _restoredOnce = false;
+	bool _pendingRestoreStart = false;
+	crl::time _pendingRestorePositionMs = 0;
 	int _consecutiveErrors = 0;
 	int _youtubeRequestToken = 0;
 	QString _statsTrackId;
@@ -209,6 +226,7 @@ private:
 [[nodiscard]] bool EnginePreviousAvailable();
 bool EngineNext(bool autonext);
 bool EnginePrevious();
+bool EngineResumePending();
 void EngineOnTelegramPlayDirect(const AudioMsgId &id);
 void EngineOnExternalStreamingError();
 void EngineOnSongStopped();

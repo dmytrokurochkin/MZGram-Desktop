@@ -648,6 +648,130 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 		},
 	});
 
+	runner->add({
+		.name = u"restore_unavailable_queue_lazy_paused"_q,
+		.run = [=] {
+			auto &engine = Engine::Instance();
+			engine.clearQueue();
+			const auto baseUrl = u"http://127.0.0.1:%1"_q.arg(ctx->server->port());
+			const auto audioSize = ctx->server->audioSize();
+			auto ytCalls = std::make_shared<int>(0);
+			engine.setYouTubeLoaderFactory([=](
+					const QueueTrack &track,
+					Fn<void(std::unique_ptr<::Media::Streaming::Loader>, crl::time)> ready,
+					Fn<void(QString)> failed) {
+				++(*ytCalls);
+				HttpRangeLoader::Options opts;
+				opts.size = audioSize;
+				opts.url = baseUrl + u"/audio.wav"_q;
+				ready(std::make_unique<HttpRangeLoader>(std::move(opts)), 60000);
+			});
+
+			QueueTrack missingLocal;
+			missingLocal.source = TrackSource::Local;
+			missingLocal.localPath = u"Z:/definitely_missing_drive/song.flac"_q;
+			missingLocal.id = MakeLocalTrackId(missingLocal.localPath);
+			missingLocal.title = u"Offline Drive Track"_q;
+			missingLocal.durationMs = 120000;
+
+			QueueTrack tgTrack;
+			tgTrack.source = TrackSource::Telegram;
+			tgTrack.peerId = 999111;
+			tgTrack.msgId = 77;
+			tgTrack.docId = 88;
+			tgTrack.accountUserId = 555001;
+			tgTrack.id = MakeTelegramTrackId(tgTrack.peerId, tgTrack.msgId, tgTrack.docId);
+			tgTrack.title = u"Unloaded TG Song"_q;
+			tgTrack.durationMs = 180000;
+
+			QueueTrack ytTrack;
+			ytTrack.source = TrackSource::YouTube;
+			ytTrack.videoId = u"e2erestoret"_q;
+			ytTrack.id = MakeYouTubeTrackId(ytTrack.videoId);
+			ytTrack.title = u"Restored YT Track"_q;
+			ytTrack.durationMs = 60000;
+
+			const auto statePath = cWorkingDir() + u"tdata/mzgram_player_queue.json"_q;
+			QDir().mkpath(QFileInfo(statePath).absolutePath());
+
+			// Case A: current is missing local file -> must NOT clear queue!
+			{
+				QueueModel m;
+				m.setQueue({ missingLocal, tgTrack, ytTrack }, 0, u"Saved"_q);
+				QFile f(statePath);
+				if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+					f.write(m.serialize(12500));
+					f.close();
+				}
+				engine.restoreSavedQueueFromDisk();
+				if (engine.queue().size() != 3 || !engine.hasPendingRestore()
+					|| engine.pendingRestorePositionMs() != 12500 || *ytCalls != 0) {
+					Fail(u"restore_missing_local"_q, u"queue cleared or YT touched"_q);
+					return;
+				}
+				engine.saveStateNow();
+				QFile check(statePath);
+				check.open(QIODevice::ReadOnly);
+				const auto saved = QueueModel::Deserialize(check.readAll());
+				if (!saved || saved->tracks.size() != 3 || saved->positionMs != 12500) {
+					Fail(u"save_after_restore"_q, u"saved queue lost on exit"_q);
+					return;
+				}
+			}
+
+			// Case B: current is unloaded Telegram track -> must NOT clear queue!
+			{
+				QueueModel m;
+				m.setQueue({ missingLocal, tgTrack, ytTrack }, 1, u"Saved"_q);
+				QFile f(statePath);
+				if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+					f.write(m.serialize(24000));
+					f.close();
+				}
+				engine.restoreSavedQueueFromDisk();
+				if (engine.queue().size() != 3 || !engine.hasPendingRestore()
+					|| engine.queue().currentIndex() != 1 || *ytCalls != 0) {
+					Fail(u"restore_unloaded_tg"_q, u"TG queue cleared"_q);
+					return;
+				}
+			}
+
+			// Case C: current is YouTube track -> ZERO YT calls while paused,
+			// resumes only when user hits Play!
+			{
+				QueueModel m;
+				m.setQueue({ missingLocal, tgTrack, ytTrack }, 2, u"Saved"_q);
+				QFile f(statePath);
+				if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+					f.write(m.serialize(15000));
+					f.close();
+				}
+				engine.restoreSavedQueueFromDisk();
+				if (engine.queue().size() != 3 || !engine.hasPendingRestore()
+					|| *ytCalls != 0) {
+					Fail(u"restore_yt_no_network"_q, u"YT requested before Play"_q);
+					return;
+				}
+				if (!engine.resumePendingRestore() || *ytCalls != 1) {
+					Fail(u"restore_yt_resume"_q, u"resumePendingRestore did not start YT"_q);
+					return;
+				}
+			}
+			LOG(("TEST_RESULT: PASS restore_unavailable_queue_lazy_paused"));
+		},
+		.until = [=] {
+			return IsCurrentlyPlaying() && CurrentPosMs() >= 14000;
+		},
+		.then = [=] {
+			LOG(("TEST_RESULT: PASS restore_yt_resumed_at_pos pos=%1ms")
+				.arg(CurrentPosMs()));
+		},
+		.timeout = crl::time(10000),
+		.timeoutDetails = [=] {
+			return u"pos=%1ms"_q.arg(CurrentPosMs());
+		},
+	});
+
 	runner->onFinish([=] {
 		Engine::Instance().clearQueue();
 		ctx->lifetime.destroy();

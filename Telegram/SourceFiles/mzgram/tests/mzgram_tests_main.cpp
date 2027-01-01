@@ -5518,6 +5518,56 @@ void TestPlayerStatsAndLargeLibrary() {
 		"5000-track check failed");
 }
 
+void TestPlayerQueueAccountAndRestoreRules() {
+	using namespace MZGram::Player;
+	QueueTrack tg;
+	tg.source = TrackSource::Telegram;
+	tg.peerId = 777000;
+	tg.msgId = 42;
+	tg.docId = 9001;
+	tg.accountUserId = 123456789LL;
+	tg.id = MakeTelegramTrackId(tg.peerId, tg.msgId, tg.docId);
+	tg.title = u"Saved Song"_q;
+	tg.artist = u"Artist"_q;
+	tg.durationMs = 180000;
+
+	QueueModel q;
+	q.setQueue({ tg }, 0, u"Chat"_q);
+	const auto json = q.serialize(45000);
+	const auto restored = QueueModel::Deserialize(json);
+	Check(
+		restored.has_value()
+			&& restored->tracks.size() == 1
+			&& restored->tracks[0].accountUserId == 123456789LL
+			&& restored->positionMs == 45000,
+		"queue preserves accountUserId and position across restarts",
+		"queue uid/pos mismatch");
+
+	const auto legacyJson = QByteArray(
+		R"({"v":1,"current":0,"positionMs":5000,"tracks":[{"src":"telegram","id":"tg:777000:42:9001","peer":777000,"msg":42,"doc":9001,"t":"Old"}]})");
+	const auto legacy = QueueModel::Deserialize(legacyJson);
+	Check(
+		legacy.has_value()
+			&& legacy->tracks.size() == 1
+			&& legacy->tracks[0].accountUserId == 0,
+		"legacy queue JSON without uid still deserializes cleanly",
+		"legacy queue deserialize failed");
+
+	PlaylistsStore store;
+	store.toggleFavorite(tg);
+	const auto pid = store.create(u"Mix"_q);
+	store.addTrack(pid, tg);
+	PlaylistsStore reloaded;
+	const auto okReload = reloaded.deserialize(store.serialize());
+	const auto resolved = reloaded.resolve(reloaded.favorites(), {});
+	Check(
+		okReload
+			&& resolved.size() == 1
+			&& resolved[0].accountUserId == 123456789LL,
+		"playlists preserve Telegram accountUserId",
+		"playlists uid mismatch");
+}
+
 int main(int argc, char **argv) {
 	if (argc == 9 && std::string(argv[1]) == "--verify-download") {
 		using namespace MZGram::Player;
@@ -5616,6 +5666,7 @@ int main(int argc, char **argv) {
 		TestPlayerYouTubeParsingAndCache,
 		TestPlayerDownloadsAndTags,
 		TestPlayerStatsAndLargeLibrary,
+		TestPlayerQueueAccountAndRestoreRules,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

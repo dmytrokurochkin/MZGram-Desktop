@@ -27,6 +27,9 @@ namespace {
 constexpr auto kSong = AudioMsgId::Type::Song;
 
 [[nodiscard]] bool SongIsActive() {
+	if (Engine::Instance().hasPendingRestore()) {
+		return true;
+	}
 	const auto instance = ::Media::Player::instance();
 	const auto state = instance->getState(kSong);
 	return state.id
@@ -98,6 +101,12 @@ Controller::Controller(
 	) | rpl::on_next([=](const QString &error) {
 		if (!error.isEmpty()) {
 			_controller->showToast(error);
+		}
+	}, _lifetime);
+	Engine::Instance().queueChanges(
+	) | rpl::on_next([=] {
+		if (!_barShown && Engine::Instance().hasPendingRestore()) {
+			toggleBar(true, anim::type::instant);
 		}
 	}, _lifetime);
 	Engine::Instance().restoreSavedQueue(&_controller->session());
