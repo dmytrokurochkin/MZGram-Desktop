@@ -1,0 +1,890 @@
+/*
+This file is part of MZGram,
+a fork of Telegram Desktop.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+#if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
+
+// End-to-end automated tests for MZGram's music player:
+//   MZGRAM_PLAYER_E2E=local  Local 127.0.0.1 HTTP server + real Engine +
+//                            HttpRangeLoader + Media::Player::Instance
+//                            (position growth, forward/backward/double seek,
+//                            403 URL refresh, connection drop error, cover).
+//   MZGRAM_PLAYER_E2E=live   Live YouTube Music verification through app code
+//                            (search, 3 tracks >30s + seeks, 3 downloads with
+//                            tag & duration checks). Never runs by default.
+
+#include "base/options.h"
+#include "base/timer.h"
+#include "core/application.h"
+#include "media/audio/media_audio.h"
+#include "media/player/media_player_instance.h"
+#include "mzgram/mzgram_options.h"
+#include "mzgram/mzgram_player_downloads.h"
+#include "mzgram/mzgram_player_engine.h"
+#include "mzgram/mzgram_player_ffmpeg.h"
+#include "mzgram/mzgram_player_http_loader.h"
+#include "mzgram/mzgram_player_library.h"
+#include "mzgram/mzgram_player_youtube.h"
+#include "test/test_log.h"
+#include "test/test_runner.h"
+#include "window/window_controller.h"
+
+#include <QtCore/QBuffer>
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QTimer>
+#include <QtGui/QColor>
+#include <QtGui/QImage>
+#include <QtGui/QPainter>
+#include <QtNetwork/QHostAddress>
+#include <QtNetwork/QTcpServer>
+#include <QtNetwork/QTcpSocket>
+
+#include <memory>
+
+namespace {
+
+using namespace Test;
+using namespace MZGram::Player;
+
+constexpr auto kSong = AudioMsgId::Type::Song;
+
+[[nodiscard]] QByteArray MakeSilentWav(int seconds) {
+	constexpr uint32 sampleRate = 16000;
+	constexpr uint16 channels = 1;
+	constexpr uint16 bits = 16;
+	const uint32 dataBytes = sampleRate * channels * (bits / 8) * uint32(seconds);
+	QByteArray wav;
+	wav.reserve(44 + int(dataBytes));
+	const auto put32 = [&](uint32 v) {
+		char b[4] = {
+			char(v & 0xFF),
+			char((v >> 8) & 0xFF),
+			char((v >> 16) & 0xFF),
+			char((v >> 24) & 0xFF),
+		};
+		wav.append(b, 4);
+	};
+	const auto put16 = [&](uint16 v) {
+		char b[2] = { char(v & 0xFF), char((v >> 8) & 0xFF) };
+		wav.append(b, 2);
+	};
+	wav.append("RIFF", 4);
+	put32(36 + dataBytes);
+	wav.append("WAVEfmt ", 8);
+	put32(16);
+	put16(1);
+	put16(channels);
+	put32(sampleRate);
+	put32(sampleRate * channels * (bits / 8));
+	put16(channels * (bits / 8));
+	put16(bits);
+	wav.append("data", 4);
+	put32(dataBytes);
+	wav.append(int(dataBytes), '\0');
+	return wav;
+}
+
+[[nodiscard]] QByteArray MakeCoverPng() {
+	QImage img(256, 256, QImage::Format_ARGB32);
+	img.fill(QColor(0x23, 0x57, 0x89));
+	QPainter p(&img);
+	p.setPen(Qt::NoPen);
+	p.setBrush(QColor(0x3b, 0x9b, 0xf2));
+	p.drawEllipse(QRect(48, 48, 160, 160));
+	p.end();
+	QByteArray out;
+	QBuffer buf(&out);
+	buf.open(QIODevice::WriteOnly);
+	img.save(&buf, "PNG");
+	return out;
+}
+
+class LocalTestHttpServer final : public QObject {
+public:
+	LocalTestHttpServer()
+	: _audio(MakeSilentWav(60))
+	, _cover(MakeCoverPng()) {
+		connect(&_server, &QTcpServer::newConnection, this, [=] {
+			while (auto *sock = _server.nextPendingConnection()) {
+				handleSocket(sock);
+			}
+		});
+	}
+
+	bool start() {
+		return _server.listen(QHostAddress::LocalHost, 0);
+	}
+
+	[[nodiscard]] quint16 port() const {
+		return _server.serverPort();
+	}
+	[[nodiscard]] int64 audioSize() const {
+		return _audio.size();
+	}
+	void setDelayMs(int ms) {
+		_delayMs = ms;
+	}
+	[[nodiscard]] int coverRequests() const {
+		return _coverRequests;
+	}
+	[[nodiscard]] int forbiddenSent() const {
+		return _forbiddenSent;
+	}
+
+private:
+	void handleSocket(QTcpSocket *sock) {
+		auto buf = std::make_shared<QByteArray>();
+		connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+		connect(sock, &QTcpSocket::readyRead, sock, [=] {
+			buf->append(sock->readAll());
+			const auto sep = buf->indexOf("\r\n\r\n");
+			if (sep < 0) {
+				return;
+			}
+			const auto header = QString::fromLatin1(buf->left(sep));
+			buf->clear();
+			const auto lines = header.split(u"\r\n"_q);
+			if (lines.isEmpty()) {
+				sock->disconnectFromHost();
+				return;
+			}
+			const auto parts = lines[0].split(' ');
+			const auto path = (parts.size() >= 2) ? parts[1] : QString();
+
+			int64 rangeStart = -1;
+			int64 rangeEnd = -1;
+			static const QRegularExpression re(
+				uR"(^Range:\s*bytes=(\d+)-(\d*)$)"_q,
+				QRegularExpression::CaseInsensitiveOption);
+			for (const auto &line : lines) {
+				const auto m = re.match(line.trimmed());
+				if (m.hasMatch()) {
+					rangeStart = m.captured(1).toLongLong();
+					rangeEnd = m.captured(2).isEmpty()
+						? (_audio.size() - 1)
+						: m.captured(2).toLongLong();
+					break;
+				}
+			}
+
+			const auto respond = [=, weak = QPointer<QTcpSocket>(sock)] {
+				if (!weak || weak->state() != QAbstractSocket::ConnectedState) {
+					return;
+				}
+				if (path == u"/audio_drop.wav"_q) {
+					weak->abort();
+					return;
+				}
+				if (path == u"/cover.png"_q) {
+					++_coverRequests;
+					QByteArray resp;
+					resp += "HTTP/1.1 200 OK\r\n";
+					resp += "Content-Type: image/png\r\n";
+					resp += "Content-Length: " + QByteArray::number(_cover.size()) + "\r\n";
+					resp += "Connection: close\r\n\r\n";
+					resp += _cover;
+					weak->write(resp);
+					weak->disconnectFromHost();
+					return;
+				}
+				if (path == u"/audio_403_mid.wav"_q && rangeStart >= 256 * 1024) {
+					++_forbiddenSent;
+					QByteArray resp;
+					resp += "HTTP/1.1 403 Forbidden\r\n";
+					resp += "Content-Length: 9\r\n";
+					resp += "Connection: close\r\n\r\n";
+					resp += "Forbidden";
+					weak->write(resp);
+					weak->disconnectFromHost();
+					return;
+				}
+				if (path == u"/audio.wav"_q || path == u"/audio_403_mid.wav"_q) {
+					const auto total = int64(_audio.size());
+					if (rangeStart >= 0 && rangeStart < total) {
+						const auto end = std::min(rangeEnd, total - 1);
+						const auto len = end - rangeStart + 1;
+						QByteArray resp;
+						resp += "HTTP/1.1 206 Partial Content\r\n";
+						resp += "Content-Type: audio/wav\r\n";
+						resp += "Accept-Ranges: bytes\r\n";
+						resp += "Content-Range: bytes "
+							+ QByteArray::number(rangeStart) + "-"
+							+ QByteArray::number(end) + "/"
+							+ QByteArray::number(total) + "\r\n";
+						resp += "Content-Length: " + QByteArray::number(len) + "\r\n";
+						resp += "Connection: close\r\n\r\n";
+						resp += _audio.mid(int(rangeStart), int(len));
+						weak->write(resp);
+						weak->disconnectFromHost();
+						return;
+					}
+					QByteArray resp;
+					resp += "HTTP/1.1 200 OK\r\n";
+					resp += "Content-Type: audio/wav\r\n";
+					resp += "Accept-Ranges: bytes\r\n";
+					resp += "Content-Length: " + QByteArray::number(total) + "\r\n";
+					resp += "Connection: close\r\n\r\n";
+					resp += _audio;
+					weak->write(resp);
+					weak->disconnectFromHost();
+					return;
+				}
+				weak->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+				weak->disconnectFromHost();
+			};
+
+			if (_delayMs > 0 && path != u"/cover.png"_q) {
+				QTimer::singleShot(_delayMs, this, respond);
+			} else {
+				respond();
+			}
+		});
+	}
+
+	QTcpServer _server;
+	QByteArray _audio;
+	QByteArray _cover;
+	int _delayMs = 0;
+	int _coverRequests = 0;
+	int _forbiddenSent = 0;
+};
+
+[[nodiscard]] crl::time CurrentPosMs() {
+	const auto st = ::Media::Player::instance()->getState(kSong);
+	if (!st.id || st.frequency <= 0 || st.position < 0) {
+		return -1;
+	}
+	return crl::time((st.position * 1000) / st.frequency);
+}
+
+[[nodiscard]] bool IsCurrentlyPlaying() {
+	const auto st = ::Media::Player::instance()->getState(kSong);
+	return st.id && st.state == ::Media::Player::State::Playing;
+}
+
+void SetupLocalE2E(not_null<Runner*> runner) {
+	struct Ctx {
+		std::unique_ptr<LocalTestHttpServer> server;
+		QStringList errors;
+		rpl::lifetime lifetime;
+		crl::time firstPos = -1;
+		crl::time afterPos = -1;
+		int refreshCount = 0;
+		bool secondSeekSent = false;
+		crl::time stageStart = 0;
+	};
+	auto ctx = std::make_shared<Ctx>();
+
+	runner->add({
+		.name = u"window"_q,
+		.until = [] {
+			const auto w = Core::App().activePrimaryWindow();
+			return w && w->widget();
+		},
+		.timeout = kStartupStageTimeout,
+	});
+
+	runner->add({
+		.name = u"start_local_server_and_play"_q,
+		.run = [=] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			ctx->server = std::make_unique<LocalTestHttpServer>();
+			if (!ctx->server->start()) {
+				Fail(u"local_http_server"_q, u"failed to listen on 127.0.0.1"_q);
+				return;
+			}
+			const auto baseUrl = u"http://127.0.0.1:%1"_q.arg(ctx->server->port());
+			const auto audioSize = ctx->server->audioSize();
+
+			auto &engine = Engine::Instance();
+			YouTubeClient::Instance().attachToEngine();
+			engine.errors() | rpl::on_next([=](const QString &err) {
+				ctx->errors.push_back(err);
+				LOG(("E2E_ENGINE_ERROR: %1").arg(err));
+			}, ctx->lifetime);
+
+			engine.setYouTubeLoaderFactory([=](
+					const QueueTrack &track,
+					Fn<void(std::unique_ptr<::Media::Streaming::Loader>, crl::time)> ready,
+					Fn<void(QString)> failed) {
+				HttpRangeLoader::Options opts;
+				opts.size = audioSize;
+				if (track.videoId == u"e2e403track"_q) {
+					opts.url = baseUrl + u"/audio_403_mid.wav"_q;
+					opts.refresher = [=](Fn<void(QString, int64)> done) {
+						++ctx->refreshCount;
+						done(baseUrl + u"/audio.wav"_q, audioSize);
+					};
+				} else if (track.videoId == u"e2edroptrck"_q) {
+					opts.url = baseUrl + u"/audio_drop.wav"_q;
+				} else {
+					opts.url = baseUrl + u"/audio.wav"_q;
+				}
+				ready(std::make_unique<HttpRangeLoader>(std::move(opts)), 60000);
+			});
+
+			QueueTrack t;
+			t.source = TrackSource::YouTube;
+			t.videoId = u"e2emaintrck"_q;
+			t.id = MakeYouTubeTrackId(t.videoId);
+			t.title = u"Local Stream Track"_q;
+			t.artist = u"Test Artist"_q;
+			t.durationMs = 60000;
+			t.coverUrl = baseUrl + u"/cover.png"_q;
+			ctx->firstPos = -1;
+			ctx->afterPos = -1;
+			engine.playTrack(std::move(t), u"E2E"_q);
+		},
+		.until = [=] {
+			const auto pos = CurrentPosMs();
+			if (IsCurrentlyPlaying() && pos > 0) {
+				if (ctx->firstPos < 0) {
+					ctx->firstPos = pos;
+				} else if (pos >= ctx->firstPos + 400 && pos >= 600) {
+					ctx->afterPos = pos;
+					return true;
+				}
+			}
+			return false;
+		},
+		.then = [=] {
+			LOG(("TEST_RESULT: PASS play_position_grows pos=%1->%2ms errors=%3")
+				.arg(ctx->firstPos)
+				.arg(ctx->afterPos)
+				.arg(ctx->errors.size()));
+			if (!ctx->errors.isEmpty()) {
+				Fail(u"unexpected_errors_play"_q, ctx->errors.join(u"; "_q));
+			}
+		},
+		.timeout = crl::time(10000),
+		.timeoutDetails = [=] {
+			const auto st = ::Media::Player::instance()->getState(kSong);
+			return u"pos=%1ms firstPos=%2ms state=%3 coverNull=%4 coverReqs=%5 errors=%6"_q
+				.arg(CurrentPosMs())
+				.arg(ctx->firstPos)
+				.arg(int(st.state))
+				.arg(Engine::Instance().currentExternalCover().isNull() ? 1 : 0)
+				.arg(ctx->server ? ctx->server->coverRequests() : -1)
+				.arg(ctx->errors.join(u"|"_q));
+		},
+	});
+
+	runner->add({
+		.name = u"seek_forward"_q,
+		.run = [=] {
+			ctx->firstPos = -1;
+			ctx->afterPos = -1;
+			::Media::Player::instance()->finishSeeking(kSong, 35.0 / 60.0, 35000);
+		},
+		.until = [=] {
+			const auto pos = CurrentPosMs();
+			if (IsCurrentlyPlaying() && pos >= 33000 && pos <= 45000) {
+				if (ctx->firstPos < 0) {
+					ctx->firstPos = pos;
+				} else if (pos >= ctx->firstPos + 350) {
+					ctx->afterPos = pos;
+					return true;
+				}
+			}
+			return false;
+		},
+		.then = [=] {
+			LOG(("TEST_RESULT: PASS seek_forward pos=%1->%2ms")
+				.arg(ctx->firstPos)
+				.arg(ctx->afterPos));
+			if (!ctx->errors.isEmpty()) {
+				Fail(u"seek_forward_error"_q, ctx->errors.join(u"; "_q));
+			}
+		},
+		.timeout = crl::time(8000),
+		.timeoutDetails = [=] {
+			return u"pos=%1ms errors=%2"_q.arg(CurrentPosMs()).arg(ctx->errors.join(u"|"_q));
+		},
+	});
+
+	runner->add({
+		.name = u"seek_backward"_q,
+		.run = [=] {
+			ctx->firstPos = -1;
+			ctx->afterPos = -1;
+			::Media::Player::instance()->finishSeeking(kSong, 10.0 / 60.0, 10000);
+		},
+		.until = [=] {
+			const auto pos = CurrentPosMs();
+			if (IsCurrentlyPlaying() && pos >= 8000 && pos <= 18000) {
+				if (ctx->firstPos < 0) {
+					ctx->firstPos = pos;
+				} else if (pos >= ctx->firstPos + 350) {
+					ctx->afterPos = pos;
+					return true;
+				}
+			}
+			return false;
+		},
+		.then = [=] {
+			LOG(("TEST_RESULT: PASS seek_backward pos=%1->%2ms")
+				.arg(ctx->firstPos)
+				.arg(ctx->afterPos));
+			if (!ctx->errors.isEmpty()) {
+				Fail(u"seek_backward_error"_q, ctx->errors.join(u"; "_q));
+			}
+		},
+		.timeout = crl::time(8000),
+		.timeoutDetails = [=] {
+			return u"pos=%1ms errors=%2"_q.arg(CurrentPosMs()).arg(ctx->errors.join(u"|"_q));
+		},
+	});
+
+	runner->add({
+		.name = u"double_seek_during_load"_q,
+		.run = [=] {
+			ctx->firstPos = -1;
+			ctx->afterPos = -1;
+			ctx->secondSeekSent = false;
+			ctx->stageStart = crl::now();
+			ctx->server->setDelayMs(80);
+			::Media::Player::instance()->finishSeeking(kSong, 45.0 / 60.0, 45000);
+		},
+		.until = [=] {
+			if (!ctx->secondSeekSent && crl::now() - ctx->stageStart >= 40) {
+				ctx->secondSeekSent = true;
+				::Media::Player::instance()->finishSeeking(kSong, 20.0 / 60.0, 20000);
+				return false;
+			}
+			if (!ctx->secondSeekSent) {
+				return false;
+			}
+			const auto pos = CurrentPosMs();
+			if (IsCurrentlyPlaying() && pos >= 18000 && pos <= 28000) {
+				if (ctx->firstPos < 0) {
+					ctx->firstPos = pos;
+				} else if (pos >= ctx->firstPos + 350) {
+					ctx->afterPos = pos;
+					return true;
+				}
+			}
+			return false;
+		},
+		.then = [=] {
+			ctx->server->setDelayMs(0);
+			LOG(("TEST_RESULT: PASS double_seek pos=%1->%2ms errors=%3")
+				.arg(ctx->firstPos)
+				.arg(ctx->afterPos)
+				.arg(ctx->errors.size()));
+			if (!ctx->errors.isEmpty()) {
+				Fail(u"double_seek_error"_q, ctx->errors.join(u"; "_q));
+			}
+		},
+		.timeout = crl::time(10000),
+		.timeoutDetails = [=] {
+			return u"pos=%1ms errors=%2"_q.arg(CurrentPosMs()).arg(ctx->errors.join(u"|"_q));
+		},
+	});
+
+	runner->add({
+		.name = u"http_403_refresh"_q,
+		.run = [=] {
+			ctx->firstPos = -1;
+			ctx->afterPos = -1;
+			ctx->refreshCount = 0;
+			ctx->secondSeekSent = false;
+			ctx->errors.clear();
+			ctx->server->setDelayMs(40);
+
+			QueueTrack t;
+			t.source = TrackSource::YouTube;
+			t.videoId = u"e2e403track"_q;
+			t.id = MakeYouTubeTrackId(t.videoId);
+			t.title = u"Expiring Stream"_q;
+			t.artist = u"Test Artist"_q;
+			t.durationMs = 60000;
+			Engine::Instance().playTrack(std::move(t), u"E2E"_q);
+		},
+		.until = [=] {
+			if (!ctx->secondSeekSent && IsCurrentlyPlaying() && CurrentPosMs() >= 300) {
+				ctx->secondSeekSent = true;
+				// Seek past 256 KiB -> triggers HTTP 403 while chunks load!
+				::Media::Player::instance()->finishSeeking(kSong, 30.0 / 60.0, 30000);
+				return false;
+			}
+			if (!ctx->secondSeekSent) {
+				return false;
+			}
+			const auto pos = CurrentPosMs();
+			if (ctx->refreshCount > 0 && IsCurrentlyPlaying() && pos >= 28000 && pos <= 42000) {
+				if (ctx->firstPos < 0) {
+					ctx->firstPos = pos;
+				} else if (pos >= ctx->firstPos + 350) {
+					ctx->afterPos = pos;
+					return true;
+				}
+			}
+			return false;
+		},
+		.then = [=] {
+			ctx->server->setDelayMs(0);
+			LOG(("TEST_RESULT: PASS http_403_refresh refreshes=%1 forbidden=%2 pos=%3->%4ms")
+				.arg(ctx->refreshCount)
+				.arg(ctx->server->forbiddenSent())
+				.arg(ctx->firstPos)
+				.arg(ctx->afterPos));
+			if (ctx->refreshCount < 1) {
+				Fail(u"http_403_no_refresh"_q, u"refresher was not called"_q);
+			}
+			if (!ctx->errors.isEmpty()) {
+				Fail(u"http_403_fired_error"_q, ctx->errors.join(u"; "_q));
+			}
+		},
+		.timeout = crl::time(12000),
+		.timeoutDetails = [=] {
+			return u"pos=%1ms refreshes=%2 forbidden=%3 errors=%4"_q
+				.arg(CurrentPosMs())
+				.arg(ctx->refreshCount)
+				.arg(ctx->server ? ctx->server->forbiddenSent() : -1)
+				.arg(ctx->errors.join(u"|"_q));
+		},
+	});
+
+	runner->add({
+		.name = u"cover_arrives"_q,
+		.run = [=] {
+			ctx->errors.clear();
+			const auto baseUrl = u"http://127.0.0.1:%1"_q.arg(ctx->server->port());
+			QueueTrack t;
+			t.source = TrackSource::YouTube;
+			t.videoId = u"e2ecovertrk"_q;
+			t.id = MakeYouTubeTrackId(t.videoId);
+			t.title = u"Cover Stream Track"_q;
+			t.artist = u"Test Artist"_q;
+			t.durationMs = 60000;
+			t.coverUrl = baseUrl + u"/cover.png"_q;
+			Engine::Instance().playTrack(std::move(t), u"E2E"_q);
+		},
+		.until = [=] {
+			return !Engine::Instance().currentExternalCover().isNull();
+		},
+		.then = [=] {
+			const auto cover = Engine::Instance().currentExternalCover();
+			LOG(("TEST_RESULT: PASS cover_arrives cover=%1x%2 reqs=%3")
+				.arg(cover.width())
+				.arg(cover.height())
+				.arg(ctx->server->coverRequests()));
+			if (cover.isNull() || cover.width() < 128) {
+				Fail(u"cover_too_small"_q, u"unexpected cover size"_q);
+			}
+		},
+		.timeout = crl::time(6000),
+		.timeoutDetails = [=] {
+			return u"coverNull=%1 coverReqs=%2"_q
+				.arg(Engine::Instance().currentExternalCover().isNull() ? 1 : 0)
+				.arg(ctx->server ? ctx->server->coverRequests() : -1);
+		},
+	});
+
+	runner->add({
+		.name = u"http_drop_error"_q,
+		.run = [=] {
+			ctx->errors.clear();
+			QueueTrack t;
+			t.source = TrackSource::YouTube;
+			t.videoId = u"e2edroptrck"_q;
+			t.id = MakeYouTubeTrackId(t.videoId);
+			t.title = u"Dropped Stream"_q;
+			t.artist = u"Test Artist"_q;
+			t.durationMs = 60000;
+			Engine::Instance().playTrack(std::move(t), u"E2E"_q);
+		},
+		.until = [=] {
+			return !ctx->errors.isEmpty();
+		},
+		.then = [=] {
+			LOG(("TEST_RESULT: PASS http_drop_error msg=%1").arg(ctx->errors.front()));
+		},
+		.timeout = crl::time(10000),
+		.timeoutDetails = [=] {
+			return u"no error emitted on dropped HTTP stream"_q;
+		},
+	});
+
+	runner->onFinish([=] {
+		Engine::Instance().clearQueue();
+		ctx->lifetime.destroy();
+		ctx->server.reset();
+	});
+}
+
+void SetupLiveYouTubeE2E(not_null<Runner*> runner) {
+	struct LiveCtx {
+		std::vector<QueueTrack> tracks;
+		QString searchError;
+		bool searchDone = false;
+		QStringList errors;
+		rpl::lifetime lifetime;
+		crl::time playStartWall = 0;
+		crl::time firstPos = -1;
+		crl::time reachedPos = -1;
+		bool soughtMid = false;
+		bool soughtEnd = false;
+		crl::time midPos = -1;
+		crl::time endPos = -1;
+		QString dlDir;
+	};
+	auto ctx = std::make_shared<LiveCtx>();
+
+	runner->add({
+		.name = u"window"_q,
+		.until = [] {
+			const auto w = Core::App().activePrimaryWindow();
+			return w && w->widget();
+		},
+		.timeout = kStartupStageTimeout,
+	});
+
+	runner->add({
+		.name = u"live_yt_search"_q,
+		.run = [=] {
+			base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+			ctx->dlDir = cWorkingDir() + u"live_yt_downloads"_q;
+			QDir().mkpath(ctx->dlDir);
+			Library::Instance().setDownloadsFolder(ctx->dlDir);
+			YouTubeClient::Instance().attachToEngine();
+			Engine::Instance().errors() | rpl::on_next([=](const QString &err) {
+				ctx->errors.push_back(err);
+				LOG(("LIVE_YT_ERROR: %1").arg(err));
+			}, ctx->lifetime);
+			YouTubeClient::Instance().search(
+				u"NCS Alan Walker Fade"_q,
+				SearchKind::Tracks,
+				[=](std::vector<SearchItem> items) {
+					for (const auto &it : items) {
+						if (it.kind == SearchKind::Tracks
+							&& it.track.isYouTube()
+							&& it.track.durationMs >= 60000
+							&& it.track.durationMs <= 420000) {
+							ctx->tracks.push_back(it.track);
+							if (ctx->tracks.size() >= 3) {
+								break;
+							}
+						}
+					}
+					ctx->searchDone = true;
+				},
+				[=](QString err) {
+					ctx->searchError = err;
+					ctx->searchDone = true;
+				});
+		},
+		.until = [=] { return ctx->searchDone; },
+		.then = [=] {
+			if (!ctx->searchError.isEmpty() || ctx->tracks.size() < 3) {
+				Fail(
+					u"live_yt_search"_q,
+					u"found=%1 err=%2"_q.arg(ctx->tracks.size()).arg(ctx->searchError));
+				return;
+			}
+			for (auto i = 0; i < 3; ++i) {
+				LOG(("LIVE_YT_TRACK_%1: id=%2 title=%3 artist=%4 dur=%5ms")
+					.arg(i + 1)
+					.arg(ctx->tracks[i].videoId)
+					.arg(ctx->tracks[i].title)
+					.arg(ctx->tracks[i].artist)
+					.arg(ctx->tracks[i].durationMs));
+			}
+			LOG(("TEST_RESULT: PASS live_yt_search count=%1").arg(ctx->tracks.size()));
+		},
+		.timeout = crl::time(25000),
+	});
+
+	for (auto idx = 0; idx < 3; ++idx) {
+		runner->add({
+			.name = u"live_yt_play_%1"_q.arg(idx + 1),
+			.run = [=] {
+				if (idx >= int(ctx->tracks.size())) {
+					return;
+				}
+				ctx->errors.clear();
+				ctx->firstPos = -1;
+				ctx->reachedPos = -1;
+				ctx->soughtMid = false;
+				ctx->soughtEnd = false;
+				ctx->midPos = -1;
+				ctx->endPos = -1;
+				ctx->playStartWall = crl::now();
+				Engine::Instance().playTrack(ctx->tracks[idx], u"LiveE2E"_q);
+			},
+			.until = [=] {
+				if (idx >= int(ctx->tracks.size())) {
+					return true;
+				}
+				const auto &tr = ctx->tracks[idx];
+				const auto pos = CurrentPosMs();
+				if (!IsCurrentlyPlaying() || pos < 0) {
+					return false;
+				}
+				if (ctx->firstPos < 0 && pos > 0) {
+					ctx->firstPos = pos;
+				}
+				if (!ctx->soughtMid) {
+					if (pos >= 31000) {
+						ctx->reachedPos = pos;
+						ctx->soughtMid = true;
+						const auto mid = tr.durationMs / 2;
+						::Media::Player::instance()->finishSeeking(
+							kSong,
+							double(mid) / double(tr.durationMs),
+							mid);
+					}
+					return false;
+				}
+				if (!ctx->soughtEnd) {
+					const auto mid = tr.durationMs / 2;
+					if (pos >= mid - 5000 && pos <= mid + 15000) {
+						if (ctx->midPos < 0) {
+							ctx->midPos = pos;
+						} else if (pos >= ctx->midPos + 1000) {
+							ctx->soughtEnd = true;
+							const auto nearEnd = std::max<qint64>(tr.durationMs - 10000, mid + 5000);
+							::Media::Player::instance()->finishSeeking(
+								kSong,
+								double(nearEnd) / double(tr.durationMs),
+								nearEnd);
+						}
+					}
+					return false;
+				}
+				const auto nearEnd = std::max<qint64>(tr.durationMs - 10000, tr.durationMs / 2 + 5000);
+				if (pos >= nearEnd - 5000) {
+					if (ctx->endPos < 0) {
+						ctx->endPos = pos;
+					} else if (pos >= ctx->endPos + 1000) {
+						return true;
+					}
+				}
+				return false;
+			},
+			.then = [=] {
+				if (idx >= int(ctx->tracks.size())) {
+					return;
+				}
+				const auto cover = Engine::Instance().currentExternalCover();
+				LOG(("TEST_RESULT: PASS live_yt_play_%1 id=%2 first=%3ms played=%4ms mid=%5ms end=%6ms cover=%7x%8 errors=%9")
+					.arg(idx + 1)
+					.arg(ctx->tracks[idx].videoId)
+					.arg(ctx->firstPos)
+					.arg(ctx->reachedPos)
+					.arg(ctx->midPos)
+					.arg(ctx->endPos)
+					.arg(cover.width())
+					.arg(cover.height())
+					.arg(ctx->errors.size()));
+				if (!ctx->errors.isEmpty()) {
+					Fail(u"live_yt_play_err"_q, ctx->errors.join(u"; "_q));
+				}
+			},
+			.timeout = crl::time(75000),
+			.timeoutDetails = [=] {
+				return u"track=%1 pos=%2ms soughtMid=%3 soughtEnd=%4 errors=%5"_q
+					.arg(idx + 1)
+					.arg(CurrentPosMs())
+					.arg(ctx->soughtMid ? 1 : 0)
+					.arg(ctx->soughtEnd ? 1 : 0)
+					.arg(ctx->errors.join(u"|"_q));
+			},
+		});
+	}
+
+	runner->add({
+		.name = u"live_yt_downloads"_q,
+		.run = [=] {
+			Engine::Instance().clearQueue();
+			DownloadManager::Instance().enqueueBatch(ctx->tracks);
+		},
+		.until = [=] {
+			const auto &items = DownloadManager::Instance().items();
+			auto finished = 0;
+			for (const auto &tr : ctx->tracks) {
+				for (const auto &it : items) {
+					if (it.videoId == tr.videoId
+						&& (it.status == DownloadStatus::Done
+							|| it.status == DownloadStatus::Failed
+							|| it.status == DownloadStatus::Canceled)) {
+						++finished;
+						break;
+					}
+				}
+			}
+			return finished >= int(ctx->tracks.size());
+		},
+		.then = [=] {
+			auto okCount = 0;
+			for (const auto &tr : ctx->tracks) {
+				const auto path = DownloadManager::Instance().downloadedPath(tr.videoId);
+				if (path.isEmpty() || !QFileInfo::exists(path)) {
+					Fail(u"live_yt_dl_missing"_q, tr.videoId);
+					continue;
+				}
+				const auto probe = ProbeAudioFile(path, true);
+				const auto dec = VerifyAudioDecodeAndSeek(path, 15000);
+				LOG(("LIVE_YT_DL: id=%1 file=%2 size=%3 dur=%4ms title=%5 artist=%6 cover=%7B decode=%8 seek=%9")
+					.arg(tr.videoId)
+					.arg(QFileInfo(path).fileName())
+					.arg(QFileInfo(path).size())
+					.arg(probe.durationMs)
+					.arg(probe.title)
+					.arg(probe.artist)
+					.arg(probe.coverBytes.size())
+					.arg(dec.opened ? 1 : 0)
+					.arg(dec.seekSucceeded ? 1 : 0));
+				if (!probe.ok || probe.durationMs < 30000 || !dec.opened || !dec.seekSucceeded) {
+					Fail(u"live_yt_dl_invalid"_q, tr.videoId);
+					continue;
+				}
+				if (path.endsWith(u".m4a"_q, Qt::CaseInsensitive)
+					&& (probe.title.isEmpty() || probe.artist.isEmpty())) {
+					Fail(u"live_yt_dl_tags"_q, tr.videoId);
+					continue;
+				}
+				++okCount;
+			}
+			LOG(("TEST_RESULT: PASS live_yt_downloads ok=%1/%2")
+				.arg(okCount)
+				.arg(ctx->tracks.size()));
+		},
+		.timeout = crl::time(120000),
+	});
+
+	runner->onFinish([=] {
+		Engine::Instance().clearQueue();
+		ctx->lifetime.destroy();
+	});
+}
+
+bool Setup(not_null<Runner*> runner) {
+	const auto mode = qEnvironmentVariable("MZGRAM_PLAYER_E2E");
+	if (mode.isEmpty()) {
+		return false;
+	}
+	if (mode == u"local"_q) {
+		SetupLocalE2E(runner);
+		return true;
+	}
+	if (mode == u"live"_q) {
+		SetupLiveYouTubeE2E(runner);
+		return true;
+	}
+	return false;
+}
+
+const auto Registered = [] {
+	RegisterScenarioProvider(Setup);
+	return true;
+}();
+
+} // namespace
+
+#endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS

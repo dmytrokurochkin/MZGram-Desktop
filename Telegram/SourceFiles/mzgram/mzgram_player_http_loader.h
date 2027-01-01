@@ -62,6 +62,9 @@ public:
 	void clearAttachedDownloader() override;
 
 private:
+	void loadOnMain(int64 offset);
+	void cancelOnMain(int64 offset);
+	void stopOnMain();
 	void loadFromDisk(int64 offset);
 	void loadFromNetwork(int64 offset);
 	void handleReply(

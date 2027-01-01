@@ -63,7 +63,7 @@ HttpRangeLoader::HttpRangeLoader(Options options)
 }
 
 HttpRangeLoader::~HttpRangeLoader() {
-	stop();
+	stopOnMain();
 }
 
 Storage::Cache::Key HttpRangeLoader::baseCacheKey() const {
@@ -75,6 +75,12 @@ int64 HttpRangeLoader::size() const {
 }
 
 void HttpRangeLoader::load(int64 offset) {
+	crl::on_main(this, [=] {
+		loadOnMain(offset);
+	});
+}
+
+void HttpRangeLoader::loadOnMain(int64 offset) {
 	if (_stopped || _failed) {
 		return;
 	}
@@ -154,9 +160,13 @@ void HttpRangeLoader::loadFromNetwork(int64 offset) {
 	auto *reply = _network->get(request);
 	const auto guarded = QPointer<QNetworkReply>(reply);
 	_active.emplace(offset, guarded);
-	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
-		handleReply(offset, range.start, guarded);
-	});
+	QObject::connect(
+		reply,
+		&QNetworkReply::finished,
+		reply,
+		crl::guard(this, [=] {
+			handleReply(offset, range.start, guarded);
+		}));
 }
 
 void HttpRangeLoader::handleReply(
@@ -349,6 +359,12 @@ void HttpRangeLoader::fail() {
 }
 
 void HttpRangeLoader::cancel(int64 offset) {
+	crl::on_main(this, [=] {
+		cancelOnMain(offset);
+	});
+}
+
+void HttpRangeLoader::cancelOnMain(int64 offset) {
 	if (const auto it = _active.find(offset); it != _active.end()) {
 		const auto reply = it->second;
 		_active.erase(it);
@@ -371,10 +387,18 @@ void HttpRangeLoader::setPriority(int priority) {
 }
 
 void HttpRangeLoader::stop() {
+	crl::on_main(this, [=] {
+		stopOnMain();
+	});
+}
+
+void HttpRangeLoader::stopOnMain() {
 	_stopped = true;
 	for (auto &[off, rep] : base::take(_active)) {
 		if (rep) {
+			rep->disconnect();
 			rep->abort();
+			rep->deleteLater();
 		}
 	}
 	_waitingAfterRefresh.clear();
