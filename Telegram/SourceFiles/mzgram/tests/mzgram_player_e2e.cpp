@@ -1179,6 +1179,7 @@ void SetupLiveYouTubeE2E(not_null<Runner*> runner) {
 				ctx->midPos = -1;
 				ctx->endPos = -1;
 				ctx->playStartWall = crl::now();
+				::Media::Player::instance()->stop(kSong);
 				Engine::Instance().playTrack(ctx->tracks[idx], u"LiveE2E"_q);
 			},
 			.until = [=] {
@@ -1186,42 +1187,47 @@ void SetupLiveYouTubeE2E(not_null<Runner*> runner) {
 					return true;
 				}
 				const auto &tr = ctx->tracks[idx];
-				const auto pos = CurrentPosMs();
+				const auto st = ::Media::Player::instance()->getState(kSong);
+				const auto pos = st.position;
 				if (!IsCurrentlyPlaying() || pos < 0) {
 					return false;
 				}
-				if (ctx->firstPos < 0 && pos > 0) {
-					ctx->firstPos = pos;
+				const auto dur = (st.length > 0) ? st.length : tr.durationMs;
+				if (ctx->firstPos < 0) {
+					if (pos > 0 && pos < 10000) {
+						ctx->firstPos = pos;
+					}
+					return false;
 				}
 				if (!ctx->soughtMid) {
 					if (pos >= 31000) {
 						ctx->reachedPos = pos;
 						ctx->soughtMid = true;
-						const auto mid = tr.durationMs / 2;
+						const auto mid = dur / 2;
 						::Media::Player::instance()->finishSeeking(
 							kSong,
-							double(mid) / double(tr.durationMs),
+							double(mid) / double(dur),
 							mid);
 					}
 					return false;
 				}
 				if (!ctx->soughtEnd) {
-					const auto mid = tr.durationMs / 2;
+					const auto mid = dur / 2;
 					if (pos >= mid - 5000 && pos <= mid + 15000) {
 						if (ctx->midPos < 0) {
 							ctx->midPos = pos;
 						} else if (pos >= ctx->midPos + 1000) {
 							ctx->soughtEnd = true;
-							const auto nearEnd = std::max<qint64>(tr.durationMs - 10000, mid + 5000);
+							const auto nearEnd = std::max<qint64>(dur - 10000, mid + 5000);
 							::Media::Player::instance()->finishSeeking(
 								kSong,
-								double(nearEnd) / double(tr.durationMs),
+								double(nearEnd) / double(dur),
 								nearEnd);
 						}
 					}
 					return false;
 				}
-				const auto nearEnd = std::max<qint64>(tr.durationMs - 10000, tr.durationMs / 2 + 5000);
+				const auto nearEnd = std::max<qint64>(dur - 10000, dur / 2 + 5000);
 				if (pos >= nearEnd - 5000) {
 					if (ctx->endPos < 0) {
 						ctx->endPos = pos;

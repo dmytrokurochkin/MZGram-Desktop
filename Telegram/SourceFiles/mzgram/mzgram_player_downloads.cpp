@@ -71,11 +71,13 @@ DownloadManager::~DownloadManager() {
 	for (auto &[id, tr] : _active) {
 		tr->canceled = true;
 		if (tr->audioReply) {
+			tr->audioReply->disconnect();
 			tr->audioReply->abort();
 			tr->audioReply->deleteLater();
 			tr->audioReply = nullptr;
 		}
 		if (tr->coverReply) {
+			tr->coverReply->disconnect();
 			tr->coverReply->abort();
 			tr->coverReply->deleteLater();
 			tr->coverReply = nullptr;
@@ -511,7 +513,7 @@ void DownloadManager::startTransfer(
 					return;
 				}
 				const auto it = _active.find(videoId);
-				if (it != _active.end()) {
+				if (it != _active.end() && it->second->coverReply == coverReply) {
 					it->second->coverReply = nullptr;
 					it->second->coverBytes = std::move(bytes);
 					it->second->coverDone = true;
@@ -577,7 +579,7 @@ void DownloadManager::requestNextAudioChunk(const QString &videoId) {
 			reply->deleteLater();
 
 			const auto found = _active.find(videoId);
-			if (found == _active.end()) {
+			if (found == _active.end() || found->second->audioReply != reply) {
 				return;
 			}
 			auto &transfer = *found->second;
@@ -775,11 +777,13 @@ void DownloadManager::abortTransfer(
 		_active.erase(it);
 		tr->canceled = true;
 		if (tr->audioReply) {
+			tr->audioReply->disconnect();
 			tr->audioReply->abort();
 			tr->audioReply->deleteLater();
 			tr->audioReply = nullptr;
 		}
 		if (tr->coverReply) {
+			tr->coverReply->disconnect();
 			tr->coverReply->abort();
 			tr->coverReply->deleteLater();
 			tr->coverReply = nullptr;
