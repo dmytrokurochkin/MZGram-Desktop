@@ -25,7 +25,7 @@ param(
 	[switch]$NoBuild,
 	[switch]$NoMaterial,
 	[switch]$List,
-	[int]$Timeout = 300
+	[int]$Timeout = 420
 )
 
 $ErrorActionPreference = 'Stop'
@@ -91,6 +91,7 @@ function Start-Shots([string]$theme, [int]$scale) {
 		MZGRAM_SCENES = ($Scene -join ',')
 		MZGRAM_SCENES_THEME = $theme
 		MZGRAM_SCENES_LANG = $Lang
+		MZGRAM_SCENES_VIDEO = (Join-Path $source 'Telegram\ThirdParty\tgcalls\tools\go_sfu\testdata\broadcast\unified_q2_00.mp4')
 	}
 	foreach ($name in $values.Keys) { $info.EnvironmentVariables[$name] = $values[$name] }
 	return @{ Theme = $theme; Scale = $scale; Run = $run; Process = [Diagnostics.Process]::Start($info) }

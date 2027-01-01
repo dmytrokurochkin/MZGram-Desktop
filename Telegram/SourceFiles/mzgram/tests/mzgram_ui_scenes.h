@@ -38,6 +38,9 @@ struct Scene {
 // add chats and stories to the account, so they go after all the others.
 [[nodiscard]] std::vector<Scene> RestScenes();
 
+// Three seconds of silence to play.
+[[nodiscard]] QString SilentTrackFile();
+
 } // namespace MZGram::Test
 
 #endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS

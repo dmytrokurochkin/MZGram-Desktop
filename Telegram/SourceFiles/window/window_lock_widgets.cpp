@@ -299,10 +299,12 @@ void PasscodeLockWidget::submit() {
 	switch (TryPasscode(_passcode->text(), std::move(done))) {
 	case PasscodeAttempt::Empty:
 		_passcode->showError();
+		MZGram::Material::FillFieldError(_passcode); // MZGram
 		return;
 	case PasscodeAttempt::Flood:
 		_error = tr::lng_flood_error(tr::now);
 		_passcode->showError();
+		MZGram::Material::FillFieldError(_passcode); // MZGram
 		update();
 		return;
 	case PasscodeAttempt::Busy:
@@ -317,6 +319,7 @@ void PasscodeLockWidget::error() {
 	_error = tr::lng_passcode_wrong(tr::now);
 	_passcode->selectAll();
 	_passcode->showError();
+	MZGram::Material::FillFieldError(_passcode); // MZGram
 	update();
 }
 

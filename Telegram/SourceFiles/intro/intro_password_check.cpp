@@ -150,6 +150,7 @@ void PasswordCheckWidget::pwdSubmitFail(const MTP::Error &error) {
 		_sentRequest = 0;
 		showError(tr::lng_flood_error());
 		_pwdField->showError();
+		MZGram::Material::FillFieldError(_pwdField); // MZGram
 		return;
 	}
 
@@ -160,6 +161,7 @@ void PasswordCheckWidget::pwdSubmitFail(const MTP::Error &error) {
 		showError(tr::lng_signin_bad_password());
 		_pwdField->selectAll();
 		_pwdField->showError();
+		MZGram::Material::FillFieldError(_pwdField); // MZGram
 	} else if (type == u"PASSWORD_EMPTY"_q
 		|| type == u"AUTH_KEY_UNREGISTERED"_q) {
 		goBack();
@@ -261,6 +263,7 @@ void PasswordCheckWidget::codeSubmitFail(const MTP::Error &error) {
 	if (MTP::IsFloodError(error)) {
 		showError(tr::lng_flood_error());
 		_codeField->showError();
+		MZGram::Material::FillFieldError(_codeField); // MZGram
 		return;
 	}
 
@@ -278,6 +281,7 @@ void PasswordCheckWidget::codeSubmitFail(const MTP::Error &error) {
 		showError(tr::lng_signin_wrong_code());
 		_codeField->selectAll();
 		_codeField->showError();
+		MZGram::Material::FillFieldError(_codeField); // MZGram
 	} else if (!MTP::IgnoreError(error)) {
 		showError(rpl::single(type));
 		_codeField->setFocus();
@@ -376,6 +380,7 @@ void PasswordCheckWidget::submit() {
 		auto code = _codeField->getLastText().trimmed();
 		if (code.isEmpty()) {
 			_codeField->showError();
+			MZGram::Material::FillFieldError(_codeField); // MZGram
 			return;
 		}
 		const auto send = crl::guard(this, [=] {
@@ -403,6 +408,7 @@ void PasswordCheckWidget::submit() {
 		}
 	} else {
 		hideError();
+		MZGram::Material::FillFieldError(_pwdField, false); // MZGram
 
 		if (!_passwordState.mtp.request) {
 			return serverError();

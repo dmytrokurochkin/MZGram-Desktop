@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/calls_window.h"
 
 #include "base/power_save_blocker.h"
+#include "test/test_agent.h"
 #include "ui/layers/layer_manager.h"
 #include "ui/layers/show.h"
 #include "ui/platform/ui_platform_window_title.h"
@@ -95,6 +96,7 @@ Window::Window()
 	_controlsTop.value()))
 #endif // !Q_OS_MACOS
 {
+	Test::PrepareWindow(window()); // MZGram: hidden in test runs.
 	_layerBg->setStyleOverrides(&st::groupCallBox, &st::groupCallLayerBox);
 	_layerBg->setHideByBackgroundClick(true);
 }

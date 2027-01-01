@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/power_saving.h"
 #include "ui/style/style_core.h"
 #include "ui/ui_utility.h"
+#include "ui/widgets/fields/input_field.h"
 
 #include "styles/palette.h"
 #include "styles/style_edit_peer_members.h"
@@ -30,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QPainter>
 #include <QtGui/QPen>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QLineEdit>
 
 namespace MZGram::Material {
 namespace {
@@ -233,6 +235,24 @@ void ApplyDialogShape() {
 
 namespace {
 
+void PaintRing(
+		QPainter &p,
+		const QRectF &rect,
+		float64 radius,
+		const QColor &color) {
+	auto hq = PainterHighQualityEnabler(p);
+	const auto width = float64(st::mzMaterialFocusWidth);
+	const auto half = width / 2.;
+	p.setPen(QPen(color, width));
+	p.setBrush(Qt::NoBrush);
+	p.drawRoundedRect(
+		rect.marginsRemoved({ half, half, half, half }),
+		std::max(0., radius - half),
+		std::max(0., radius - half));
+}
+
+constexpr auto kFieldError = "mzMaterialFieldError";
+
 class FieldBackdrop final : public Ui::RpWidget {
 public:
 	explicit FieldBackdrop(not_null<QWidget*> field);
@@ -243,6 +263,7 @@ protected:
 
 private:
 	void follow();
+	void clearError();
 
 	const not_null<QWidget*> _field;
 
@@ -255,6 +276,15 @@ FieldBackdrop::FieldBackdrop(not_null<QWidget*> field)
 	_field->installEventFilter(this);
 	connect(_field, &QObject::destroyed, this, &QObject::deleteLater);
 	connect(qApp, &QApplication::focusChanged, this, [=] { update(); });
+	const auto raw = _field.get();
+	if (const auto line = qobject_cast<QLineEdit*>(raw)) {
+		connect(line, &QLineEdit::textChanged, this, [=] { clearError(); });
+	} else if (const auto input = dynamic_cast<Ui::InputField*>(raw)) {
+		input->changes(
+		) | rpl::on_next([=] {
+			clearError();
+		}, lifetime());
+	}
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
 		update();
@@ -268,6 +298,12 @@ void FieldBackdrop::follow() {
 	stackUnder(_field);
 }
 
+void FieldBackdrop::clearError() {
+	if (_field->property(kFieldError).toBool()) {
+		_field->setProperty(kFieldError, false);
+	}
+}
+
 bool FieldBackdrop::eventFilter(QObject *o, QEvent *e) {
 	const auto type = e->type();
 	if (type == QEvent::Move
@@ -276,6 +312,8 @@ bool FieldBackdrop::eventFilter(QObject *o, QEvent *e) {
 		|| type == QEvent::HideToParent
 		|| type == QEvent::ZOrderChange) {
 		follow();
+	} else if (type == QEvent::DynamicPropertyChange) {
+		update();
 	}
 	return false;
 }
@@ -290,7 +328,9 @@ void FieldBackdrop::paintEvent(QPaintEvent *e) {
 		p.drawRoundedRect(rect(), radius, radius);
 	}
 	const auto focused = QApplication::focusWidget();
-	if (focused
+	if (_field->property(kFieldError).toBool()) {
+		PaintRing(p, rect(), radius, st::activeLineFgError->c);
+	} else if (focused
 		&& (focused == _field || _field->isAncestorOf(focused))) {
 		PaintFocusRing(p, rect(), radius);
 	}
@@ -301,6 +341,12 @@ void FieldBackdrop::paintEvent(QPaintEvent *e) {
 void FillField(not_null<QWidget*> field) {
 	if (Enabled()) {
 		new FieldBackdrop(field); // Owned by the parent of the field.
+	}
+}
+
+void FillFieldError(not_null<QWidget*> field, bool shown) {
+	if (Enabled()) {
+		field->setProperty(kFieldError, shown);
 	}
 }
 
@@ -343,15 +389,7 @@ crl::time Duration(int ms) {
 }
 
 void PaintFocusRing(QPainter &p, const QRectF &rect, float64 radius) {
-	auto hq = PainterHighQualityEnabler(p);
-	const auto width = float64(st::mzMaterialFocusWidth);
-	const auto half = width / 2.;
-	p.setPen(QPen(Color(Colors().focusRing), width));
-	p.setBrush(Qt::NoBrush);
-	p.drawRoundedRect(
-		rect.marginsRemoved({ half, half, half, half }),
-		std::max(0., radius - half),
-		std::max(0., radius - half));
+	PaintRing(p, rect, radius, Color(Colors().focusRing));
 }
 
 } // namespace MZGram::Material

@@ -63,6 +63,9 @@ void ApplyDialogShape();
 // ring while it is typed in, as on the phone, instead of a line below it.
 void FillField(not_null<QWidget*> field);
 
+// The ring turns red, next to showError(), till the text is changed.
+void FillFieldError(not_null<QWidget*> field, bool shown = true);
+
 // The contents of a dialog are a filled rectangle. Where it reaches into the
 // rounded corners the dialog itself, of the same color, is left to be seen.
 void KeepDialogCorners(not_null<QObject*> polished);

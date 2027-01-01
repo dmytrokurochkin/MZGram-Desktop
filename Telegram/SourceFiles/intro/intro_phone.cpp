@@ -145,11 +145,13 @@ void PhoneWidget::resizeEvent(QResizeEvent *e) {
 
 void PhoneWidget::showPhoneError(rpl::producer<QString> text) {
 	_phone->showError();
+	MZGram::Material::FillFieldError(_phone); // MZGram
 	showError(std::move(text));
 }
 
 void PhoneWidget::hidePhoneError() {
 	hideError();
+	MZGram::Material::FillFieldError(_phone, false); // MZGram
 }
 
 void PhoneWidget::countryChanged() {
@@ -174,6 +176,7 @@ void PhoneWidget::submit() {
 			&& _phone->getLastText().isEmpty();
 		if (hasCodeButWaitingPhone) {
 			_phone->hideError();
+			MZGram::Material::FillFieldError(_phone, false); // MZGram
 			_phone->setFocus();
 			return;
 		}

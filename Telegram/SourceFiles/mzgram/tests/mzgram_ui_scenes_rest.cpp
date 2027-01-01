@@ -12,13 +12,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unique_qptr.h"
 #include "base/unixtime.h"
 #include "calls/calls_box_controller.h"
+#include "calls/calls_call.h"
+#include "calls/calls_panel.h"
+#include "calls/group/calls_group_call.h"
+#include "calls/group/calls_group_common.h"
+#include "calls/group/calls_group_panel.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_channel.h"
+#include "data/data_document.h"
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
 #include "data/data_photo.h"
 #include "data/data_replies_list.h"
+#include "data/data_saved_music.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_story.h"
@@ -41,21 +48,36 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
+#include "mainwidget.h"
 #include "mainwindow.h"
+#include "media/player/media_player_instance.h"
 #include "media/view/media_view_overlay_widget.h"
+#include "mzgram/mzgram_lang.h"
+#include "mzgram/mzgram_player_engine.h"
+#include "mzgram/mzgram_player_widgets.h"
 #include "storage/localimageloader.h"
 #include "test/test_agent.h"
+#include "test/test_log.h"
+#include "window/window_lock_widgets.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/fields/password_input.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/widgets/rp_window.h"
 #include "ui/widgets/separate_panel.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "styles/style_export.h"
+#include "styles/style_intro.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_widgets.h"
 
 #include <QtGui/QLinearGradient>
 #include <QtGui/QPainter>
+#include <QtCore/QTimer>
+#include <QtGui/QKeyEvent>
+#include <QtWidgets/QApplication>
 
 namespace MZGram::Test {
 namespace {
@@ -102,6 +124,67 @@ struct AppViewer {
 		Core::Application::*;
 	friend Type Get(AppViewer);
 };
+struct CallStateField {
+	using Type = rpl::variable<Calls::Call::State> Calls::Call::*;
+	friend Type Get(CallStateField);
+};
+struct CallTypeField {
+	using Type = Calls::CallType Calls::Call::*;
+	friend Type Get(CallTypeField);
+};
+struct CallStartField {
+	using Type = crl::time Calls::Call::*;
+	friend Type Get(CallStartField);
+};
+struct CallBarsField {
+	using Type = rpl::variable<int> Calls::Call::*;
+	friend Type Get(CallBarsField);
+};
+struct CallPrintField {
+	using Type = uint64 Calls::Call::*;
+	friend Type Get(CallPrintField);
+};
+struct CallKeyField {
+	using Type = bytes::vector Calls::Call::*;
+	friend Type Get(CallKeyField);
+};
+struct MainCall {
+	using Type = void (MainWidget::*)(Calls::Call*);
+	friend Type Get(MainCall);
+};
+struct PhoneRefused {
+	using Type = void (Intro::details::PhoneWidget::*)(
+		rpl::producer<QString>);
+	friend Type Get(PhoneRefused);
+};
+struct LockRefused {
+	using Type = void (Window::PasscodeLockWidget::*)();
+	friend Type Get(LockRefused);
+};
+struct PasswordRefused {
+	using Type = void (Intro::details::PasswordCheckWidget::*)(
+		const MTP::Error&);
+	friend Type Get(PasswordRefused);
+};
+struct MyMusic {
+	using Type = std::vector<DocumentId> Data::SavedMusic::*;
+	friend Type Get(MyMusic);
+};
+template struct Reach<CallStateField, &Calls::Call::_state>;
+template struct Reach<CallTypeField, &Calls::Call::_type>;
+template struct Reach<CallStartField, &Calls::Call::_startTime>;
+template struct Reach<CallBarsField, &Calls::Call::_signalBarCount>;
+template struct Reach<CallPrintField, &Calls::Call::_keyFingerprint>;
+template struct Reach<CallKeyField, &Calls::Call::_ga>;
+template struct Reach<MainCall, &MainWidget::setCurrentCall>;
+template struct Reach<
+	PhoneRefused,
+	&Intro::details::PhoneWidget::showPhoneError>;
+template struct Reach<LockRefused, &Window::PasscodeLockWidget::error>;
+template struct Reach<
+	PasswordRefused,
+	&Intro::details::PasswordCheckWidget::pwdSubmitFail>;
+template struct Reach<MyMusic, &Data::SavedMusic::_myIds>;
 template struct Reach<IntroData, &Intro::Widget::_data>;
 template struct Reach<IntroMove, &Intro::Widget::moveToStep>;
 template struct Reach<RepliesIds, &Data::RepliesList::_list>;
@@ -638,12 +721,275 @@ void OpenExport(bool progress) {
 	return ExportPanel.get();
 }
 
+// Calls. No instance of the call engine is made: no microphone, no camera,
+// no sound, no network, only the windows.
+
+class NoCall final
+	: public Calls::Call::Delegate
+	, public Calls::GroupCall::Delegate {
+public:
+	Calls::DhConfig getDhConfig() const override {
+		return {};
+	}
+	void callFinished(not_null<Calls::Call*>) override {
+	}
+	void callFailed(not_null<Calls::Call*>) override {
+	}
+	void callRedial(not_null<Calls::Call*>) override {
+	}
+	void callPlaySound(CallSound) override {
+	}
+	void callRequestPermissionsOrFail(Fn<void()>, bool) override {
+	}
+	auto callGetVideoCapture(const QString &, bool)
+	-> std::shared_ptr<tgcalls::VideoCaptureInterface> override {
+		return nullptr;
+	}
+	void groupCallFinished(not_null<Calls::GroupCall*>) override {
+	}
+	void groupCallFailed(not_null<Calls::GroupCall*>) override {
+	}
+	void groupCallRequestPermissionsOrFail(Fn<void()>) override {
+	}
+	void groupCallPlaySound(GroupCallSound) override {
+	}
+	auto groupCallGetVideoCapture(const QString &)
+	-> std::shared_ptr<tgcalls::VideoCaptureInterface> override {
+		return nullptr;
+	}
+	FnMut<void()> groupCallAddAsyncWaiter() override {
+		return [] {};
+	}
+
+};
+
+NoCall CallDelegate;
+std::unique_ptr<Calls::Call> DemoCall;
+std::unique_ptr<Calls::Panel> DemoCallPanel;
+std::unique_ptr<Calls::GroupCall> DemoGroupCall;
+std::unique_ptr<Calls::Group::Panel> DemoGroupPanel;
+
+void MakeCall(Calls::Call::State state, bool incoming) {
+	// Made as an outgoing one: an incoming one rings at once.
+	DemoCall = std::make_unique<Calls::Call>(
+		&CallDelegate,
+		Session().data().user(UserId(kSceneDirectChat)),
+		Calls::CallType::Outgoing,
+		false);
+	const auto call = DemoCall.get();
+	if (incoming) {
+		call->*Get(CallTypeField()) = Calls::CallType::Incoming;
+	}
+	if (state == Calls::Call::State::Established) {
+		call->*Get(CallStartField()) = crl::now() - 754 * crl::time(1000);
+		call->*Get(CallKeyField()) = bytes::vector(256, bytes::type(7));
+		call->*Get(CallPrintField()) = 1;
+		call->*Get(CallBarsField()) = 4;
+	}
+	call->*Get(CallStateField()) = state;
+}
+
+void OpenCall(Calls::Call::State state, bool incoming) {
+	(void)Viewer(); // Turns the graphics card off.
+	MakeCall(state, incoming);
+	DemoCallPanel = std::make_unique<Calls::Panel>(DemoCall.get());
+}
+
+[[nodiscard]] QWidget *CallWindow() {
+	return DemoCallPanel->window();
+}
+
+void CloseCall() {
+	DemoCallPanel = nullptr;
+	DemoCall = nullptr;
+}
+
+void ShowCallBar(Calls::Call *call) {
+	const auto main = Controller()->widget()->sessionContent();
+	(main->*Get(MainCall()))(call);
+}
+
+void OpenGroupCall() {
+	(void)Viewer();
+	DemoGroupCall = std::make_unique<Calls::GroupCall>(
+		&CallDelegate,
+		Calls::Group::JoinInfo{
+			.peer = GroupHistory()->peer,
+			.joinAs = Session().user(),
+			.scheduleDate = base::unixtime::now() + 5400,
+		},
+		MTP_inputGroupCall(MTP_long(1), MTP_long(1)));
+	DemoGroupPanel = std::make_unique<Calls::Group::Panel>(
+		DemoGroupCall.get());
+	DemoGroupPanel->showAndActivate();
+}
+
+void OpenVideo() {
+	(void)Viewer();
+	const auto path = qEnvironmentVariable("MZGRAM_SCENES_VIDEO");
+	if (!QFile::exists(path)) {
+		LOG(("TEST_RESULT: FAIL no video for the scene"));
+		return;
+	}
+	Core::App().settings().setVideoVolume(0.);
+	const auto document = Session().data().processDocument(MTP_document(
+		MTP_flags(0),
+		MTP_long(9700),
+		MTP_long(9700),
+		MTP_bytes(),
+		MTP_int(base::unixtime::now()),
+		MTP_string(u"video/mp4"_q),
+		MTP_long(QFileInfo(path).size()),
+		MTPVector<MTPPhotoSize>(),
+		MTPVector<MTPVideoSize>(),
+		MTP_int(2),
+		MTP_vector<MTPDocumentAttribute>({
+			MTP_documentAttributeVideo(
+				MTP_flags(MTPDdocumentAttributeVideo::Flag::f_supports_streaming),
+				MTP_double(1.),
+				MTP_int(1280),
+				MTP_int(720),
+				MTPint(),
+				MTPdouble(),
+				MTPstring()),
+			MTP_documentAttributeFilename(MTP_string(u"lake.mp4"_q)),
+		})));
+	document->setLocation(Core::FileLocation(path));
+	Controller()->openDocument(document, true, {});
+}
+
+// The song menu of a song that is in the profile.
+base::unique_qptr<Ui::PopupMenu> SongMenu;
+
+[[nodiscard]] DocumentData *ProfileSong() {
+	return Session().data().document(DocumentId(106));
+}
+
+void OpenSongMenu() {
+	const auto song = ProfileSong();
+	auto &music = Session().data().savedMusic();
+	(music.*Get(MyMusic())).push_back(song->id);
+	SongMenu = base::make_unique_q<Ui::PopupMenu>(
+		Controller()->widget(),
+		st::popupMenuWithIcons);
+	MZGram::Player::FillQueueTrackMenu(
+		SongMenu.get(),
+		Controller(),
+		MZGram::Player::Engine::Instance().trackFromTelegram(AudioMsgId(
+			song,
+			FullMsgId(peerFromUser(UserId(kSceneDirectChat)), MsgId(106)))));
+	SongMenu->popup(Controller()->widget()->mapToGlobal(QPoint(420, 120)));
+}
+
+void RemoveSong() {
+	const auto text = TrNow("player_remove_from_profile");
+	for (const auto &item : SongMenu->items()) {
+		if (item->text() == text) {
+			item->trigger();
+			QCoreApplication::sendPostedEvents(item.get());
+		}
+	}
+	const auto left = Session().data().savedMusic().has(ProfileSong());
+	LOG(("TEST_RESULT: %1 song removed from the profile"
+		).arg(left ? u"FAIL"_q : u"PASS"_q));
+	SongMenu = nullptr;
+}
+
+// The screen after an answer that refuses the text. Nothing is sent.
+template <typename Step, typename Tag, typename ...Answer>
+void Refuse(Answer ...answer) {
+	const auto window = Core::App().activePrimaryWindow()->widget();
+	QApplication::setActiveWindow(window);
+	for (const auto child : window->findChildren<QWidget*>()) {
+		if (const auto step = dynamic_cast<Step*>(child)) {
+			(step->*Get(Tag()))(answer...);
+			return;
+		}
+	}
+	LOG(("TEST_RESULT: FAIL no step to refuse"));
+}
+
+// An animation frame by frame: a strip of them goes next to the pictures.
+void Film(const QString &name, Fn<void()> action) {
+	constexpr auto kColumns = 5;
+	constexpr auto kRows = 4;
+	constexpr auto kStep = 30;
+	struct State {
+		std::vector<std::pair<crl::time, QPixmap>> frames;
+		crl::time started = 0;
+	};
+	const auto window = Core::App().activePrimaryWindow()->widget();
+	QTimer::singleShot(400, window, [=] {
+		const auto state = std::make_shared<State>();
+		const auto timer = new QTimer(window);
+		QObject::connect(timer, &QTimer::timeout, window, [=] {
+			state->frames.emplace_back(
+				crl::now() - state->started,
+				window->grab());
+			if (state->frames.size() < kColumns * kRows) {
+				return;
+			}
+			timer->deleteLater();
+			const auto one = state->frames.front().second.size() / 2;
+			auto strip = QImage(
+				one.width() * kColumns,
+				one.height() * kRows,
+				QImage::Format_RGB32);
+			auto p = QPainter(&strip);
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			auto times = QStringList();
+			for (auto i = 0; i != kColumns * kRows; ++i) {
+				p.drawPixmap(
+					QRect(
+						QPoint(
+							(i % kColumns) * one.width(),
+							(i / kColumns) * one.height()),
+						one),
+					state->frames[i].second);
+				times.push_back(QString::number(state->frames[i].first));
+			}
+			p.end();
+			strip.save(::Test::ScreenshotsDir() + u"film_"_q + name + u".png"_q);
+			LOG(("Film %1: %2 ms").arg(name, times.join(' ')));
+		});
+		state->started = crl::now();
+		action();
+		timer->start(kStep);
+	});
+}
+
+void StartSong() {
+	const auto song = ProfileSong();
+	song->setLocation(Core::FileLocation(SilentTrackFile()));
+	::Media::Player::instance()->play(AudioMsgId(
+		song,
+		FullMsgId(peerFromUser(UserId(kSceneDirectChat)), MsgId(106))));
+}
+
+void StopSong() {
+	Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+	::Media::Player::instance()->stopAndClose();
+}
+
 // Made-up text, to see how it sits in the fields.
 void FillFields() {
 	const auto window = Core::App().activePrimaryWindow()->widget();
-	for (const auto child : window->findChildren<QWidget*>()) {
-		if (const auto password = dynamic_cast<Ui::PasswordInput*>(child)) {
+	QApplication::setActiveWindow(window); // For Qt only, to see the focus.
+	if (IntroShown) {
+		IntroShown->setInnerFocus();
+	} else {
+		window->setInnerFocus();
+	}
+	const auto root = IntroShown
+		? static_cast<QWidget*>(IntroShown.get())
+		: window;
+	for (const auto child : root->findChildren<QWidget*>()) {
+		if (!child->isVisible()) {
+			continue;
+		} else if (const auto password = dynamic_cast<Ui::PasswordInput*>(
+				child)) {
 			password->setText(u"bicycle"_q);
+			break;
 		} else if (const auto field = dynamic_cast<Ui::InputField*>(child)) {
 			if (field->isVisible() && field->getLastText().isEmpty()) {
 				field->setText(u"Alexandra"_q);
@@ -684,6 +1030,23 @@ std::vector<Scene> RestScenes() {
 	add(u"intro_phone"_q, wide, [] {
 		OpenIntro(Point::Phone);
 	}, FillFields, CloseIntro);
+	add(u"intro_phone_error"_q, wide, [] {
+		OpenIntro(Point::Phone);
+	}, [] {
+		Refuse<Steps::PhoneWidget, PhoneRefused>(tr::lng_bad_phone());
+	}, CloseIntro);
+	add(
+		u"intro_password_error"_q,
+		wide,
+		OpenIntroStep<Steps::PasswordCheckWidget>,
+		[] {
+			FillFields();
+			Refuse<Steps::PasswordCheckWidget, PasswordRefused>(
+				MTP::Error(MTP_rpc_error(
+					MTP_int(400),
+					MTP_string("PASSWORD_HASH_INVALID"))));
+		},
+		CloseIntro);
 	add(u"intro_qr"_q, wide, [] {
 		OpenIntro(Point::Qr);
 	}, nullptr, CloseIntro);
@@ -744,6 +1107,67 @@ std::vector<Scene> RestScenes() {
 		nullptr,
 		CloseViewer,
 		ViewerWindow);
+	add(u"viewer_video"_q, wide, OpenVideo, nullptr, CloseViewer, ViewerWindow);
+	add(u"lock_error"_q, wide, [] {
+		Core::App().lockByPasscode();
+	}, [] {
+		FillFields();
+		Refuse<Window::PasscodeLockWidget, LockRefused>();
+	}, [] {
+		Core::App().unlockPasscode();
+	});
+	add(u"film_player_open"_q, wide, [] {
+		StartSong();
+		Film(u"player_open"_q, [] {
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+		});
+	}, nullptr, StopSong);
+	add(u"film_pause"_q, wide, [] {
+		StartSong();
+		Core::App().activePrimaryWindow()->widget()->showPlayer();
+		Film(u"pause"_q, [] {
+			::Media::Player::instance()->pause(AudioMsgId::Type::Song);
+		});
+	}, nullptr, StopSong);
+	add(u"film_player_close"_q, wide, [] {
+		StartSong();
+		Core::App().activePrimaryWindow()->widget()->showPlayer();
+		Film(u"player_close"_q, [] {
+			auto esc = QKeyEvent(
+				QEvent::KeyPress,
+				Qt::Key_Escape,
+				Qt::NoModifier);
+			if (const auto focused = Core::App().activePrimaryWindow()
+				->widget()->focusWidget()) {
+				QApplication::sendEvent(focused, &esc);
+			}
+		});
+	}, nullptr, StopSong);
+	using CallState = Calls::Call::State;
+	const auto call = [&](const QString &name, CallState state, bool in) {
+		add(name, wide, [=] {
+			OpenCall(state, in);
+		}, nullptr, CloseCall, CallWindow);
+	};
+	call(u"call_start"_q, CallState::WaitingUserConfirmation, false);
+	call(u"call_ringing"_q, CallState::Ringing, false);
+	call(u"call_incoming"_q, CallState::WaitingIncoming, true);
+	call(u"call_talk"_q, CallState::Established, false);
+	call(u"call_busy"_q, CallState::Busy, false);
+	add(u"call_bar"_q, wide, [] {
+		MakeCall(CallState::Established, false);
+		ShowCallBar(DemoCall.get());
+	}, nullptr, [] {
+		ShowCallBar(nullptr);
+		CloseCall();
+	});
+	add(u"group_call"_q, wide, OpenGroupCall, nullptr, [] {
+		DemoGroupPanel = nullptr;
+		DemoGroupCall = nullptr;
+	}, [] { return static_cast<QWidget*>(DemoGroupPanel->window().get()); });
+	add(u"music_menu_profile"_q, wide, OpenSongMenu, nullptr, RemoveSong, [] {
+		return static_cast<QWidget*>(SongMenu.get());
+	});
 	add(u"viewer_story"_q, wide, OpenStory, nullptr, [] {
 		CloseViewer();
 		RemoveStories();

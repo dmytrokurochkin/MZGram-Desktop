@@ -130,6 +130,7 @@ mzMaterialFieldLabelMargins: margins(14px, 25px, 14px, 9px);
 mzMaterialFieldLabelTop: -8px;
 mzMaterialFieldLabelShift: -12px;
 mzMaterialFieldButtonSkip: 8px;
+mzMaterialFieldErrorTop: 222px;
 
 mzMaterialSearchPillMargin: margins(14px, 4px, 14px, 4px);
 mzMaterialSearchPillPadding: margins(18px, 8px, 18px, 8px);

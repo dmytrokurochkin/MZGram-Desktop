@@ -2087,4 +2087,8 @@ const auto Registered = [] {
 
 } // namespace
 
+QString MZGram::Test::SilentTrackFile() {
+	return EnsureSilentTrackFile();
+}
+
 #endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS

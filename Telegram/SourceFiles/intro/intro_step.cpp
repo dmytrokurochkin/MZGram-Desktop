@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwindow.h"
+#include "mzgram/mzgram_material.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h"
 #include "ui/boxes/confirm_box.h"
@@ -37,6 +38,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 
 #include "styles/style_intro.h"
+#include "styles/style_layers.h"
+#include "styles/style_mzgram_material.h"
 #include "styles/style_window.h"
 
 namespace Intro {
@@ -298,7 +301,9 @@ void Step::updateLabelsPosition() {
 }
 
 int Step::errorTop() const {
-	return contentTop() + st::introErrorTop;
+	return contentTop() + (MZGram::Material::Enabled() // MZGram
+		? st::mzMaterialFieldErrorTop
+		: st::introErrorTop);
 }
 
 void Step::setTitleText(rpl::producer<QString> titleText) {
@@ -528,6 +533,9 @@ void Step::refreshError(const QString &text) {
 			_error->hide(anim::type::instant);
 		}
 		_error->entity()->setText(text);
+		if (MZGram::Material::Enabled()) { // MZGram: red, like the field.
+			_error->entity()->setTextColorOverride(st::boxTextFgError->c);
+		}
 		updateLabelsPosition();
 		_error->show(anim::type::normal);
 	}
