@@ -404,6 +404,9 @@ QByteArray SerializeLibraryIndex(const LibraryIndexSnapshot &snapshot) {
 	QJsonObject root;
 	root[u"v"_q] = kIndexVersion;
 	root[u"sort"_q] = int(snapshot.sort);
+	if (!snapshot.downloadsFolder.isEmpty()) {
+		root[u"downloadsFolder"_q] = snapshot.downloadsFolder;
+	}
 	QJsonArray folders;
 	for (const auto &f : snapshot.userFolders) {
 		folders.append(f);
@@ -447,6 +450,7 @@ std::optional<LibraryIndexSnapshot> DeserializeLibraryIndex(
 		return std::nullopt;
 	}
 	LibraryIndexSnapshot snap;
+	snap.downloadsFolder = root.value(u"downloadsFolder"_q).toString().trimmed();
 	const auto rawSort = root.value(u"sort"_q).toInt(0);
 	snap.sort = (rawSort >= 0 && rawSort <= int(LibrarySort::Duration))
 		? LibrarySort(rawSort)

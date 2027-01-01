@@ -878,6 +878,27 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 		.timeout = crl::time(10000),
 	});
 
+	runner->add({
+		.name = u"downloads_folder_persists_across_restart"_q,
+		.run = [=] {
+			const auto customDir = QDir::cleanPath(cWorkingDir() + u"custom_music_dl"_q);
+			QDir().mkpath(customDir);
+			Library::Instance().setDownloadsFolder(customDir);
+			// Simulate restart: tear down Library singleton and read downloadsFolder
+			// BEFORE calling ensureLoaded() or rescan().
+			Library::Shutdown();
+			const auto reloaded = Library::Instance().downloadsFolder();
+			if (QDir::cleanPath(reloaded).compare(customDir, Qt::CaseInsensitive) != 0) {
+				Fail(
+					u"downloads_folder_lost"_q,
+					u"expected=%1 actual=%2"_q.arg(customDir, reloaded));
+				return;
+			}
+			LOG(("TEST_RESULT: PASS downloads_folder_persists path=%1").arg(reloaded));
+		},
+		.timeout = crl::time(5000),
+	});
+
 	runner->onFinish([=] {
 		Engine::Instance().clearQueue();
 		ctx->lifetime.destroy();

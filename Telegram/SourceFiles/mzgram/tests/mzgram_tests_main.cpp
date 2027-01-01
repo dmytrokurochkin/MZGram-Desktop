@@ -5568,6 +5568,43 @@ void TestPlayerQueueAccountAndRestoreRules() {
 		"playlists uid mismatch");
 }
 
+void TestPlayerDownloadsFolderPersistence() {
+	using namespace MZGram::Player;
+	LibraryIndexSnapshot snap;
+	snap.downloadsFolder = u"D:/MyMusic/CustomDownloads"_q;
+	snap.userFolders = { u"D:/Archive"_q };
+	snap.sort = LibrarySort::Newest;
+	LocalTrack lt;
+	lt.path = u"D:/Archive/song.flac"_q;
+	lt.title = u"Keep Me"_q;
+	snap.tracks.push_back(lt);
+
+	const auto bytes = SerializeLibraryIndex(snap);
+	const auto parsed = DeserializeLibraryIndex(bytes);
+	Check(
+		parsed.has_value()
+			&& parsed->downloadsFolder == u"D:/MyMusic/CustomDownloads"_q
+			&& parsed->userFolders.size() == 1
+			&& parsed->sort == LibrarySort::Newest
+			&& parsed->tracks.size() == 1
+			&& parsed->tracks[0].title == u"Keep Me"_q,
+		"library index persists custom downloadsFolder alongside folders and tracks",
+		"downloadsFolder round-trip failed");
+
+	// Legacy index JSON without downloadsFolder still loads cleanly without data loss.
+	const auto legacy = DeserializeLibraryIndex(QByteArray(
+		R"({"v":1,"sort":2,"folders":["C:/OldMusic"],"tracks":[{"p":"C:/OldMusic/a.mp3","t":"Legacy"}]})"));
+	Check(
+		legacy.has_value()
+			&& legacy->downloadsFolder.isEmpty()
+			&& legacy->sort == LibrarySort::Album
+			&& legacy->userFolders.size() == 1
+			&& legacy->tracks.size() == 1
+			&& legacy->tracks[0].title == u"Legacy"_q,
+		"legacy library index without downloadsFolder loads without loss",
+		"legacy library index failed");
+}
+
 int main(int argc, char **argv) {
 	if (argc == 9 && std::string(argv[1]) == "--verify-download") {
 		using namespace MZGram::Player;
@@ -5667,6 +5704,7 @@ int main(int argc, char **argv) {
 		TestPlayerDownloadsAndTags,
 		TestPlayerStatsAndLargeLibrary,
 		TestPlayerQueueAccountAndRestoreRules,
+		TestPlayerDownloadsFolderPersistence,
 		TestAdsAndPopups,
 		TestEraseLocalDatabase,
 		TestNoPrivacyDuplicates,

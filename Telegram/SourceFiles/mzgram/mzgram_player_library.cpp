@@ -101,17 +101,20 @@ QString Library::DefaultDownloadsFolder() {
 }
 
 QString Library::downloadsFolder() const {
+	ensureConfigLoaded();
 	return _downloadsFolder.isEmpty()
 		? DefaultDownloadsFolder()
 		: _downloadsFolder;
 }
 
 void Library::setDownloadsFolder(const QString &path) {
+	ensureConfigLoaded();
 	const auto norm = NormalizeFolder(path);
 	if (norm.isEmpty() || SameFolder(norm, _downloadsFolder)) {
 		return;
 	}
 	_downloadsFolder = norm;
+	saveIndexNow();
 	refreshWatcher();
 	rescan();
 }
@@ -176,12 +179,20 @@ bool Library::removeFolder(const QString &path) {
 	return true;
 }
 
+void Library::ensureConfigLoaded() const {
+	if (_configLoaded || _demoMode) {
+		return;
+	}
+	_configLoaded = true;
+	const_cast<Library*>(this)->loadFromDisk();
+}
+
 void Library::ensureLoaded() {
 	if (_loaded || _demoMode) {
 		return;
 	}
 	_loaded = true;
-	loadFromDisk();
+	ensureConfigLoaded();
 	refreshWatcher();
 	rescan();
 }
@@ -194,6 +205,9 @@ void Library::loadFromDisk() {
 		QFile f(indexFilePath());
 		if (f.open(QIODevice::ReadOnly)) {
 			if (auto snap = DeserializeLibraryIndex(f.readAll())) {
+				if (!snap->downloadsFolder.isEmpty()) {
+					_downloadsFolder = NormalizeFolder(snap->downloadsFolder);
+				}
 				_userFolders = std::move(snap->userFolders);
 				_sort = snap->sort;
 				_tracks = std::move(snap->tracks);
@@ -213,6 +227,7 @@ void Library::saveIndexNow() {
 		return;
 	}
 	LibraryIndexSnapshot snap;
+	snap.downloadsFolder = _downloadsFolder;
 	snap.userFolders = _userFolders;
 	snap.sort = _sort;
 	snap.tracks = _tracks;
@@ -411,6 +426,7 @@ void Library::clearDemoData() {
 	}
 	_demoMode = false;
 	_loaded = false;
+	_configLoaded = false;
 	_tracks.clear();
 	_playlists = PlaylistsStore();
 	_coverCache.clear();

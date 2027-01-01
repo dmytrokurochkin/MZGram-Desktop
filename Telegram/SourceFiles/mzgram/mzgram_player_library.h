@@ -104,6 +104,7 @@ public:
 	}
 
 private:
+	void ensureConfigLoaded() const;
 	void loadFromDisk();
 	void saveIndexNow();
 	void savePlaylistsNow();
@@ -113,6 +114,7 @@ private:
 	[[nodiscard]] QString indexFilePath() const;
 	[[nodiscard]] QString playlistsFilePath() const;
 
+	mutable bool _configLoaded = false;
 	bool _loaded = false;
 	bool _scanning = false;
 	bool _demoMode = false;

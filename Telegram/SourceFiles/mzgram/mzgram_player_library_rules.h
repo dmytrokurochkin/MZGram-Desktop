@@ -97,6 +97,7 @@ struct Playlist {
 
 // Index serialization (folders + cached tracks keyed by path/size/mtime).
 struct LibraryIndexSnapshot {
+	QString downloadsFolder;
 	QStringList userFolders;
 	LibrarySort sort = LibrarySort::Title;
 	std::vector<LocalTrack> tracks;
