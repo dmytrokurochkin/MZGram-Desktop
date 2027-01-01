@@ -65,6 +65,7 @@ public:
 
 	// Playback entry points.
 	void playTrack(QueueTrack track, const QString &sourceName = QString());
+	void startRadio(QueueTrack seed, const QString &sourceName = QString());
 	void playList(
 		std::vector<QueueTrack> tracks,
 		int startIndex = 0,
@@ -84,6 +85,9 @@ public:
 	// State queries.
 	[[nodiscard]] bool hasCustomQueue() const {
 		return _customQueueActive;
+	}
+	[[nodiscard]] bool radioMode() const {
+		return _radioMode;
 	}
 	[[nodiscard]] const QueueModel &queue() const {
 		return _queue;
@@ -115,9 +119,11 @@ public:
 	void onSongStopped();
 
 	// Stage 4 YouTube streaming registration & radio auto-continuation hook.
+	using RadioFetcher = Fn<void(
+		const QueueTrack &seed,
+		Fn<void(std::vector<QueueTrack>)> done)>;
 	void setYouTubeLoaderFactory(YouTubeLoaderFactory factory);
-	void setRadioAutoExtend(
-		Fn<void(const QueueTrack &lastTrack)> callback);
+	void setRadioAutoExtend(RadioFetcher callback);
 
 	// Persistence across restarts (restores paused at saved position).
 	void restoreSavedQueue(not_null<Main::Session*> session);
@@ -147,6 +153,10 @@ public:
 private:
 	void ensureSubscribed();
 	void promoteChatQueueIfNeeded();
+	void maybePrefetchRadio();
+	void applyRadioTracks(
+		uint64_t token,
+		std::vector<QueueTrack> incoming);
 	void startCurrentTrack(
 		crl::time startPosition = 0,
 		bool startPaused = false);
@@ -190,6 +200,10 @@ private:
 	bool _restoredOnce = false;
 	bool _pendingRestoreStart = false;
 	crl::time _pendingRestorePositionMs = 0;
+	bool _radioMode = false;
+	bool _radioFetchInFlight = false;
+	bool _radioPendingAutoContinue = false;
+	uint64_t _radioSessionToken = 0;
 	int _consecutiveErrors = 0;
 	int _youtubeRequestToken = 0;
 	QString _statsTrackId;
@@ -207,7 +221,7 @@ private:
 	Main::Session *_primarySession = nullptr;
 
 	YouTubeLoaderFactory _youtubeLoaderFactory;
-	Fn<void(const QueueTrack&)> _radioAutoExtend;
+	RadioFetcher _radioAutoExtend;
 
 	base::Timer _saveTimer;
 	crl::time _lastPeriodicSave = 0;

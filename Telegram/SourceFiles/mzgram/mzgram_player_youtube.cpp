@@ -235,30 +235,31 @@ void YouTubeClient::attachToEngine() {
 			std::move(failed));
 	});
 
-	engine.setRadioAutoExtend([](const QueueTrack &lastTrack) {
-		if (!PlayerYouTube() || lastTrack.videoId.isEmpty()) {
+	engine.setRadioAutoExtend([](
+			const QueueTrack &seed,
+			Fn<void(std::vector<QueueTrack>)> done) {
+		if (!PlayerYouTube() || seed.videoId.isEmpty()) {
+			done({});
 			return;
 		}
 		YouTubeClient::Instance().fetchRadio(
-			lastTrack.videoId,
-			[lastId = lastTrack.id](std::vector<SearchItem> items) {
-				auto &eng = Engine::Instance();
-				auto added = 0;
-				for (const auto &it : items) {
-					if (it.kind != SearchKind::Tracks || !it.track.valid()) {
+			seed.videoId,
+			[seedId = seed.id, done = std::move(done)](
+					std::vector<SearchItem> items) {
+				std::vector<QueueTrack> tracks;
+				for (auto &it : items) {
+					if (it.kind != SearchKind::Tracks
+						|| !it.track.valid()
+						|| it.track.id == seedId) {
 						continue;
 					}
-					if (it.track.id == lastId
-						|| eng.queue().indexOfId(it.track.id) >= 0) {
-						continue;
-					}
-					eng.addToQueue(it.track);
-					if (++added >= 10) {
-						break;
-					}
+					tracks.push_back(std::move(it.track));
 				}
+				done(std::move(tracks));
 			},
-			[](QString) {});
+			[done](QString) {
+				done({});
+			});
 	});
 }
 

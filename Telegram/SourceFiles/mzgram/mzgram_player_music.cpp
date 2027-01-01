@@ -2166,27 +2166,7 @@ void Music::startYouTubeRadio(const QueueTrack &seed) {
 	if (!PlayerYouTube() || seed.videoId.isEmpty()) {
 		return;
 	}
-	Engine::Instance().playTrack(seed, TrNow("player_start_radio"));
-	YouTubeClient::Instance().fetchRadio(
-		seed.videoId,
-		[seedId = seed.id](std::vector<SearchItem> items) {
-			auto &eng = Engine::Instance();
-			auto added = 0;
-			for (const auto &it : items) {
-				if (it.kind != SearchKind::Tracks || !it.track.valid()) {
-					continue;
-				}
-				if (it.track.id == seedId
-					|| eng.queue().indexOfId(it.track.id) >= 0) {
-					continue;
-				}
-				eng.addToQueue(it.track);
-				if (++added >= 10) {
-					break;
-				}
-			}
-		},
-		[](QString) {});
+	Engine::Instance().startRadio(seed, TrNow("player_start_radio"));
 }
 
 void Music::loadYouTubeHome(bool forceRefresh) {

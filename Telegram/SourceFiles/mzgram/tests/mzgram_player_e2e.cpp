@@ -772,6 +772,112 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 		},
 	});
 
+	runner->add({
+		.name = u"radio_continuation_and_late_cancel"_q,
+		.run = [=] {
+			auto &engine = Engine::Instance();
+			const auto baseUrl = u"http://127.0.0.1:%1"_q.arg(ctx->server->port());
+			const auto audioSize = ctx->server->audioSize();
+			engine.setYouTubeLoaderFactory([=](
+					const QueueTrack &track,
+					Fn<void(std::unique_ptr<::Media::Streaming::Loader>, crl::time)> ready,
+					Fn<void(QString)> failed) {
+				HttpRangeLoader::Options opts;
+				opts.size = audioSize;
+				opts.url = baseUrl + u"/audio.wav"_q;
+				ready(std::make_unique<HttpRangeLoader>(std::move(opts)), 60000);
+			});
+
+			auto mkYt = [](const QString &vid, const QString &title) {
+				QueueTrack t;
+				t.source = TrackSource::YouTube;
+				t.videoId = vid;
+				t.id = MakeYouTubeTrackId(vid);
+				t.title = title;
+				t.artist = u"Radio Artist"_q;
+				t.durationMs = 60000;
+				return t;
+			};
+
+			auto radioCalls = std::make_shared<int>(0);
+			auto pendingDone = std::make_shared<Fn<void(std::vector<QueueTrack>)>>();
+			engine.setRadioAutoExtend([=](
+					const QueueTrack &seed,
+					Fn<void(std::vector<QueueTrack>)> done) {
+				++(*radioCalls);
+				*pendingDone = std::move(done);
+			});
+
+			// 1. Regular (non-radio) playlist MUST NOT call radio on end.
+			engine.playList({ mkYt(u"regtrack001"_q, u"Regular 1"_q) }, 0, u"Album"_q, false);
+			if (engine.next(true) || *radioCalls != 0) {
+				Fail(u"radio_on_regular_queue"_q, u"regular queue triggered radio"_q);
+				return;
+			}
+
+			// 2. Start radio: prefetches immediately; deliver 2 tracks -> size 3.
+			engine.startRadio(mkYt(u"radseed0001"_q, u"Seed"_q), u"Radio"_q);
+			if (*radioCalls != 1 || !(*pendingDone)) {
+				Fail(u"radio_initial_fetch"_q, u"startRadio did not prefetch"_q);
+				return;
+			}
+			(*pendingDone)({
+				mkYt(u"radnext0002"_q, u"Radio 2"_q),
+				mkYt(u"radnext0003"_q, u"Radio 3"_q),
+			});
+			*pendingDone = nullptr;
+			// Flush queued crl::on_main via QCoreApplication::processEvents.
+			QCoreApplication::processEvents();
+			if (engine.queue().size() != 3) {
+				Fail(u"radio_queue_append"_q, u"size=%1"_q.arg(engine.queue().size()));
+				return;
+			}
+
+			// 3. Advance to penultimate track (index 1 of 3) -> MUST prefetch ahead!
+			if (!engine.next(false) || engine.queue().currentIndex() != 1) {
+				Fail(u"radio_penultimate_advance"_q, u"failed to advance to index 1"_q);
+				return;
+			}
+			if (*radioCalls != 2 || !(*pendingDone)) {
+				Fail(u"radio_penultimate_prefetch"_q, u"did not prefetch on penultimate track"_q);
+				return;
+			}
+			// Advance to last track (index 2) BEFORE fetch returns, then hit end:
+			if (!engine.next(false) || engine.queue().currentIndex() != 2) {
+				Fail(u"radio_last_advance"_q, u"failed to advance to index 2"_q);
+				return;
+			}
+			if (engine.next(true)) {
+				Fail(u"radio_end_unexpected"_q, u"next should wait for in-flight radio"_q);
+				return;
+			}
+			// Now delayed response arrives AFTER end -> MUST auto-continue to index 3!
+			auto lateCb = std::exchange(*pendingDone, nullptr);
+			lateCb({ mkYt(u"radnext0004"_q, u"Radio 4"_q) });
+			QCoreApplication::processEvents();
+			if (engine.queue().size() != 4 || engine.queue().currentIndex() != 3) {
+				Fail(u"radio_late_autocontinue"_q,
+					u"size=%1 idx=%2"_q.arg(engine.queue().size()).arg(engine.queue().currentIndex()));
+				return;
+			}
+
+			// 4. Late response after clearQueue / switch MUST NOT append or start!
+			// Index 3 is last track -> prefetch #3 is already in flight!
+			auto staleCb = std::exchange(*pendingDone, nullptr);
+			engine.clearQueue();
+			if (staleCb) {
+				staleCb({ mkYt(u"radstale005"_q, u"Stale 5"_q) });
+				QCoreApplication::processEvents();
+			}
+			if (engine.hasCustomQueue() || engine.queue().size() != 0) {
+				Fail(u"radio_stale_after_clear"_q, u"stale radio response revived queue"_q);
+				return;
+			}
+			LOG(("TEST_RESULT: PASS radio_continuation_and_late_cancel calls=%1").arg(*radioCalls));
+		},
+		.timeout = crl::time(10000),
+	});
+
 	runner->onFinish([=] {
 		Engine::Instance().clearQueue();
 		ctx->lifetime.destroy();

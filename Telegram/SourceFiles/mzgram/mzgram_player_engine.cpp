@@ -185,6 +185,7 @@ void Engine::ensureSubscribed() {
 			}
 		} else if (::Media::Player::IsPaused(state.state)
 			&& _customQueueActive) {
+			_radioPendingAutoContinue = false;
 			scheduleSave();
 		}
 	}, _lifetime);
@@ -319,6 +320,17 @@ void Engine::playTrack(QueueTrack track, const QString &sourceName) {
 	playList({ std::move(track) }, 0, sourceName, false);
 }
 
+void Engine::startRadio(QueueTrack seed, const QString &sourceName) {
+	if (!seed.valid() || !seed.isYouTube()) {
+		return;
+	}
+	playList({ std::move(seed) }, 0, sourceName, false);
+	_radioMode = true;
+	_radioFetchInFlight = false;
+	_radioPendingAutoContinue = false;
+	maybePrefetchRadio();
+}
+
 void Engine::playList(
 		std::vector<QueueTrack> tracks,
 		int startIndex,
@@ -335,6 +347,10 @@ void Engine::playList(
 	_customQueueActive = true;
 	_pendingRestoreStart = false;
 	_pendingRestorePositionMs = 0;
+	_radioMode = false;
+	_radioFetchInFlight = false;
+	_radioPendingAutoContinue = false;
+	++_radioSessionToken;
 	_consecutiveErrors = 0;
 	_queue.setQueue(
 		std::move(tracks),
@@ -463,10 +479,14 @@ void Engine::moveInQueue(int fromIndex, int toIndex) {
 
 void Engine::clearQueue() {
 	++_youtubeRequestToken;
+	++_radioSessionToken;
 	_queue.clear();
 	_customQueueActive = false;
 	_pendingRestoreStart = false;
 	_pendingRestorePositionMs = 0;
+	_radioMode = false;
+	_radioFetchInFlight = false;
+	_radioPendingAutoContinue = false;
 	_activeExternalId = AudioMsgId();
 	_activeExternalTrack = std::nullopt;
 	_activeExternalCover = QImage();
@@ -569,17 +589,16 @@ bool Engine::next(bool autonext) {
 		currentOrder(),
 		!autonext);
 	if (!target) {
-		if (_radioAutoExtend) {
-			if (const auto *last = _queue.current();
-				last && last->isYouTube()) {
-				_radioAutoExtend(*last);
-			}
+		if (_radioMode && _radioAutoExtend) {
+			_radioPendingAutoContinue = true;
+			maybePrefetchRadio();
 		}
 		return false;
 	}
 	_queue.advanceTo(*target);
 	_pendingRestoreStart = false;
 	_pendingRestorePositionMs = 0;
+	_radioPendingAutoContinue = false;
 	startCurrentTrack(0, false);
 	_queueChanges.fire({});
 	scheduleSave();
@@ -597,6 +616,7 @@ bool Engine::previous() {
 	_queue.advanceTo(*target);
 	_pendingRestoreStart = false;
 	_pendingRestorePositionMs = 0;
+	_radioPendingAutoContinue = false;
 	startCurrentTrack(0, false);
 	_queueChanges.fire({});
 	scheduleSave();
@@ -609,6 +629,10 @@ void Engine::onTelegramPlayDirect(const AudioMsgId &id) {
 	}
 	// User explicitly started a track from a Telegram chat: release any
 	// previous custom queue so chat playback follows the chat normally.
+	++_radioSessionToken;
+	_radioMode = false;
+	_radioFetchInFlight = false;
+	_radioPendingAutoContinue = false;
 	_pendingRestoreStart = false;
 	_pendingRestorePositionMs = 0;
 	_activeExternalId = AudioMsgId();
@@ -643,6 +667,7 @@ void Engine::onExternalStreamingError() {
 }
 
 void Engine::onSongStopped() {
+	_radioPendingAutoContinue = false;
 	if (_customQueueActive) {
 		scheduleSave();
 	}
@@ -652,8 +677,72 @@ void Engine::setYouTubeLoaderFactory(YouTubeLoaderFactory factory) {
 	_youtubeLoaderFactory = std::move(factory);
 }
 
-void Engine::setRadioAutoExtend(Fn<void(const QueueTrack &lastTrack)> callback) {
+void Engine::setRadioAutoExtend(RadioFetcher callback) {
 	_radioAutoExtend = std::move(callback);
+}
+
+void Engine::maybePrefetchRadio() {
+	if (!_radioMode
+		|| !_customQueueActive
+		|| _queue.empty()
+		|| _radioFetchInFlight
+		|| !_radioAutoExtend) {
+		return;
+	}
+	const auto remaining = _queue.size() - 1 - _queue.currentIndex();
+	if (remaining > 1) {
+		return;
+	}
+	// Pick the tail YouTube track (or current YouTube track) as radio seed.
+	std::optional<QueueTrack> seed;
+	for (auto i = _queue.size() - 1; i >= 0; --i) {
+		if (const auto *t = _queue.at(i); t && t->isYouTube() && !t->videoId.isEmpty()) {
+			seed = *t;
+			break;
+		}
+	}
+	if (!seed) {
+		return;
+	}
+	_radioFetchInFlight = true;
+	const auto token = _radioSessionToken;
+	const auto weak = base::make_weak(this);
+	_radioAutoExtend(*seed, [=](std::vector<QueueTrack> incoming) {
+		crl::on_main(weak, [=, incoming = std::move(incoming)]() mutable {
+			applyRadioTracks(token, std::move(incoming));
+		});
+	});
+}
+
+void Engine::applyRadioTracks(
+		uint64_t token,
+		std::vector<QueueTrack> incoming) {
+	if (token != _radioSessionToken || !_radioMode || !_customQueueActive) {
+		return;
+	}
+	_radioFetchInFlight = false;
+	auto added = 0;
+	for (auto &t : incoming) {
+		if (!t.valid() || _queue.indexOfId(t.id) >= 0) {
+			continue;
+		}
+		_queue.addToQueue(std::move(t));
+		if (++added >= 10) {
+			break;
+		}
+	}
+	const auto shouldContinue = std::exchange(_radioPendingAutoContinue, false);
+	if (added <= 0) {
+		return;
+	}
+	_queueChanges.fire({});
+	scheduleSave();
+	if (shouldContinue) {
+		const auto state = ::Media::Player::instance()->getState(kSong);
+		if (!::Media::Player::IsPaused(state.state)) {
+			next(true);
+		}
+	}
 }
 
 void Engine::startCurrentTrack(crl::time startPosition, bool startPaused) {
@@ -663,6 +752,9 @@ void Engine::startCurrentTrack(crl::time startPosition, bool startPaused) {
 	}
 	const auto track = *cur;
 	++_youtubeRequestToken;
+	if (_radioMode) {
+		maybePrefetchRadio();
+	}
 
 	if (track.isTelegram()) {
 		startTelegramTrack(track, startPosition, startPaused);
