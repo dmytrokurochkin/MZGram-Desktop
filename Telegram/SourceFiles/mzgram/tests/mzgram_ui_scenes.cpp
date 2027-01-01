@@ -2049,6 +2049,10 @@ bool Setup(not_null<Runner*> runner) {
 		.until = [] { return Controller() != nullptr; },
 	});
 	const auto all = wanted.contains(u"all"_q);
+	// "2/3": the second third of the screens, the rest in other processes.
+	const auto part = qEnvironmentVariable("MZGRAM_SCENES_PART").split('/');
+	const auto parts = std::max(part.value(1).toInt(), 1);
+	const auto index = std::clamp(part.value(0).toInt(), 1, parts) - 1;
 	auto known = QStringList();
 	for (const auto &theme : List("MZGRAM_SCENES_THEME", u"day,night"_q)) {
 		const auto switched = AppendPaletteSwitch(runner, {
@@ -2060,11 +2064,17 @@ bool Setup(not_null<Runner*> runner) {
 		if (theme == u"custom"_q) {
 			runner->add({ .name = u"custom theme"_q, .run = ApplyCustomTheme });
 		}
+		auto chosen = std::vector<Scene>();
 		for (const auto &scene : Scenes()) {
 			known.push_back(scene.name);
 			if (all || wanted.contains(scene.name)) {
-				AppendScene(runner, theme, scene);
+				chosen.push_back(scene);
 			}
+		}
+		const auto count = int(chosen.size());
+		const auto till = count * (index + 1) / parts;
+		for (auto i = count * index / parts; i != till; ++i) {
+			AppendScene(runner, theme, chosen[i]);
 		}
 		[[maybe_unused]] const auto restored = AppendPaletteRestore(
 			runner,

@@ -1,0 +1,6 @@
+# Screens whose UI_WARNING lines were looked at and are right as they are.
+# check.ps1 fails on a warning from any other screen. Add a line only after
+# looking at the picture, with the reason.
+box_gift_craft        # the badge of a gift lies on its corner on purpose
+settings_information  # the camera button lies on the profile photo on purpose
+settings_ttl          # the radio button of Telegram is wider than its text

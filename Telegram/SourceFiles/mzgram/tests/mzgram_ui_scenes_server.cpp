@@ -530,6 +530,7 @@ std::vector<Scene> ServerDataScenes() {
 			.features = Features(),
 		}, Fn<void(Fn<void(Ui::BoostCounters)>)>([](auto) {})));
 	});
+	result.back().settle = crl::time(1500); // The bubble slides in.
 	add(u"box_boost_ask"_q, [] {
 		Controller()->show(Box(Ui::AskBoostBox, Ui::AskBoostBoxData{
 			.link = u"https://t.me/boost/demo"_q,
@@ -538,6 +539,7 @@ std::vector<Scene> ServerDataScenes() {
 			.reason = { Ui::AskBoostChannelColor{ 5 } },
 		}, Fn<void()>([] {}), Fn<void()>([] {})));
 	});
+	result.back().settle = crl::time(1500); // The bubble slides in.
 	add(u"box_stake"_q, [] {
 		Controller()->show(Ui::MakeEmojiGameStakeBox({
 			.session = &Session(),

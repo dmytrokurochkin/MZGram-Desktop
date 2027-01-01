@@ -8,15 +8,16 @@
 #   shots.ps1 -NoBuild                     do not build first
 #   shots.ps1 -NoMaterial                  take shots with Material 3 disabled
 #   shots.ps1 -List                        names of the screens
+#   shots.ps1 -Jobs 3 -Out folder          fewer clients at once, another folder
 #
 # The result is in out\dev\shots\last (the run before it in ...\previous):
-#   sheet_<theme>_<scale>.png    all screens of a run on one picture
+#   sheet_<theme>_<scale>_<n>.png  nine screens on a page, to look through all
 #   compare_<theme>_<screen>.png the screen next to the same one of the mobile
 #                                app, the design standard (only where the
 #                                pictures of the mobile app are on this PC)
 #   <theme>_<scale>\screenshots\*.png    each screen in full size
 #   <theme>_<scale>\screenshots\*.txt    position and size of each widget, in px at 100%
-# Screens are described in Telegram\SourceFiles\mzgram\tests\mzgram_ui_scenes.cpp.
+# Screens are described in Telegram\SourceFiles\mzgram\tests\mzgram_ui_scenes*.cpp.
 param(
 	[string[]]$Scene = @('all'),
 	[string[]]$Theme = @('day', 'night'),
@@ -25,7 +26,9 @@ param(
 	[switch]$NoBuild,
 	[switch]$NoMaterial,
 	[switch]$List,
-	[int]$Timeout = 420
+	[int]$Timeout = 420,
+	[int]$Jobs = 6,
+	[string]$Out = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,12 +41,12 @@ if ($Scale | Where-Object { $_ -notmatch '^[1-3]\d\d$' }) { Write-Host 'FAIL: -S
 $source = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $exe = Join-Path $source 'out\dev\Debug\MZGram.exe'
 $root = Join-Path $source 'out\dev\shots'
-$last = Join-Path $root 'last'
+$last = if ($Out) { $Out } else { Join-Path $root 'last' }
 $previous = Join-Path $root 'previous'
 
 if ($List) {
-	Select-String -Path "$source\Telegram\SourceFiles\mzgram\tests\mzgram_ui_scenes.cpp" -Pattern '^\t\t\{ u"(\w+)"_q' |
-		ForEach-Object { $_.Matches[0].Groups[1].Value }
+	Select-String -Path "$source\Telegram\SourceFiles\mzgram\tests\mzgram_ui_scenes*.cpp" -Pattern '^\t+(?:\{ |\w+\()u"(\w+)"_q,' |
+		ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique
 	'mzgram_1 ... mzgram_8 (pages of Settings > MZGram)'
 	exit 0
 }
@@ -55,13 +58,14 @@ if (-not (Test-Path $exe)) { Write-Host "FAIL: no $exe, run build.ps1"; exit 1 }
 
 $watch = [Diagnostics.Stopwatch]::StartNew()
 New-Item -ItemType Directory -Force $root | Out-Null
+if ($Out -and (Test-Path $last)) { Write-Host "FAIL: $last already exists"; exit 1 }
 if (Test-Path $last) {
 	if (Test-Path $previous) { Remove-Item -Recurse -Force $previous }
 	Rename-Item $last 'previous'
 }
 
-function Start-Shots([string]$theme, [int]$scale) {
-	$run = Join-Path $last "${theme}_$scale"
+function Start-Shots([string]$theme, [int]$scale, [int]$part, [int]$parts) {
+	$run = Join-Path $last "${theme}_$scale\part$part"
 	$data = Join-Path $run 'data'
 	$profile = Join-Path $run 'profile'
 	foreach ($folder in $data, "$profile\AppData\Roaming", "$profile\AppData\Local\Temp", "$profile\Downloads", "$profile\Desktop") {
@@ -90,36 +94,42 @@ function Start-Shots([string]$theme, [int]$scale) {
 		TDESKTOP_TEST_WATCHDOG = "$Timeout"
 		MZGRAM_SCENES = ($Scene -join ',')
 		MZGRAM_SCENES_THEME = $theme
+		MZGRAM_SCENES_PART = "$part/$parts"
 		MZGRAM_SCENES_LANG = $Lang
 		MZGRAM_SCENES_VIDEO = (Join-Path $source 'Telegram\ThirdParty\tgcalls\tools\go_sfu\testdata\broadcast\unified_q2_00.mp4')
 	}
 	foreach ($name in $values.Keys) { $info.EnvironmentVariables[$name] = $values[$name] }
-	return @{ Theme = $theme; Scale = $scale; Run = $run; Process = [Diagnostics.Process]::Start($info) }
+	return @{ Theme = $theme; Scale = $scale; Part = $part; Run = $run; Started = [DateTime]::Now; Process = [Diagnostics.Process]::Start($info) }
 }
 
+# Nine screens on a page: with more of them nothing can be made out
 function New-Sheet([string]$folder, [string]$theme, [string]$target) {
 	Add-Type -AssemblyName System.Drawing
-	$files = @(Get-ChildItem $folder -Filter "${theme}_*.png" | Sort-Object CreationTime)
-	if (-not $files) { return }
-	$width = 620; $height = 560; $columns = [Math]::Min(3, $files.Count)
-	$rows = [Math]::Ceiling($files.Count / $columns)
-	$sheet = New-Object Drawing.Bitmap ($columns * $width), ([int]$rows * $height)
-	$paint = [Drawing.Graphics]::FromImage($sheet)
-	$paint.InterpolationMode = 'HighQualityBicubic'
-	$paint.Clear([Drawing.Color]::FromArgb(128, 128, 128))
-	$font = New-Object Drawing.Font 'Segoe UI', 12
-	for ($i = 0; $i -lt $files.Count; $i++) {
-		$x = ($i % $columns) * $width; $y = [Math]::Floor($i / $columns) * $height
-		$image = [Drawing.Image]::FromFile($files[$i].FullName)
-		$ratio = [Math]::Min([double]1, [Math]::Min([double](($width - 12) / $image.Width), [double](($height - 34) / $image.Height)))
-		$paint.DrawString($files[$i].BaseName, $font, [Drawing.Brushes]::White, $x + 6, $y + 3)
-		$paint.DrawImage($image, [int]($x + 6), [int]($y + 28), [int]($image.Width * $ratio), [int]($image.Height * $ratio))
-		$image.Dispose()
+	$all = @(Get-ChildItem $folder -Filter "${theme}_*.png" -ErrorAction SilentlyContinue | Sort-Object Name)
+	$width = 620; $height = 560; $page = 0
+	for ($from = 0; $from -lt $all.Count; $from += 9) {
+		$files = @($all[$from..([Math]::Min($from + 8, $all.Count - 1))])
+		$columns = [Math]::Min(3, $files.Count)
+		$rows = [Math]::Ceiling($files.Count / $columns)
+		$sheet = New-Object Drawing.Bitmap ($columns * $width), ([int]$rows * $height)
+		$paint = [Drawing.Graphics]::FromImage($sheet)
+		$paint.InterpolationMode = 'HighQualityBicubic'
+		$paint.Clear([Drawing.Color]::FromArgb(128, 128, 128))
+		$font = New-Object Drawing.Font 'Segoe UI', 12
+		for ($i = 0; $i -lt $files.Count; $i++) {
+			$x = ($i % $columns) * $width; $y = [Math]::Floor($i / $columns) * $height
+			$image = [Drawing.Image]::FromFile($files[$i].FullName)
+			$ratio = [Math]::Min([double]1, [Math]::Min([double](($width - 12) / $image.Width), [double](($height - 34) / $image.Height)))
+			$paint.DrawString($files[$i].BaseName, $font, [Drawing.Brushes]::White, $x + 6, $y + 3)
+			$paint.DrawImage($image, [int]($x + 6), [int]($y + 28), [int]($image.Width * $ratio), [int]($image.Height * $ratio))
+			$image.Dispose()
+		}
+		$paint.Dispose()
+		$page++
+		$sheet.Save(('{0}_{1:00}.png' -f $target, $page), [Drawing.Imaging.ImageFormat]::Png)
+		$sheet.Dispose()
 	}
-	$paint.Dispose()
-	$sheet.Save($target, [Drawing.Imaging.ImageFormat]::Png)
-	$sheet.Dispose()
-	Write-Host $target
+	if ($page) { Write-Host "${target}_01.png ... $page page(s), $($all.Count) screens" }
 }
 
 # The mobile screen each desktop one is compared with
@@ -158,30 +168,50 @@ function New-Compare([string]$folder, [string]$theme) {
 	}
 }
 
-# At most three at once: each is a whole client
-$queue = @(foreach ($size in $Scale) { foreach ($name in $Theme) { @{ Theme = $name; Scale = $size } } })
+# All the screens of a theme are divided between six clients: each of them
+# mostly waits for a screen to come to rest, so the processor is not busy
+$parts = if ($Scene -contains 'all') { 6 } else { 1 }
+$queue = New-Object Collections.Queue
+foreach ($size in $Scale) { foreach ($name in $Theme) { foreach ($part in 1..$parts) { $queue.Enqueue(@{ Theme = $name; Scale = $size; Part = $part }) } } }
 $failed = $false
-for ($from = 0; $from -lt $queue.Count; $from += 3) {
-	$runs = @($queue[$from..([Math]::Min($from + 2, $queue.Count - 1))] | ForEach-Object { Start-Shots $_.Theme $_.Scale })
-	foreach ($run in $runs) {
-		if (-not $run.Process.WaitForExit(($Timeout + 60) * 1000)) {
-			$run.Process.Kill()
-			Write-Host "FAIL: $($run.Theme) $($run.Scale)% did not finish in time"
-			$failed = $true
-		}
+$runs = @(); $active = @()
+while ($queue.Count -or $active) {
+	while ($queue.Count -and $active.Count -lt $Jobs) {
+		$next = $queue.Dequeue()
+		$run = Start-Shots $next.Theme $next.Scale $next.Part $parts
+		$runs += $run; $active += $run
+	}
+	Start-Sleep -Milliseconds 200
+	$active = @($active | Where-Object {
+		if ($_.Process.HasExited) { return $false }
+		if (([DateTime]::Now - $_.Started).TotalSeconds -lt $Timeout + 60) { return $true }
+		$_.Process.Kill()
+		Write-Host "FAIL: $($_.Theme) $($_.Scale)% did not finish in time"
+		$script:failed = $true
+		return $false
+	})
+}
+foreach ($group in $runs | Group-Object { "$($_.Theme)_$($_.Scale)" }) {
+	$folder = Join-Path $last $group.Name
+	$pictures = Join-Path $folder 'screenshots'
+	New-Item -ItemType Directory -Force $pictures | Out-Null
+	foreach ($run in $group.Group) {
+		$name = "$($run.Theme) $($run.Scale)%"
 		$log = Join-Path $run.Run 'test_log.txt'
 		$lines = if (Test-Path $log) { @(Get-Content $log -Encoding UTF8) } else { @() }
 		$lines | Where-Object { $_ -match 'TEST_RESULT: FAIL|UI_WARNING' } | Select-Object -Unique -First 60 |
-			ForEach-Object { Write-Host "$($run.Theme) $($run.Scale)%: $_" }
+			ForEach-Object { Write-Host "${name}: $_" }
 		if ($lines -match 'TEST_RESULT: FAIL') { $failed = $true }
 		if (-not ($lines -match 'TEST_COMPLETE')) {
-			Write-Host "FAIL: $($run.Theme) $($run.Scale)% stopped before the end, exit code $($run.Process.ExitCode), log: $log"
+			Write-Host "FAIL: $name stopped before the end, exit code $($run.Process.ExitCode), log: $log"
 			$lines | Select-Object -Last 8 | ForEach-Object { Write-Host "  $_" }
 			$failed = $true
 		}
-		New-Sheet (Join-Path $run.Run 'screenshots') $run.Theme (Join-Path $last "sheet_$($run.Theme)_$($run.Scale).png")
-		if ($run.Scale -eq 100) { New-Compare (Join-Path $run.Run 'screenshots') $run.Theme }
+		Add-Content (Join-Path $folder 'test_log.txt') $lines -Encoding UTF8
+		Get-ChildItem (Join-Path $run.Run 'screenshots') -File -ErrorAction SilentlyContinue | Move-Item -Destination $pictures
 	}
+	New-Sheet $pictures $group.Group[0].Theme (Join-Path $last "sheet_$($group.Name)")
+	if ($group.Group[0].Scale -eq 100) { New-Compare $pictures $group.Group[0].Theme }
 }
 Write-Host ("{0} ({1:mm\:ss})" -f $(if ($failed) { 'FAIL: see above' } else { "OK: $last" }), $watch.Elapsed)
 exit [int]$failed
