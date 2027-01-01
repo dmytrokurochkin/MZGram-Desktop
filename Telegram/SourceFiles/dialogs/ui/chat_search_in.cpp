@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/ui/chat_search_in.h"
 
+#include "mzgram/mzgram_material.h"
 #include "lang/lang_keys.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/text/text_utilities.h"
@@ -344,11 +345,11 @@ void ChatSearchIn::showMenu() {
 void ChatSearchIn::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto top = QRect(0, 0, width(), st::searchedBarHeight);
-	p.fillRect(top, st::searchedBarBg);
+	p.fillRect(top, MZGram::Material::SectionBarBg());
 	p.fillRect(rect().translated(0, st::searchedBarHeight), st::dialogsBg);
 
 	p.setFont(st::searchedBarFont);
-	p.setPen(st::searchedBarFg);
+	p.setPen(MZGram::Material::SectionBarFg());
 	Ui::DrawTextLeft(
 		p,
 		st::searchedBarPosition.x(),

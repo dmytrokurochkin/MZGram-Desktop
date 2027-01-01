@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "iv/iv_rich_page.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_news.h" // MZGram: cards.
 #include "main/main_session.h"
 #include "ui/chat/chat_style.h"
 #include "ui/effects/ripple_animation.h"
@@ -515,7 +516,8 @@ NewsPreviewMedia BlocksPreview(
 		bool label,
 		bool more) {
 	const auto &padding = st::newsRowPadding;
-	const auto left = st::defaultDialogRow.nameLeft;
+	const auto left = MZGram::Material::NewsNameLeft(
+		st::defaultDialogRow.nameLeft); // MZGram: inside the card.
 	const auto userpic = st::defaultDialogRow.photoSize;
 	const auto labelTop = padding.top() + metrics.textTop;
 	const auto header = padding.top()
@@ -946,7 +948,7 @@ NewsLabelHeader CountNewsLabelHeader(
 		bool expanded) {
 	const auto skip = st::newsRowHeaderSkip;
 	const auto left = expanded
-		? st::defaultDialogRow.nameLeft
+		? MZGram::Material::NewsNameLeft(st::defaultDialogRow.nameLeft)
 		: st::newsRowPadding.left();
 	const auto nameLeft = expanded
 		? left
@@ -1045,7 +1047,7 @@ NewsExpandedLayout CountNewsExpandedLayout(
 		bool limit,
 		std::optional<NewsExpandedBody> natural) {
 	const auto column = width
-		- st::defaultDialogRow.nameLeft
+		- MZGram::Material::NewsNameLeft(st::defaultDialogRow.nameLeft)
 		- st::newsRowPadding.right();
 	const auto shown = (column > 0);
 	const auto body = (!shown || text.isEmpty())
@@ -1443,18 +1445,27 @@ TimeId NewsRow::timeChanges(TimeId now) const {
 }
 
 void NewsRow::paint(QPainter &p, const NewsRowPaintContext &context) {
-	p.fillRect(
-		QRect(0, 0, context.width, _height),
-		context.selected ? st::dialogsBgOver : st::dialogsBg);
+	// MZGram: a tonal card for every post, without the line between them.
+	const auto rowSize = QSize(context.width, _height);
+	const auto card = MZGram::Material::PaintNewsCard(
+		p,
+		rowSize,
+		context.selected);
+	if (!card) {
+		p.fillRect(
+			QRect(QPoint(), rowSize),
+			context.selected ? st::dialogsBgOver : st::dialogsBg);
+	}
 	if (_ripple) {
-		_ripple->paint(p, 0, 0, context.width);
+		const auto place = MZGram::Material::NewsCardRect(rowSize);
+		_ripple->paint(p, place.x(), place.y(), context.width);
 		if (_ripple->empty()) {
 			_ripple = nullptr;
 		}
 	}
 	const auto &padding = st::newsRowPadding;
 	const auto expanded = (_expanded != 0);
-	if (context.separator) {
+	if (context.separator && !card) {
 		PaintNewsSeparator(
 			p,
 			expanded ? st::defaultDialogRow.nameLeft : padding.left(),
@@ -1515,10 +1526,13 @@ void NewsRow::addRipple(
 	} else if (!_ripple) {
 		_ripple = std::make_unique<RippleAnimation>(
 			st::dialogsRipple,
-			RippleAnimation::RectMask(size),
+			RippleAnimation::RoundRectMask(
+				MZGram::Material::NewsCardRect(size).size(),
+				MZGram::Material::NewsCardRadius()),
 			std::move(updateCallback));
 	}
-	_ripple->add(origin);
+	_ripple->add(
+		origin - MZGram::Material::NewsCardRect(size).topLeft());
 }
 
 void NewsRow::stopLastRipple() {
@@ -1607,7 +1621,8 @@ NewsRow::Header NewsRow::countHeader(TimeId now) const {
 	validateTime(now);
 	if (_expanded) {
 		const auto skip = st::newsRowHeaderSkip;
-		const auto nameLeft = st::defaultDialogRow.nameLeft;
+		const auto nameLeft = MZGram::Material::NewsNameLeft(
+			st::defaultDialogRow.nameLeft);
 		const auto right = nameLeft + _column;
 		const auto timeLeft = right - _timeWidth;
 		const auto viewsLeft = _viewsText.isEmpty()

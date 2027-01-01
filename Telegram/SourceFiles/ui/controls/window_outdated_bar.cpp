@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/window_outdated_bar.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "base/platform/base_platform_info.h"
 #include "lang/lang_keys.h"
 #include "ui/widgets/buttons.h" // Ui::IconButton
@@ -48,8 +49,8 @@ private:
 [[nodiscard]] rpl::producer<QString> OutdatedReasonPhrase() {
 	const auto why = Platform::WhySystemBecomesOutdated();
 	return (why == Platform::OutdateReason::Is32Bit)
-		? tr::lng_outdated_title_bits(tr::upper)
-		: tr::lng_outdated_title(tr::upper);
+		? tr::lng_outdated_title_bits(MZGram::Material::Caps)
+		: tr::lng_outdated_title(MZGram::Material::Caps);
 }
 
 Bar::Bar(not_null<QWidget*> parent, QDate date)

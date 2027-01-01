@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_contact.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "boxes/add_contact_box.h"
 #include "core/click_handler_types.h" // ClickHandlerContext
 #include "data/data_media_types.h"
@@ -333,14 +334,14 @@ QSize Contact::countOptimalSize() {
 	if (mediaEditor) {
 		_mainButton.link = nullptr;
 	} else if (_contact) {
-		const auto message = tr::lng_contact_send_message(tr::now, tr::upper);
+		const auto message = tr::lng_contact_send_message(tr::now, MZGram::Material::Caps);
 		_buttons.push_back({
 			message,
 			st::semiboldFont->width(message),
 			SendMessageClickHandler(_contact),
 		});
 		if (!_contact->isContact()) {
-			const auto add = tr::lng_contact_add(tr::now, tr::upper);
+			const auto add = tr::lng_contact_add(tr::now, MZGram::Material::Caps);
 			_buttons.push_back({
 				add,
 				st::semiboldFont->width(add),
@@ -370,7 +371,7 @@ QSize Contact::countOptimalSize() {
 	if (!_contact && vcardBoxFactory && !mediaEditor) {
 		const auto view = tr::lng_contact_details_button(
 			tr::now,
-			tr::upper);
+			MZGram::Material::Caps);
 		_buttons.push_back({
 			view,
 			st::semiboldFont->width(view),

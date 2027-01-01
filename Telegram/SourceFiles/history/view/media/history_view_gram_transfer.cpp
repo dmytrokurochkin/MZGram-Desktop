@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_gram_transfer.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "core/click_handler_types.h"
 #include "data/data_histories.h"
@@ -1021,7 +1022,7 @@ GramTransferCardPart::GramTransferCardPart(
 	SignedAmount(_origin.action.amount, _origin.action.outgoing))
 , _address(FriendlyAddress(_origin.action.address))
 , _identity(
-	Ui::Text::Upper(
+	MZGram::Material::Caps(
 		ReadableIdentity(
 			_origin.view->data(),
 			_origin.action.provider,

@@ -95,8 +95,7 @@ bool PaintComposeBarBackground(
 		const QRect &full,
 		const QRect &clip,
 		const QRect &fieldGeometry,
-		bool fieldVisible,
-		bool fieldFocused) {
+		bool fieldVisible) {
 	if (!Enabled()) {
 		return false;
 	}
@@ -129,16 +128,6 @@ bool PaintComposeBarBackground(
 			p.setPen(Qt::NoPen);
 			p.setBrush(Color(ComposeFieldTone(colors)));
 			p.drawRoundedRect(pill, radius, radius);
-			if (fieldFocused) {
-				const auto fw = float64(st::mzMaterialBorderWidth);
-				const auto half = fw / 2.;
-				p.setPen(QPen(Color(WithAlpha(colors.primary, 0x88)), fw));
-				p.setBrush(Qt::NoBrush);
-				p.drawRoundedRect(
-					pill.marginsRemoved({ half, half, half, half }),
-					std::max(0., radius - half),
-					std::max(0., radius - half));
-			}
 		}
 	}
 	return true;

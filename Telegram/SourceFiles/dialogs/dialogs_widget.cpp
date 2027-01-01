@@ -272,8 +272,6 @@ Widget::Widget(
 	const auto makeChildListShown = [](PeerId peerId, float64 shown) {
 		return InnerWidget::ChildListShown{ peerId, shown };
 	};
-	// MZGram: Material 3 search field focus ring.
-	MZGram::Material::DecorateDialogsSearch(_searchControls.data(), _search.data());
 	using OverscrollType = Ui::ElasticScroll::OverscrollType;
 	_scroll->setOverscrollTypes(
 		_stories ? OverscrollType::Virtual : OverscrollType::Real,

@@ -1882,6 +1882,9 @@ PRIVATE
     mzgram/mzgram_material.h
     mzgram/mzgram_material_chat.cpp
     mzgram/mzgram_material_chat.h
+    mzgram/mzgram_material_news.cpp
+    mzgram/mzgram_material_news.h
+    mzgram/mzgram_material_text.h
     mzgram/mzgram_material_common.cpp
     mzgram/mzgram_material_common.h
     mzgram/mzgram_material_dialogs.cpp
@@ -1994,6 +1997,7 @@ PRIVATE
     mzgram/tests/mzgram_player_e2e.cpp
     mzgram/tests/mzgram_ui_scenes.cpp
     mzgram/tests/mzgram_ui_scenes.h
+    mzgram/tests/mzgram_ui_scenes_more.cpp
     mzgram/tests/mzgram_ui_scenes_server.cpp
     media/audio/media_audio.cpp
     media/audio/media_audio.h

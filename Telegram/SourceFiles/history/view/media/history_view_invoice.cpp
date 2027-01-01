@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_invoice.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "data/data_media_types.h"
 #include "history/view/media/history_view_media_common.h"
 #include "history/view/media/history_view_photo.h"
@@ -87,7 +88,7 @@ void Invoice::fillFromData(not_null<Data::Invoice*> invoice) {
 			EntityType::Bold,
 			0,
 			int(statusText.text.size()) });
-		statusText.text += ' ' + Ui::Text::Upper(labelText());
+		statusText.text += ' ' + MZGram::Material::Caps(labelText());
 		_status.setMarkedText(
 			st::defaultTextStyle,
 			statusText,

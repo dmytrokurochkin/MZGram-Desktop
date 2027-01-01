@@ -195,6 +195,13 @@ void Controller::showPlayer() {
 		) | rpl::on_next([=] {
 			showMusic();
 		}, _panel->lifetime());
+		_panel->artistRequests(
+		) | rpl::on_next([=](const QueueTrack &track) {
+			showMusic();
+			if (_music) {
+				_music->openArtist(track);
+			}
+		}, _panel->lifetime());
 		_panel->show();
 	}
 	toggleLayer(_playerLayer, true, anim::type::normal);

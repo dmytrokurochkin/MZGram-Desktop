@@ -398,7 +398,10 @@ void Bar::refreshState(const TrackState &state) {
 		return;
 	}
 	const auto document = state.id.audio();
-	const auto loading = document && document->loading();
+	// A track that plays while it loads is an ordinary playing track.
+	const auto loading = document
+		&& document->loading()
+		&& ::Media::Player::IsStoppedOrStopping(state.state);
 	if (loading) {
 		_progress->updateLoadingState(document->progress());
 	} else {

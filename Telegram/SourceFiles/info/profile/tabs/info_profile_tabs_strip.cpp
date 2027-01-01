@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/tabs/info_profile_tabs_strip.h"
 
+#include "mzgram/mzgram_material.h" // MZGram: flat tabs.
 #include "ui/effects/animation_value.h"
 #include "ui/effects/animation_value_f.h"
 #include "ui/effects/ripple_animation.h"
@@ -478,7 +479,11 @@ void TabsStrip::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto island = islandRect();
 	const auto radius = island.height() / 2.;
-	_shadow.paint(p, island, int(radius));
+	// MZGram: the strip stands out by its tone, without a shadow and a line.
+	const auto flat = MZGram::Material::Enabled();
+	if (!flat) {
+		_shadow.paint(p, island, int(radius));
+	}
 
 	auto hq = PainterHighQualityEnabler(p);
 	p.setBrush(_st.bg);
@@ -493,7 +498,9 @@ void TabsStrip::paintEvent(QPaintEvent *e) {
 	p.drawImage(island.topLeft(), _content);
 	p.setClipping(false);
 
-	PaintIslandOutline(p, QRectF(island), radius, _st.bg);
+	if (!flat) {
+		PaintIslandOutline(p, QRectF(island), radius, _st.bg);
+	}
 }
 
 void TabsStrip::validateContent(QRect island) {

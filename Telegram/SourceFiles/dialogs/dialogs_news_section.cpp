@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_news_list.h"
 #include "info/profile/tabs/info_profile_tabs_strip.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_news.h" // MZGram: cards.
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -363,7 +364,9 @@ void NewsSection::TopBar::resizeEvent(QResizeEvent *e) {
 
 void NewsSection::TopBar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
-	p.fillRect(e->rect(), st::topBarBg);
+	if (!MZGram::Material::PaintNewsTopBar(p, rect())) {
+		p.fillRect(e->rect(), st::topBarBg);
+	}
 
 	const auto shift = searchTop() + height();
 	if (shift >= height()) {
@@ -482,7 +485,10 @@ NewsSection::NewsSection(
 	this,
 	&controller->session().api().newsSettings(),
 	controller->windowId().type != Window::SeparateType::News)
-, _body(this, kTabsCount, st::dialogsBg)
+, _body(
+	this,
+	kTabsCount,
+	MZGram::Material::NewsPageColor(st::dialogsBg))
 , _stripBand(this)
 , _strip(
 	_stripBand.data(),
@@ -498,7 +504,7 @@ NewsSection::NewsSection(
 			p,
 			_stripBand->width(),
 			margin.top() + island / 2,
-			st::dialogsBg->c);
+			MZGram::Material::NewsPageColor(st::dialogsBg)->c);
 	});
 
 	_topBar->backRequests(
@@ -677,7 +683,7 @@ void NewsSection::setupList(int index, Api::NewsFeedType type) {
 			p,
 			fade->width(),
 			fade->height(),
-			st::dialogsBg->c);
+			MZGram::Material::NewsPageColor(st::dialogsBg)->c);
 	});
 	fade->lower();
 	list->lower();
@@ -868,7 +874,9 @@ void NewsSection::paintEvent(QPaintEvent *e) {
 		return;
 	}
 	auto p = QPainter(this);
-	p.fillRect(e->rect(), st::dialogsBg);
+	p.fillRect(
+		e->rect(),
+		MZGram::Material::NewsPageColor(st::dialogsBg));
 }
 
 void NewsSection::keyPressEvent(QKeyEvent *e) {
@@ -904,9 +912,12 @@ void NewsSection::updateControlsGeometry() {
 	const auto topDelta = takeTopDelta();
 	_topBar->resizeToWidth(width());
 
-	const auto stripLeft = st::newsRowPadding.left()
+	// MZGram: as wide as the cards under it.
+	const auto stripPadding = MZGram::Material::NewsStripPadding(
+		st::newsRowPadding);
+	const auto stripLeft = stripPadding.left()
 		- st::infoProfileTabsStrip.margin.left();
-	const auto stripRight = st::newsRowPadding.right()
+	const auto stripRight = stripPadding.right()
 		- st::infoProfileTabsStrip.margin.right();
 	_strip->resizeToWidth(std::max(width() - stripLeft - stripRight, 0));
 	const auto stripHeight = _strip->height();

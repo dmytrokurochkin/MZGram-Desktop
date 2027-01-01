@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/widgets/multi_select.h"
 
+#include "mzgram/mzgram_material.h"
 #include "lang/lang_keys.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/cross_animation.h"
@@ -844,7 +845,11 @@ void MultiSelect::Inner::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 
 	auto paintRect = e->rect();
-	p.fillRect(paintRect, _st.bg);
+	if (MZGram::Material::SearchPill(_st)) { // MZGram: a pill, not a strip.
+		MZGram::Material::PaintSearchPill(p, size());
+	} else {
+		p.fillRect(paintRect, _st.bg);
+	}
 
 	auto offset = QPoint(
 		style::RightToLeft() ? _st.padding.right() : _st.padding.left(),

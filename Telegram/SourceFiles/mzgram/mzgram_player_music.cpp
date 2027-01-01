@@ -1838,10 +1838,6 @@ void Music::setupSearch() {
 			_closeRequests.fire({});
 		}
 	}, _search->lifetime());
-	_search->focusedChanges(
-	) | rpl::on_next([=] {
-		update(_searchRect);
-	}, _search->lifetime());
 
 	_refreshBtn = Ui::CreateChild<ActionPill>(
 		this,
@@ -2749,6 +2745,29 @@ void Music::openDetail(
 	refreshView();
 }
 
+void Music::openArtist(const QueueTrack &track) {
+	const auto artist = track.displayArtist().trimmed();
+	if (artist.isEmpty()) {
+		return;
+	}
+	for (const auto &group : GroupArtists(
+			Library::Instance().tracks(),
+			QString())) {
+		if (!group.title.compare(artist, Qt::CaseInsensitive)) {
+			openSection(Section::Artists);
+			openDetail(DetailKind::Artist, group.key, group.title);
+			return;
+		}
+	}
+	if (track.isYouTube() && PlayerYouTube() && !track.browseId.isEmpty()) {
+		openSection(Section::Online);
+		openYouTubeBrowse(track.browseId, artist);
+		return;
+	}
+	openSection(Section::Online);
+	setSearchQuery(artist);
+}
+
 void Music::closeDetail() {
 	if (_detailKind == DetailKind::YouTubeBrowse && _browseStack.size() > 1) {
 		_browseStack.pop_back();
@@ -3346,10 +3365,6 @@ void Music::fillLocalTrackMenu(not_null<Ui::PopupMenu*> menu, int index) {
 		&& _query.isEmpty()) {
 		const auto &tg = _list->tracks();
 		if (index >= 0 && index < int(tg.size())) {
-			FillQueueTrackMenu(
-				menu,
-				_controller,
-				Engine::Instance().trackFromTelegram(tg[index]));
 			FillTrackMenu(menu, _controller, tg[index]);
 		}
 		return;
@@ -4416,18 +4431,12 @@ void Music::paintEvent(QPaintEvent *e) {
 			: st::windowBgOver->b);
 
 	auto hq = PainterHighQualityEnabler(p);
-	const auto outline = st::mzMusicSearchOutline;
-	const auto half = outline / 2.;
 	p.setBrush(SearchFieldBg());
-	if (_search->hasFocus() || Ui::InFocusChain(_search.data())) {
-		p.setPen(QPen(st::windowActiveTextFg->c, outline));
-	} else {
-		p.setPen(Qt::NoPen);
-	}
+	p.setPen(Qt::NoPen);
 	p.drawRoundedRect(
-		QRectF(_searchRect).marginsRemoved({ half, half, half, half }),
-		st::mzMusicSearchRadius - half,
-		st::mzMusicSearchRadius - half);
+		_searchRect,
+		st::mzMusicSearchRadius,
+		st::mzMusicSearchRadius);
 	const auto &icon = st::mzMusicSearchIcon;
 	const auto place = st::mzMusicSearchLeft;
 	icon.paintInCenter(p, QRect(

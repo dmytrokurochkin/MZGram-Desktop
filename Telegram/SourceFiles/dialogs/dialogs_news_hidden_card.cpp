@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_changes.h"
 #include "data/data_peer.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_news.h" // MZGram: cards.
 #include "main/main_session.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/text/text_custom_emoji.h"
@@ -276,10 +277,13 @@ int NewsHiddenCard::resizeGetHeight(int newWidth) {
 
 void NewsHiddenCard::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
-	p.fillRect(e->rect(), st::dialogsBg);
+	const auto material = MZGram::Material::PaintNewsCard(p, size(), false);
+	if (!material) {
+		p.fillRect(e->rect(), st::dialogsBg);
+	}
 
 	const auto card = CardRect(width());
-	{
+	if (!material) {
 		auto hq = PainterHighQualityEnabler(p);
 		const auto radius = st::newsHiddenCardRadius;
 		p.setPen(Qt::NoPen);

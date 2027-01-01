@@ -68,6 +68,8 @@ public:
 	void setInnerFocus();
 	void selectSection(Section section);
 	void setSearchQuery(const QString &query);
+	// The artist in the library, in YouTube Music or found by the name.
+	void openArtist(const QueueTrack &track);
 
 	// Demo state injection for automated UI scenes (zero network).
 	void setDemoYouTubeHome(

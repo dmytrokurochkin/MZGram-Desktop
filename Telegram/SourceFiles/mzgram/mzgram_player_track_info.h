@@ -157,6 +157,7 @@ private:
 	const std::shared_ptr<QNetworkAccessManager> _network;
 	QByteArray _head;
 	QByteArray _albumCover;
+	std::shared_ptr<void> _albumCoverSlot; // One of a few at once.
 
 	QImage _cover;
 	QImage _original; // The same before it was made larger.

@@ -15,6 +15,7 @@ constexpr auto kSceneSelf = uint64(1000);
 constexpr auto kSceneDirectChat = uint64(1001);
 constexpr auto kSceneGroup = uint64(2001);
 constexpr auto kSceneChannel = uint64(2002);
+constexpr auto kSceneNewsChannel = uint64(2003);
 
 struct Scene {
 	QString name;
@@ -29,6 +30,9 @@ struct Scene {
 
 // Pages and dialogs whose contents come only from a server: made-up data.
 [[nodiscard]] std::vector<Scene> ServerDataScenes();
+
+// News, lists and dialogs that need no server.
+[[nodiscard]] std::vector<Scene> MoreScenes();
 
 } // namespace MZGram::Test
 

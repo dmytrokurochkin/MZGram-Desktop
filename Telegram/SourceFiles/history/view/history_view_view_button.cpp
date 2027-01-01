@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_view_button.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "boxes/gift_premium_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
@@ -62,7 +63,7 @@ namespace {
 [[nodiscard]] QString MakeMediaButtonText(not_null<Data::Media*> media) {
 	Expects(media->giveawayStart() || media->giveawayResults());
 
-	return tr::lng_prizes_how_works(tr::now, tr::upper);
+	return tr::lng_prizes_how_works(tr::now, MZGram::Material::Caps);
 }
 
 [[nodiscard]] ClickHandlerPtr MakeRichMessageButtonClickHandler(

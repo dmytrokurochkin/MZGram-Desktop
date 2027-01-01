@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_news.h" // MZGram: cards.
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "mtproto/mtproto_response.h"
@@ -61,6 +62,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+
+#include <QtGui/QPainterPath>
 
 namespace Dialogs {
 namespace {
@@ -1816,9 +1819,21 @@ void NewsList::paintSwipe(
 		: (top + height);
 	p.save();
 	p.setClipRect(strip, Qt::IntersectClip);
-	p.fillRect(
-		strip,
-		left ? st::newsSwipeNotInterestedBg : st::newsSwipeInterestingBg);
+	const auto &bg = left
+		? st::newsSwipeNotInterestedBg
+		: st::newsSwipeInterestingBg;
+	if (const auto radius = MZGram::Material::NewsCardRadius()) {
+		// MZGram: the action is a card next to the one that is moved.
+		p.fillRect(strip, MZGram::Material::NewsPageColor(st::dialogsBg));
+		const auto inner = MZGram::Material::NewsCardRect(
+			QSize(width(), height)).translated(0, top);
+		auto path = QPainterPath();
+		path.addRoundedRect(strip.intersected(inner), radius, radius);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.fillPath(path, bg);
+	} else {
+		p.fillRect(strip, bg);
+	}
 	DrawQuickAction(
 		p,
 		QRect(left ? (width() - block) : 0, from, block, till - from),
@@ -2307,14 +2322,15 @@ void NewsList::paintEvent(QPaintEvent *e) {
 	const auto clip = e->rect();
 	const auto till = clip.y() + clip.height();
 	const auto bottom = rowsBottom();
+	const auto &page = MZGram::Material::NewsPageColor(st::dialogsBg);
 	if (till > bottom) {
 		const auto from = std::max(clip.y(), bottom);
-		p.fillRect(clip.x(), from, clip.width(), till - from, st::dialogsBg);
+		p.fillRect(clip.x(), from, clip.width(), till - from, page);
 	}
 	const auto reserved = std::min(_topSkip, bottom);
 	if (clip.y() < reserved) {
 		const auto area = QRect(0, 0, width(), reserved);
-		p.fillRect(clip.intersected(area), st::dialogsBg);
+		p.fillRect(clip.intersected(area), page);
 	}
 	const auto contentBottom = height() - _saveBottomPadding;
 	auto context = Ui::NewsRowPaintContext{

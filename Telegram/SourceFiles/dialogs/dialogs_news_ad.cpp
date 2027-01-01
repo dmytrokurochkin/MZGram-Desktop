@@ -12,6 +12,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_sponsored.h"
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_news.h" // MZGram: cards.
+#include "ui/effects/ripple_animation.h"
 #include "ui/text/text_options.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
@@ -179,11 +182,14 @@ void NewsAd::paintEvent(QPaintEvent *e) {
 
 	const auto clip = e->rect();
 	const auto over = isOver();
-	p.fillRect(clip, over ? st::dialogsBgOver : st::dialogsBg);
+	const auto card = MZGram::Material::PaintNewsCard(p, size(), over);
+	if (!card) {
+		p.fillRect(clip, over ? st::dialogsBgOver : st::dialogsBg);
+	}
 	paintRipple(p, 0, 0);
 
 	const auto &padding = st::newsRowPadding;
-	if (_separator) {
+	if (_separator && !card) {
 		Ui::PaintNewsSeparator(
 			p,
 			_expanded ? st::defaultDialogRow.nameLeft : padding.left(),
@@ -264,6 +270,20 @@ void NewsAd::paintEvent(QPaintEvent *e) {
 			_media->image(_metrics.thumb),
 			_preview.duration ? _preview.document : nullptr);
 	}
+}
+
+QImage NewsAd::prepareRippleMask() const {
+	if (!MZGram::Material::Enabled()) {
+		return RippleButton::prepareRippleMask();
+	}
+	// MZGram: only inside of the card.
+	return Ui::RippleAnimation::MaskByDrawer(size(), false, [&](QPainter &p) {
+		const auto radius = MZGram::Material::NewsCardRadius();
+		p.drawRoundedRect(
+			MZGram::Material::NewsCardRect(size()),
+			radius,
+			radius);
+	});
 }
 
 QPoint NewsAd::prepareRippleStartPosition() const {

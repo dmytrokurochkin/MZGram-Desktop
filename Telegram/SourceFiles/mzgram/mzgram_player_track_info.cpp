@@ -398,6 +398,7 @@ void TrackInfo::clear() {
 	_media = nullptr;
 	_head = QByteArray();
 	_albumCover = QByteArray();
+	_albumCoverSlot = nullptr;
 	_coverPreparing = _coverSearching = _coverDelayed = false;
 	_search = std::nullopt;
 	_progress.fire({});
@@ -653,6 +654,43 @@ void TrackInfo::readTags(QString path, QByteArray bytes) {
 	});
 }
 
+namespace {
+
+// A long list asks for all of its covers at once, the server answers a few.
+class SlotQueue final {
+public:
+	void ask(Fn<void(std::shared_ptr<void>)> start) {
+		_waiting.push_back(std::move(start));
+		next();
+	}
+
+private:
+	static constexpr auto kAtOnce = 4;
+
+	void next() {
+		while (_active < kAtOnce && !_waiting.empty()) {
+			const auto start = std::move(_waiting.front());
+			_waiting.pop_front();
+			++_active;
+			start(std::shared_ptr<void>(nullptr, [=](void*) {
+				--_active;
+				crl::on_main([=] { next(); });
+			}));
+		}
+	}
+
+	std::deque<Fn<void(std::shared_ptr<void>)>> _waiting;
+	int _active = 0;
+
+};
+
+[[nodiscard]] SlotQueue &AlbumCoverQueue() {
+	static auto result = SlotQueue();
+	return result;
+}
+
+} // namespace
+
 void TrackInfo::tagsReady(TrackTags tags) {
 	_tags = Tags::Ready;
 	if (auto lyrics = ParseLyrics(tags.lyrics)) {
@@ -705,7 +743,13 @@ void TrackInfo::findCover() {
 		&& !document->hasMimeType(u"audio/ogg"_q)) {
 		_albumCover = QByteArray();
 		_api = std::make_unique<MTP::Sender>(&document->session().mtp());
-		loadAlbumCover(0);
+		const auto weak = base::make_weak(&_guard);
+		AlbumCoverQueue().ask([=](std::shared_ptr<void> slot) {
+			if (weak) {
+				_albumCoverSlot = std::move(slot);
+				loadAlbumCover(0);
+			}
+		});
 	} else {
 		findCoverOnline();
 	}
@@ -748,6 +792,7 @@ void TrackInfo::loadAlbumCover(int offset) {
 }
 
 void TrackInfo::albumCoverAnswered() {
+	_albumCoverSlot = nullptr;
 	_albumCoverAsked = true;
 	if (const auto known = FindKnown(_track.audio()->id)) {
 		known->albumCoverAsked = true;

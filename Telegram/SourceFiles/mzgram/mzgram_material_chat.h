@@ -35,7 +35,6 @@ namespace MZGram::Material {
 	const QRect &full,
 	const QRect &clip,
 	const QRect &fieldGeometry,
-	bool fieldVisible,
-	bool fieldFocused);
+	bool fieldVisible);
 
 } // namespace MZGram::Material

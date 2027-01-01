@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_inner_widget.h"
 
+#include "mzgram/mzgram_material.h"
 #include "api/api_chat_filters.h"
 #include "api/api_feed_events.h"
 #include "api/api_read_metrics.h"
@@ -1779,9 +1780,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		}
 
 		if (!_peerSearchResults.empty()) {
-			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
+			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, MZGram::Material::SectionBarBg());
 			p.setFont(st::searchedBarFont);
-			p.setPen(st::searchedBarFg);
+			p.setPen(MZGram::Material::SectionBarFg());
 			Ui::DrawTextLeft(
 				p,
 				st::searchedBarPosition.x(),
@@ -1851,9 +1852,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		if (_previewResults.empty() && _searchResults.empty()) {
 			if (_loadingAnimation) {
 				const auto text = tr::lng_contacts_loading(tr::now);
-				p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
+				p.fillRect(0, 0, fullWidth, st::searchedBarHeight, MZGram::Material::SectionBarBg());
 				p.setFont(st::searchedBarFont);
-				p.setPen(st::searchedBarFg);
+				p.setPen(MZGram::Material::SectionBarFg());
 				Ui::DrawTextLeft(
 					p,
 					st::searchedBarPosition.x(),
@@ -1866,9 +1867,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		}
 		if (!_previewResults.empty()) {
 			const auto text = tr::lng_search_tab_public_posts(tr::now);
-			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
+			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, MZGram::Material::SectionBarBg());
 			p.setFont(st::searchedBarFont);
-			p.setPen(st::searchedBarFg);
+			p.setPen(MZGram::Material::SectionBarFg());
 			Ui::DrawTextLeft(
 				p,
 				st::searchedBarPosition.x(),
@@ -1954,9 +1955,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			const auto searchLowerText = (_searchHashOrCashtag == HashOrCashtag::None)
 				? _searchState.query.toLower()
 				: QString();
-			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, st::searchedBarBg);
+			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, MZGram::Material::SectionBarBg());
 			p.setFont(st::searchedBarFont);
-			p.setPen(st::searchedBarFg);
+			p.setPen(MZGram::Material::SectionBarFg());
 			Ui::DrawTextLeft(
 				p,
 				st::searchedBarPosition.x(),

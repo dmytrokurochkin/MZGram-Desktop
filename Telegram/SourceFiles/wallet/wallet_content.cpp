@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "wallet/wallet_content.h"
 
+#include "mzgram/mzgram_material.h"
+#include "mzgram/mzgram_material_text.h"
 #include "api/api_cloud_password.h"
 #include "api/api_common.h"
 #include "apiwrap.h"
@@ -6487,7 +6489,7 @@ rpl::producer<bool> RecentMoneyRecipientsController::shownValue() const {
 		clear->moveToRight(padding.right(), (height - clear->height()) / 2);
 	}, header->lifetime());
 	header->paintRequest() | rpl::on_next([=](QRect clip) {
-		QPainter(header).fillRect(clip, st::searchedBarBg);
+		QPainter(header).fillRect(clip, MZGram::Material::SectionBarBg());
 	}, header->lifetime());
 
 	Ui::AddSkip(container, st::walletSendRecentListTopSkip);
@@ -13912,7 +13914,7 @@ Card::Card(
 	std::move(name) | rpl::on_next([=](TextWithEntities name) {
 		_name.setMarkedText(
 			_nameStyle,
-			tr::upper(std::move(name)),
+			MZGram::Material::Caps(std::move(name)),
 			kMarkupTextOptions,
 			Core::TextContext({
 				.session = &_show->session(),

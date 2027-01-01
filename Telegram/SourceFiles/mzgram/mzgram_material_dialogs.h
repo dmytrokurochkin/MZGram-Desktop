@@ -39,11 +39,6 @@ void PaintDialogRowBackground(
 	const QRect &rect,
 	style::color bg);
 
-// Decorates the dialogs search field with an M3 focus ring and pill tone.
-void DecorateDialogsSearch(
-	not_null<Ui::RpWidget*> container,
-	not_null<Ui::InputField*> search);
-
 // Paints the folder rail tonal backdrop (surfaceLow + 1px outlineVariant).
 // Returns true if painted.
 [[nodiscard]] bool PaintFiltersRailBackground(

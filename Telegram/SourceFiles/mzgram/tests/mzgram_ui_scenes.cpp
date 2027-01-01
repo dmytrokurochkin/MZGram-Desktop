@@ -43,6 +43,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_instance.h"
 #include "mtproto/mtproto_proxy_data.h"
+#include "media/streaming/media_streaming_loader_local.h"
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_downloads.h"
@@ -483,6 +484,15 @@ struct Chat {
 	simple(1008, u"Tom"_q, u"Example"_q, u"Call me when you can"_q, 60 * 75);
 	simple(1009, u"Library"_q, {}, u"Your book is ready"_q, 60 * 24 * 9);
 	simple(1010, u"Марія"_q, u"Зразок"_q, u"Фото з відпустки"_q, 60 * 24 * 14);
+	auto &space = simple(
+		MZGram::Test::kSceneNewsChannel,
+		u"Space and science every day"_q,
+		{},
+		u"A new telescope has taken its first picture of a distant galaxy. The team worked on the mirror for eleven years, and the first night brought more data than the whole previous survey."_q,
+		60 * 24 * 15);
+	space.channel = space.broadcast = true;
+	space.lines.push_back({ .text = u"Sunset over the observatory"_q, .minutes = 60 * 24 * 15 - 40, .media = Media::Photo });
+	space.lines.push_back({ .text = u"Сьогодні вночі можна побачити комету без бінокля: дивіться на північний захід одразу після заходу сонця."_q, .minutes = 60 * 24 * 15 - 90 });
 	return result;
 }
 
@@ -951,6 +961,69 @@ void StartMixedDemoQueue() {
 	yt2.durationMs = 212000;
 	tracks.push_back(std::move(yt2));
 	engine.playList(std::move(tracks), 0, u"Mixed Queue"_q, false);
+}
+
+void CleanupMusicScene();
+
+// A song of YouTube Music, with the sound from a file and not from there.
+void StartDemoYouTubeSong() {
+	using namespace MZGram::Player;
+	base::options::lookup<bool>(MZGram::kOptionPlayerYouTube).set(true);
+	const auto coverUrl = u"https://demo.invalid/song.jpg"_q;
+	YouTubeClient::Instance().setDemoThumbnail(coverUrl, MakeDemoCover(4));
+	auto &engine = Engine::Instance();
+	engine.setYouTubeLoaderFactory([](
+			const QueueTrack &track,
+			Fn<void(
+				std::unique_ptr<::Media::Streaming::Loader>,
+				crl::time)> ready,
+			Fn<void(QString)> failed) {
+		ready(
+			::Media::Streaming::MakeFileLoader(EnsureSilentTrackFile()),
+			crl::time(3000));
+	});
+	auto track = QueueTrack();
+	track.source = TrackSource::YouTube;
+	track.videoId = u"demoSong001"_q;
+	track.id = MakeYouTubeTrackId(track.videoId);
+	track.title = u"Starlight Drive"_q;
+	track.artist = u"Neon Pulse"_q;
+	track.coverUrl = coverUrl;
+	track.durationMs = 3000;
+	engine.playList({ track }, 0, u"Synth Horizons"_q, false);
+}
+
+[[nodiscard]] MZGram::Player::Panel *FindPlayerPanel() {
+	for (const auto child : Root()->findChildren<QWidget*>()) {
+		if (const auto panel = dynamic_cast<MZGram::Player::Panel*>(child)) {
+			return panel;
+		}
+	}
+	return nullptr;
+}
+
+// A click on a button of the open player, as of a person.
+void ClickInPlayer(const QString &name) {
+	if (const auto panel = FindPlayerPanel()) {
+		for (const auto child : panel->findChildren<QWidget*>()) {
+			const auto button = dynamic_cast<Ui::AbstractButton*>(child);
+			if (button
+				&& button->isVisible()
+				&& button->accessibleName() == name) {
+				button->clicked(Qt::NoModifier, Qt::LeftButton);
+				return;
+			}
+		}
+	}
+	Fail(u"no button in the player"_q, name);
+}
+
+void CleanupPlayerScene() {
+	Core::App().activePrimaryWindow()->widget()->hidePlayerOverlay();
+	::Media::Player::instance()->stopAndClose();
+	MZGram::Player::Engine::Instance().clearQueue();
+	MZGram::Player::YouTubeClient::Instance().attachToEngine();
+	CleanupMusicScene();
 }
 
 void SeedDemoLocalLibrary() {
@@ -1810,6 +1883,53 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 		},
 	});
 	pages.push_back({
+		.name = u"player_youtube"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			StartDemoYouTubeSong();
+		},
+		.afterSettle = [] {
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+			ClickInPlayer(MZGram::TrNow("player_favorite"));
+			if (!MZGram::Player::Library::Instance().isFavorite(
+					MZGram::Player::MakeYouTubeTrackId(u"demoSong001"_q))) {
+				Fail(u"player favorite"_q, u"the song was not added"_q);
+			}
+		},
+		.cleanup = [] {
+			ClickInPlayer(MZGram::TrNow("player_unfavorite"));
+			CleanupPlayerScene();
+		},
+	});
+	pages.push_back({
+		.name = u"player_menu"_q,
+		.size = wide,
+		.open = [] {
+			StartDemoYouTubeSong();
+		},
+		.popup = true,
+		.afterSettle = [] {
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+			ClickInPlayer(MZGram::TrNow("player_more"));
+		},
+		.cleanup = CleanupPlayerScene,
+	});
+	pages.push_back({
+		.name = u"player_to_artist"_q,
+		.size = wide,
+		.open = [] {
+			SeedDemoLocalLibrary();
+			StartDemoYouTubeSong();
+		},
+		.afterSettle = [] {
+			Core::App().activePrimaryWindow()->widget()->showPlayer();
+			ClickInPlayer(
+				MZGram::TrNow("player_go_to_artist").arg(u"Neon Pulse"_q));
+		},
+		.cleanup = CleanupPlayerScene,
+	});
+	pages.push_back({
 		.name = u"search"_q,
 		.size = wide,
 		.open = [] {
@@ -1823,6 +1943,9 @@ void ContextMenu(const QStringList &types, QPoint shift) {
 			}
 		},
 	});
+	for (auto &scene : MZGram::Test::MoreScenes()) {
+		pages.push_back(std::move(scene));
+	}
 	for (auto &scene : MZGram::Test::ServerDataScenes()) {
 		pages.push_back(std::move(scene));
 	}

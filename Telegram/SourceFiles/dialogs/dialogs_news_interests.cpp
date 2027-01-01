@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "dialogs/ui/dialogs_news_row.h"
 #include "lang/lang_keys.h"
+#include "mzgram/mzgram_material_news.h" // MZGram: cards.
 #include "main/main_session.h"
 #include "ui/boxes/choose_language_box.h"
 #include "ui/effects/ripple_animation.h"
@@ -651,7 +652,10 @@ int NewsSettingsBlock::resizeGetHeight(int newWidth) {
 
 void NewsSettingsBlock::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
-	p.fillRect(e->rect(), st::dialogsBg);
+	const auto card = MZGram::Material::PaintNewsCard(p, size(), false);
+	if (!card) {
+		p.fillRect(e->rect(), st::dialogsBg);
+	}
 
 	const auto &padding = st::newsRowPadding;
 	if (!_label) {
@@ -671,7 +675,7 @@ void NewsSettingsBlock::paintEvent(QPaintEvent *e) {
 			heading,
 			headingWidth);
 	}
-	if (_separator) {
+	if (_separator && !card) {
 		Ui::PaintNewsSeparator(p, padding.left(), height(), width());
 	}
 }

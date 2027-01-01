@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "passport/passport_panel_edit_contact.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "boxes/abstract_box.h"
 #include "core/file_utilities.h"
 #include "countries/countries_instance.h" // Countries::ExtractPhoneCode.
@@ -343,7 +344,7 @@ void PanelEditContact::setupControls(
 		_content->add(
 			object_ptr<Ui::SettingsButton>(
 				_content,
-				std::move(*text) | rpl::map(tr::upper),
+				std::move(*text) | rpl::map(MZGram::Material::Caps),
 				st::passportDeleteButton),
 			st::passportUploadButtonPadding
 		)->addClickHandler([=] {

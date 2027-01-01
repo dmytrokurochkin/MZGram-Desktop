@@ -109,6 +109,8 @@ void SetButtonName(not_null<Ui::RpWidget*> button, Fn<QString()> name);
 void SwitchRepeat();
 void SwitchShuffle();
 void SwitchMute();
+// Play once, repeat, shuffle and the reverse order.
+void FillOrderMenu(not_null<Ui::PopupMenu*> menu);
 [[nodiscard]] base::unique_qptr<Ui::PopupMenu> ShowOrderMenu(
 	not_null<QWidget*> parent);
 [[nodiscard]] QString ShuffleName();

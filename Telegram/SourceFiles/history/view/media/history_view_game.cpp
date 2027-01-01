@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_game.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "core/ui_integration.h"
 #include "data/data_game.h"
 #include "data/data_media_types.h"
@@ -141,7 +142,7 @@ QSize Game::countOptimalSize() {
 	minHeight += padding.top() + padding.bottom();
 
 	if (!_gameTagWidth) {
-		_gameTagWidth = st::msgDateFont->width(tr::lng_game_tag(tr::now, tr::upper));
+		_gameTagWidth = st::msgDateFont->width(tr::lng_game_tag(tr::now, MZGram::Material::Caps));
 	}
 	return { maxWidth, minHeight };
 }
@@ -332,7 +333,7 @@ void Game::draw(QPainter &p, const PaintContext &context) const {
 			gameX + st::msgDateImgPadding.x(),
 			gameY + st::msgDateImgPadding.y(),
 			pixwidth,
-			tr::lng_game_tag(tr::now, tr::upper));
+			tr::lng_game_tag(tr::now, MZGram::Material::Caps));
 
 		p.translate(-attachLeft, -attachTop);
 	}

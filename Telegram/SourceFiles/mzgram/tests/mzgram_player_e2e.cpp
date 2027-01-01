@@ -757,6 +757,56 @@ void SetupLocalE2E(not_null<Runner*> runner) {
 	});
 
 	runner->add({
+		.name = u"play_once_stops_after_track"_q,
+		.run = [=] {
+			base::options::lookup<bool>(
+				::Media::Player::kOptionDisableAutoplayNext).set(true);
+			const auto make = [](const QString &id) {
+				auto t = QueueTrack();
+				t.source = TrackSource::YouTube;
+				t.videoId = id;
+				t.id = MakeYouTubeTrackId(id);
+				t.title = id;
+				t.artist = u"Test Artist"_q;
+				t.durationMs = 60000;
+				return t;
+			};
+			ctx->stageStart = 0;
+			Engine::Instance().playList(
+				{ make(u"e2eonce0001"_q), make(u"e2eonce0002"_q) },
+				0,
+				u"E2E"_q,
+				false);
+		},
+		.until = [=] {
+			if (!ctx->stageStart) {
+				if (IsCurrentlyPlaying() && CurrentPosMs() >= 300) {
+					::Media::Player::instance()->finishSeeking(
+						kSong,
+						59. / 60.,
+						59000);
+					ctx->stageStart = crl::now();
+				}
+				return false;
+			}
+			return crl::now() >= ctx->stageStart + 3500;
+		},
+		.then = [=] {
+			base::options::lookup<bool>(
+				::Media::Player::kOptionDisableAutoplayNext).set(false);
+			const auto index = Engine::Instance().queue().currentIndex();
+			if (index != 0 || IsCurrentlyPlaying()) {
+				Fail(u"play_once"_q, u"index=%1 playing=%2"_q
+					.arg(index)
+					.arg(IsCurrentlyPlaying() ? 1 : 0));
+				return;
+			}
+			LOG(("TEST_RESULT: PASS play_once_stops_after_track"));
+		},
+		.timeout = crl::time(15000),
+	});
+
+	runner->add({
 		.name = u"close_while_track_is_starting"_q,
 		.run = [=] {
 			auto &engine = Engine::Instance();

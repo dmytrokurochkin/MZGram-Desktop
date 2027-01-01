@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_channel_bar.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "api/api_chat_participants.h"
 #include "api/api_news_feed.h"
 #include "apiwrap.h"
@@ -46,13 +47,13 @@ struct Feedback {
 [[nodiscard]] rpl::producer<QString> StateLabel(ChannelBarState state) {
 	switch (state) {
 	case ChannelBarState::AddToNews:
-		return tr::lng_channel_add_to_news(tr::upper);
+		return tr::lng_channel_add_to_news(MZGram::Material::Caps);
 	case ChannelBarState::AddToChats:
-		return tr::lng_channel_add_to_chats(tr::upper);
+		return tr::lng_channel_add_to_chats(MZGram::Material::Caps);
 	case ChannelBarState::AddedToNews:
-		return tr::lng_channel_added_to_news(tr::upper);
+		return tr::lng_channel_added_to_news(MZGram::Material::Caps);
 	case ChannelBarState::AddedToChats:
-		return tr::lng_channel_added_to_chats(tr::upper);
+		return tr::lng_channel_added_to_chats(MZGram::Material::Caps);
 	case ChannelBarState::None:
 		break;
 	}
@@ -524,10 +525,10 @@ void UpdateJoinBarButton(
 	}
 	button->setChannelState(ChannelBarState::None);
 	button->setText(channel->isBroadcast()
-		? tr::lng_profile_join_channel(tr::now, tr::upper)
+		? tr::lng_profile_join_channel(tr::now, MZGram::Material::Caps)
 		: (channel->requestToJoin() && !channel->amCreator())
-		? tr::lng_profile_apply_to_join_group(tr::now, tr::upper)
-		: tr::lng_profile_join_group(tr::now, tr::upper));
+		? tr::lng_profile_apply_to_join_group(tr::now, MZGram::Material::Caps)
+		: tr::lng_profile_join_group(tr::now, MZGram::Material::Caps));
 }
 
 void UpdateMuteBarButton(
@@ -540,8 +541,8 @@ void UpdateMuteBarButton(
 	}
 	button->setChannelState(ChannelBarState::None);
 	button->setText(muted
-		? tr::lng_channel_unmute(tr::now, tr::upper)
-		: tr::lng_channel_mute(tr::now, tr::upper));
+		? tr::lng_channel_unmute(tr::now, MZGram::Material::Caps)
+		: tr::lng_channel_mute(tr::now, MZGram::Material::Caps));
 }
 
 bool HandleChannelBarClick(

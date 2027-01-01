@@ -248,57 +248,6 @@ bool MenuTreeWatcher::eventFilter(QObject *o, QEvent *e) {
 	return false;
 }
 
-class DialogsSearchOverlay final : public Ui::RpWidget {
-public:
-	explicit DialogsSearchOverlay(not_null<Ui::InputField*> search);
-
-protected:
-	bool eventFilter(QObject *o, QEvent *e) override;
-	void paintEvent(QPaintEvent *e) override;
-
-private:
-	const not_null<Ui::InputField*> _search;
-
-};
-
-DialogsSearchOverlay::DialogsSearchOverlay(not_null<Ui::InputField*> search)
-: RpWidget(search.get())
-, _search(search) {
-	setAttribute(Qt::WA_TransparentForMouseEvents);
-	setGeometry(_search->rect());
-	_search->installEventFilter(this);
-	style::PaletteChanged(
-	) | rpl::on_next([=] {
-		update();
-	}, lifetime());
-	show();
-	raise();
-}
-
-bool DialogsSearchOverlay::eventFilter(QObject *o, QEvent *e) {
-	if (o == _search.get()) {
-		if (e->type() == QEvent::Resize) {
-			setGeometry(_search->rect());
-		} else if (e->type() == QEvent::FocusIn
-			|| e->type() == QEvent::FocusOut) {
-			update();
-		}
-	}
-	return false;
-}
-
-void DialogsSearchOverlay::paintEvent(QPaintEvent *e) {
-	if (!_search->hasFocus()) {
-		return;
-	}
-	const auto full = QRectF(rect());
-	const auto radius = std::min(
-		float64(st::mzMaterialSearchRadius),
-		full.height() / 2.);
-	auto p = QPainter(this);
-	PaintFocusRing(p, full, radius);
-}
-
 // Backdrop painted underneath folder rail buttons inside the vertical
 // container: draws the Material 3 pill indicator behind the active folder
 // and subtle hover pills behind hovered folders (transparent button bg).
@@ -510,15 +459,6 @@ bool PaintUnreadBadgePill(
 	p.setBrush(bg);
 	p.drawRoundedRect(QRectF(rect), radius, radius);
 	return true;
-}
-
-void DecorateDialogsSearch(
-		not_null<Ui::RpWidget*> container,
-		not_null<Ui::InputField*> search) {
-	if (!Enabled()) {
-		return;
-	}
-	Ui::CreateChild<DialogsSearchOverlay>(search.get());
 }
 
 bool PaintFiltersRailBackground(

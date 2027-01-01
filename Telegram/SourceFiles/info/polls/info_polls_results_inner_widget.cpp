@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/polls/info_polls_results_inner_widget.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "base/unixtime.h"
 #include "boxes/peer_list_box.h"
 #include "core/ui_integration.h"
@@ -667,7 +668,7 @@ ListController *CreateAnswerRows(
 				tr::lng_polls_show_more(
 					lt_count_decimal,
 					controller->loadMoreCount() | rpl::map(_1 + 0.),
-					tr::upper),
+					MZGram::Material::Caps),
 				st::pollResultsShowMore)));
 	more->entity()->setClickedCallback([=] {
 		controller->allowLoadMore();

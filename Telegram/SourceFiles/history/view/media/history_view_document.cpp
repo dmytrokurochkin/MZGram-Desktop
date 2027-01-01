@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_document.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "api/api_transcribes.h"
 #include "apiwrap.h"
 #include "base/random.h"
@@ -1722,7 +1723,7 @@ bool Document::uploading() const {
 int Document::thumbedLinkMaxWidth() const {
 	if (Has<HistoryDocumentThumbed>()) {
 		const auto w = [](const QString &text) {
-			return st::semiboldFont->width(Ui::Text::Upper(text));
+			return st::semiboldFont->width(MZGram::Material::Caps(text));
 		};
 		return std::max({
 			w(tr::lng_media_download(tr::now)),
@@ -1746,15 +1747,15 @@ void Document::setStatusSize(int64 newSize, TimeId realDuration) const {
 		realDuration);
 	if (auto thumbed = Get<HistoryDocumentThumbed>()) {
 		if (_statusSize == Ui::FileStatusSizeReady) {
-			thumbed->link = tr::lng_media_download(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_download(tr::now, MZGram::Material::Caps);
 		} else if (_statusSize == Ui::FileStatusSizeLoaded) {
-			thumbed->link = tr::lng_media_open_with(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_open_with(tr::now, MZGram::Material::Caps);
 		} else if (_statusSize == Ui::FileStatusSizeFailed) {
-			thumbed->link = tr::lng_media_download(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_download(tr::now, MZGram::Material::Caps);
 		} else if (_statusSize >= 0) {
-			thumbed->link = tr::lng_media_cancel(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_cancel(tr::now, MZGram::Material::Caps);
 		} else {
-			thumbed->link = tr::lng_media_open_with(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_open_with(tr::now, MZGram::Material::Caps);
 		}
 		thumbed->linkw = st::semiboldFont->width(thumbed->link);
 	}

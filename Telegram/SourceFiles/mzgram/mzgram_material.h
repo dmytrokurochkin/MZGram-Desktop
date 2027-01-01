@@ -16,6 +16,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 class QPainter;
 class QWidget;
 
+namespace style {
+struct MultiSelect;
+} // namespace style
+
 namespace MZGram::Material {
 
 // Master switch stored in base::options.
@@ -38,6 +42,18 @@ void SetOptionEnabled(bool enabled);
 // Checkboxes and radio buttons of the whole app get the tone of the Material
 // switches and sliders. Call when the theme is loaded, before any window.
 void ApplyControlTones();
+
+// The strip above a part of a list: "Recent", "Global search". The tone of
+// the page under Material, the grey bar of Telegram otherwise.
+[[nodiscard]] const style::color &SectionBarBg();
+[[nodiscard]] const style::color &SectionBarFg();
+
+// What a part of a dialog that goes on with a divider is painted with.
+[[nodiscard]] const style::color &DividerBg();
+
+// The field of a dialog with a search is a pill. False for the stock look.
+[[nodiscard]] bool SearchPill(const style::MultiSelect &st);
+void PaintSearchPill(QPainter &p, QSize size);
 
 // The corners and the shadow of every dialog. Called once, right after the
 // styles are ready and before the first corner is cached.

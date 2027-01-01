@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "passport/passport_panel_edit_document.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "boxes/abstract_box.h"
 #include "countries/countries_instance.h"
 #include "data/data_user.h" // ->bot()->session()
@@ -496,7 +497,7 @@ not_null<Ui::RpWidget*> PanelEditDocument::setupContent(
 		inner->add(
 			object_ptr<Ui::SettingsButton>(
 				inner,
-				std::move(*text) | rpl::map(tr::upper),
+				std::move(*text) | rpl::map(MZGram::Material::Caps),
 				st::passportDeleteButton),
 			st::passportUploadButtonPadding
 		)->addClickHandler([=] {

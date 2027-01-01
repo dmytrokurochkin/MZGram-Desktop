@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_web_page.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "base/unixtime.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
@@ -166,7 +167,7 @@ constexpr auto kLogEntryPreviewLines = 2;
 
 [[nodiscard]] TextWithEntities PageToPhrase(not_null<WebPageData*> page) {
 	const auto type = page->type;
-	const auto text = tr::upper(page->iv
+	const auto text = MZGram::Material::Caps(page->iv
 		? tr::lng_view_button_iv(tr::now)
 		: page->uniqueGift
 		? tr::lng_view_button_collectible(tr::now)
@@ -435,7 +436,7 @@ QSize WebPage::countOptimalSize() {
 	} else if (!mediaEditor
 		&& sponsored
 		&& !sponsored->buttonText.isEmpty()) {
-		auto phrase = TextWithEntities{ tr::upper(sponsored->buttonText) };
+		auto phrase = TextWithEntities{ MZGram::Material::Caps(sponsored->buttonText) };
 		if (!sponsored->isLinkInternal) {
 			phrase.append(st::historyExternalLinkIcon);
 		}

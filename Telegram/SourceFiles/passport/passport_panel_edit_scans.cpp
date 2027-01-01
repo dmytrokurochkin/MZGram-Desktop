@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "passport/passport_panel_edit_scans.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "boxes/abstract_box.h"
 #include "core/file_utilities.h"
 #include "lang/lang_keys.h"
@@ -225,7 +226,7 @@ Ui::SlideWrap<ScanButton> *EditScans::List::nonDeletedErrorRow() const {
 rpl::producer<QString> EditScans::List::uploadButtonText() const {
 	return (files.empty()
 		? tr::lng_passport_upload_scans
-		: tr::lng_passport_upload_more)(tr::upper);
+		: tr::lng_passport_upload_more)(MZGram::Material::Caps);
 }
 
 void EditScans::List::hideError() {
@@ -685,7 +686,7 @@ void EditScans::setupSpecialScans(
 		}
 		auto label = scan.rowCreated.value(
 		) | rpl::map([=, type = type](bool created) {
-			return uploadText(type, created)(tr::upper);
+			return uploadText(type, created)(MZGram::Material::Caps);
 		}) | rpl::flatten_latest();
 		scan.upload = inner->add(
 			object_ptr<Ui::SettingsButton>(

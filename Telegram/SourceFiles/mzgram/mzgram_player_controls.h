@@ -43,6 +43,10 @@ enum class Glyph {
 	Sort,
 	Refresh,
 	Back,
+	Star,
+	StarFilled,
+	Download,
+	Done,
 };
 void PaintGlyph(QPainter &p, Glyph glyph, QRectF rect, QColor color);
 

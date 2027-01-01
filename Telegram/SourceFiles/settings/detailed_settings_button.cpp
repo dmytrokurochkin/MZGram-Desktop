@@ -164,7 +164,7 @@ void DetailedSettingsButton::paintEvent(QPaintEvent *e) {
 
 	if (_toggle) {
 		const auto toggle = toggleRect();
-		if (MZGram::Material::Enabled() && !_toggleLocked) {
+		if (MZGram::Material::Enabled()) {
 			const auto size = QSize(
 				st::mzMaterialSwitchWidth,
 				st::mzMaterialSwitchHeight);
@@ -177,7 +177,7 @@ void DetailedSettingsButton::paintEvent(QPaintEvent *e) {
 					size.height()),
 				width(),
 				_toggle->currentAnimationValue(),
-				isDisabled());
+				isDisabled() || _toggleLocked);
 		} else {
 			_toggle->paint(p, toggle.left(), toggle.top(), width());
 		}

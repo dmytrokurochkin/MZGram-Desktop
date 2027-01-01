@@ -235,7 +235,6 @@ mzMusicSearchWidth: 520px;
 mzMusicSearchLeft: 42px;
 mzMusicSearchRight: 10px;
 mzMusicSearchRadius: 20px;
-mzMusicSearchOutline: 2px;
 mzMusicSearchBottom: 14px;
 mzMusicSearchIcon: icon {{ "box_search", menuIconFg }};
 mzMusicSearch: InputField(defaultMultiSelectSearchField) {

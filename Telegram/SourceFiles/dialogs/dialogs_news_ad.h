@@ -43,6 +43,7 @@ protected:
 	int resizeGetHeight(int newWidth) override;
 	void paintEvent(QPaintEvent *e) override;
 	QPoint prepareRippleStartPosition() const override;
+	QImage prepareRippleMask() const override;
 
 private:
 	void prepareText();

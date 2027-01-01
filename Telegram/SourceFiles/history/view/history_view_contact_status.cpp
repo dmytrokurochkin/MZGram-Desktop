@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_contact_status.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "api/api_blocked_peers.h"
 #include "apiwrap.h"
 #include "base/timer.h"
@@ -316,20 +317,20 @@ ContactStatus::Bar::Bar(
 	st::historyContactStatusButton)
 , _unarchive(
 	this,
-	tr::lng_new_contact_unarchive(tr::now, tr::upper),
+	tr::lng_new_contact_unarchive(tr::now, MZGram::Material::Caps),
 	st::historyContactStatusButton)
 , _unarchiveIcon(MakeIconButton(this, st::menuIconUnarchive))
 , _block(
 	this,
-	tr::lng_new_contact_block(tr::now, tr::upper),
+	tr::lng_new_contact_block(tr::now, MZGram::Material::Caps),
 	st::historyContactStatusBlock)
 , _notSpam(
 	this,
-	tr::lng_new_contact_not_spam(tr::now, tr::upper),
+	tr::lng_new_contact_not_spam(tr::now, MZGram::Material::Caps),
 	st::historyContactStatusButton)
 , _share(
 	this,
-	tr::lng_new_contact_share(tr::now, tr::upper),
+	tr::lng_new_contact_share(tr::now, MZGram::Material::Caps),
 	st::historyContactStatusButton)
 , _report(
 	this,
@@ -470,11 +471,11 @@ void ContactStatus::Bar::showState(
 	_emojiStatusInfo->setVisible(has);
 	_addWithName = (type == Type::Add);
 	_block->setText((type == Type::BotInvite)
-		? tr::lng_new_contact_block_bot(tr::now, tr::upper)
-		: tr::lng_new_contact_block(tr::now, tr::upper));
+		? tr::lng_new_contact_block_bot(tr::now, MZGram::Material::Caps)
+		: tr::lng_new_contact_block(tr::now, MZGram::Material::Caps));
 	_report->setText((type == Type::ReportSpam)
-		? tr::lng_report_spam_and_leave(tr::now, tr::upper)
-		: tr::lng_report_spam(tr::now, tr::upper));
+		? tr::lng_report_spam_and_leave(tr::now, MZGram::Material::Caps)
+		: tr::lng_report_spam(tr::now, MZGram::Material::Caps));
 	_requestChatInfo->setMarkedText(
 		(state.requestChatIsBroadcast
 			? tr::lng_new_contact_from_request_channel
@@ -536,17 +537,17 @@ rpl::producer<> ContactStatus::Bar::setBotPhotoClicks() const {
 
 void ContactStatus::Bar::refreshAddText(int newWidth) {
 	const auto compose = [](const QString &name) {
-		return Ui::Text::Upper(
+		return MZGram::Material::Caps(
 			tr::lng_new_contact_add_name(tr::now, lt_user, name));
 	};
-	auto text = tr::lng_new_contact_add(tr::now, tr::upper);
+	auto text = tr::lng_new_contact_add(tr::now, MZGram::Material::Caps);
 	auto elided = false;
 	if (_addWithName) {
 		const auto font = st::historyContactStatusButton.font;
 		const auto available = newWidth
 			- _close->width()
 			- 2 * st::historyContactStatusMinSkip;
-		const auto name = Ui::Text::Upper(_name);
+		const auto name = MZGram::Material::Caps(_name);
 		text = compose(name);
 		if (available > 0 && font->width(text) > available) {
 			elided = true;

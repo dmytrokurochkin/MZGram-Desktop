@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_player_widgets.h"
 
 #include "api/api_sending.h"
+#include "base/options.h"
 #include "apiwrap.h"
 #include "boxes/share_box.h"
 #include "core/application.h"
@@ -69,6 +70,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_widgets.h"
 
 #include <QtCore/QFileInfo>
+#include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 
 #include <array>
@@ -231,20 +233,12 @@ void FillTrackMenu(
 		not_null<Window::SessionController*> controller,
 		const AudioMsgId &track) {
 	if (track.audio()) {
-		menu->addAction(
-			TrNow("player_play_next"),
-			[=] {
-				Engine::Instance().playNext(
-					Engine::Instance().trackFromTelegram(track));
-			},
-			&st::menuIconForward);
-		menu->addAction(
-			TrNow("player_add_to_queue"),
-			[=] {
-				Engine::Instance().addToQueue(
-					Engine::Instance().trackFromTelegram(track));
-			},
-			&st::menuIconAddToFolder);
+		// The same menu for a track of any source.
+		FillQueueTrackMenu(
+			menu,
+			controller,
+			Engine::Instance().trackFromTelegram(track));
+		return;
 	}
 	const auto item = TrackItem(track);
 	if (!item) {
@@ -586,6 +580,15 @@ void FillQueueTrackMenu(
 
 	// YouTube download & downloaded file actions.
 	if (track.isYouTube()) {
+		const auto videoId = track.videoId;
+		menu->addAction(
+			TrNow("player_copy_link"),
+			crl::guard(controller, [=] {
+				QGuiApplication::clipboard()->setText(
+					u"https://music.youtube.com/watch?v="_q + videoId);
+				controller->showToast(TrNow("player_link_copied"));
+			}),
+			&st::menuIconLink);
 		const auto dlPath = DownloadManager::Instance().downloadedPath(
 			track.videoId);
 		menu->addAction(
@@ -684,9 +687,19 @@ void SetButtonName(not_null<Ui::RpWidget*> button, Fn<QString()> name) {
 	Ui::InstallTooltip(button, std::move(name));
 }
 
+namespace {
+
+[[nodiscard]] base::options::option<bool> &PlayOnceOption() {
+	return base::options::lookup<bool>(
+		::Media::Player::kOptionDisableAutoplayNext);
+}
+
+} // namespace
+
 void SwitchRepeat() {
 	using ::Media::RepeatMode;
 	auto &settings = Core::App().settings();
+	PlayOnceOption().set(false);
 	settings.setPlayerRepeatMode([&] {
 		switch (settings.playerRepeatMode()) {
 		case RepeatMode::None: return RepeatMode::One;
@@ -725,14 +738,44 @@ void SwitchMute() {
 	::Media::Player::mixer()->setSongVolume(volume);
 }
 
-base::unique_qptr<Ui::PopupMenu> ShowOrderMenu(not_null<QWidget*> parent) {
+void FillOrderMenu(not_null<Ui::PopupMenu*> menu) {
 	using ::Media::OrderMode;
-	auto result = base::make_unique_q<Ui::PopupMenu>(
-		parent,
-		st::popupMenuWithIcons);
+	using ::Media::RepeatMode;
+	const auto once = PlayOnceOption().value();
+	const auto repeat = Core::App().settings().playerRepeatMode();
+	const auto addRepeat = [&](
+			const QString &text,
+			bool checked,
+			bool setOnce,
+			RepeatMode mode) {
+		menu->addAction(text, [=] {
+			PlayOnceOption().set(!checked && setOnce);
+			Core::App().settings().setPlayerRepeatMode(checked
+				? RepeatMode::None
+				: mode);
+			Core::App().saveSettingsDelayed();
+		}, checked ? &st::mediaPlayerMenuCheck : nullptr);
+	};
+	const auto repeatOne = (repeat == RepeatMode::One);
+	addRepeat(
+		TrNow("player_play_once"),
+		once && !repeatOne,
+		true,
+		RepeatMode::None);
+	addRepeat(
+		TrNow("player_repeat_one"),
+		repeatOne,
+		false,
+		RepeatMode::One);
+	addRepeat(
+		TrNow("player_repeat_all"),
+		!once && (repeat == RepeatMode::All),
+		false,
+		RepeatMode::All);
+	menu->addSeparator();
 	const auto current = Core::App().settings().playerOrderMode();
 	const auto add = [&](OrderMode mode, const QString &text) {
-		result->addAction(text, [=] {
+		menu->addAction(text, [=] {
 			Core::App().settings().setPlayerOrderMode((mode == current)
 				? OrderMode::Default
 				: mode);
@@ -741,6 +784,13 @@ base::unique_qptr<Ui::PopupMenu> ShowOrderMenu(not_null<QWidget*> parent) {
 	};
 	add(OrderMode::Shuffle, TrNow("player_shuffle"));
 	add(OrderMode::Reverse, TrNow("player_reverse"));
+}
+
+base::unique_qptr<Ui::PopupMenu> ShowOrderMenu(not_null<QWidget*> parent) {
+	auto result = base::make_unique_q<Ui::PopupMenu>(
+		parent,
+		st::popupMenuWithIcons);
+	FillOrderMenu(result.get());
 	result->popup(QCursor::pos());
 	return result;
 }

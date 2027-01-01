@@ -16,10 +16,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/palette.h"
 #include "styles/style_edit_peer_members.h"
+#include "styles/style_boxes.h"
+#include "styles/style_giveaway.h"
 #include "styles/style_info.h"
+#include "styles/style_intro.h"
 #include "styles/style_layers.h"
 #include "styles/style_mzgram_material.h"
+#include "styles/style_premium.h"
 #include "styles/style_widgets.h"
+#include "styles/style_window_lock_widgets.h"
 
 #include <QtGui/QPainter>
 #include <QtGui/QPen>
@@ -116,10 +121,72 @@ void ApplyControlTones() {
 	rights.toggleOver.toggledFg = kPrimary.color();
 }
 
+const style::color &SectionBarBg() {
+	static const auto kTone = style::complex_color([] {
+		return Color(Colors().surfaceLow);
+	});
+	return Enabled() ? kTone.color() : st::searchedBarBg;
+}
+
+const style::color &SectionBarFg() {
+	static const auto kTone = style::complex_color([] {
+		return Color(Colors().onSurfaceVariant);
+	});
+	return Enabled() ? kTone.color() : st::searchedBarFg;
+}
+
+const style::color &DividerBg() {
+	return Enabled() ? st::boxBg : st::boxDividerBg;
+}
+
+bool SearchPill(const style::MultiSelect &st) {
+	return Enabled() && (&st == &st::defaultMultiSelect);
+}
+
+void PaintSearchPill(QPainter &p, QSize size) {
+	// The dialogs leave this place to the field, nothing is painted below.
+	p.fillRect(QRect(QPoint(), size), st::boxBg);
+	const auto rect = QRect(QPoint(), size).marginsRemoved(
+		st::mzMaterialSearchPillMargin);
+	const auto radius = std::min(
+		st::mzMaterialSearchPillRadius,
+		rect.height() / 2);
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(Color(Colors().surfaceContainer));
+	p.drawRoundedRect(rect, radius, radius);
+}
+
 void ApplyDialogShape() {
 	if (!Enabled()) {
 		return;
 	}
+	const auto pill = [](const style::RoundButton &st) {
+		const_cast<style::RoundButton&>(st).radius = st.height / 2;
+	};
+	pill(st::defaultActiveButton);
+	pill(st::defaultLightButton);
+	pill(st::introNextButton);
+	pill(st::introFragmentButton);
+	pill(st::passcodeSubmit);
+	pill(st::changePhoneButton);
+	pill(st::proxyApplyBoxButton);
+	pill(st::requestsAcceptButton);
+	pill(st::requestsRejectButton);
+	pill(st::aiComposeBoxButton);
+	const_cast<style::margins&>(st::defaultMultiSelect.padding)
+		= st::mzMaterialSearchPillPadding;
+
+	// Groups of a dialog are told apart by space, not by grey strips.
+	const auto clear = [](const style::DividerBar &st) {
+		auto &bar = const_cast<style::DividerBar&>(st);
+		bar.bg = st::transparent;
+		bar.top = st::mzMaterialNoDividerTop;
+		bar.bottom = st::mzMaterialNoDividerBottom;
+	};
+	clear(st::defaultDividerBar);
+	clear(st::defaultDividerLabel.bar);
+	const_cast<style::PremiumCover&>(st::startGiveawayCover).bg = st::boxBg;
 	const auto radius = st::mzMaterialDialogRadius;
 	const_cast<int&>(st::boxRadius) = radius;
 	const_cast<style::Shadow&>(st::boxRoundShadow)

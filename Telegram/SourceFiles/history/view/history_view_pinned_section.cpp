@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_pinned_section.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "api/api_messages_search.h"
 #include "apiwrap.h"
 #include "core/application.h"
@@ -609,11 +610,11 @@ void PinnedWidget::setMessagesCount(int count) {
 void PinnedWidget::refreshClearButtonText() {
 	const auto can = _history->peer->canPinMessages();
 	_clearButton->setText(can
-		? Ui::Text::Upper(tr::lng_pinned_unpin_all(
+		? MZGram::Material::Caps(tr::lng_pinned_unpin_all(
 			tr::now,
 			lt_count,
 			std::max(_messagesCount, 1)))
-		: tr::lng_pinned_hide_all(tr::now, tr::upper));
+		: tr::lng_pinned_hide_all(tr::now, MZGram::Material::Caps));
 }
 
 void PinnedWidget::updateControlsGeometry() {

@@ -6270,8 +6270,7 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 				full,
 				clip,
 				_field ? _field->geometry() : QRect(),
-				_field && _field->isVisible(),
-				_field && _field->hasFocus())) {
+				_field && _field->isVisible())) {
 			p.fillRect(clip, _st.bg);
 		}
 	}

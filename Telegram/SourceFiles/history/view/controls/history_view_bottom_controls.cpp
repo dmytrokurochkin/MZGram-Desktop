@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_bottom_controls.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "api/api_news_feed.h"
 #include "apiwrap.h"
 #include "boxes/star_gift_box.h"
@@ -101,8 +102,8 @@ void BottomControls::updateReportMessagesText(int selectedCount) {
 			tr::now,
 			lt_count,
 			selectedCount,
-			tr::upper)
-		: tr::lng_report_messages_none(tr::now, tr::upper));
+			MZGram::Material::Caps)
+		: tr::lng_report_messages_none(tr::now, MZGram::Material::Caps));
 }
 
 void BottomControls::setChannelBarVisit(not_null<QWidget*> list) {
@@ -235,19 +236,19 @@ void BottomControls::setupButtons() {
 	if (_mode == BottomControlsMode::History) {
 		_unblock = std::make_unique<Ui::FlatButton>(
 			this,
-			tr::lng_unblock_button(tr::now, tr::upper),
+			tr::lng_unblock_button(tr::now, MZGram::Material::Caps),
 			st::historyUnblock);
 		_botStart = std::make_unique<Ui::FlatButton>(
 			this,
-			tr::lng_bot_start(tr::now, tr::upper),
+			tr::lng_bot_start(tr::now, MZGram::Material::Caps),
 			st::historyComposeButton);
 		_joinChannel = std::make_unique<ChannelBarButton>(
 			this,
-			tr::lng_profile_join_channel(tr::now, tr::upper),
+			tr::lng_profile_join_channel(tr::now, MZGram::Material::Caps),
 			st::historyComposeButton);
 		_muteUnmute = std::make_unique<ChannelBarButton>(
 			this,
-			tr::lng_channel_mute(tr::now, tr::upper),
+			tr::lng_channel_mute(tr::now, MZGram::Material::Caps),
 			st::historyComposeButton);
 		_reportMessages = std::make_unique<Ui::FlatButton>(
 			this,
@@ -467,7 +468,7 @@ void BottomControls::refreshJoinGroupText() {
 		return;
 	}
 	if (const auto channel = _peer->asChannel()) {
-		_joinGroup->setText(Ui::Text::Upper(channel->isBroadcast()
+		_joinGroup->setText(MZGram::Material::Caps(channel->isBroadcast()
 			? tr::lng_profile_join_channel(tr::now)
 			: (channel->requestToJoin() && !channel->amCreator())
 			? tr::lng_profile_apply_to_join_group(tr::now)
@@ -480,7 +481,7 @@ void BottomControls::refreshUnblockText() {
 	if (!_unblock) {
 		return;
 	}
-	_unblock->setText(Ui::Text::Upper((_peer->isUser()
+	_unblock->setText(MZGram::Material::Caps((_peer->isUser()
 		&& _peer->asUser()->isBot()
 		&& !_peer->asUser()->isSupport())
 			? tr::lng_restart_button(tr::now)

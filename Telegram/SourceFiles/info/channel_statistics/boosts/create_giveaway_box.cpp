@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "payments/payments_form.h" // Payments::InvoicePremiumGiftCode
 #include "settings/sections/settings_premium.h" // Settings::ShowPremium
 #include "settings/settings_common.h"
+#include "mzgram/mzgram_material.h"
 #include "ui/boxes/choose_date_time.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/effects/credits_graphics.h"
@@ -161,7 +162,7 @@ void AddPremiumTopBarWithDefaultTitleBar(
 					resultRect.height());
 				p.setClipPath(path);
 				p.setPen(Qt::NoPen);
-				p.setBrush(st::boxDividerBg);
+				p.setBrush(MZGram::Material::DividerBg()); // MZGram
 				p.drawRoundedRect(resultRect, radius, radius);
 			}
 			if (progress > 0.) {

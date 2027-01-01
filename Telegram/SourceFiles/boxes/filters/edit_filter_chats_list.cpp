@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/filters/edit_filter_chats_list.h"
 
+#include "mzgram/mzgram_material.h"
 #include "base/object_ptr.h"
 #include "core/ui_integration.h"
 #include "data/data_chat_filters.h"
@@ -385,7 +386,7 @@ object_ptr<Ui::RpWidget> CreatePeerListSectionSubtitle(
 	raw->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(raw);
-		p.fillRect(clip, st::searchedBarBg);
+		p.fillRect(clip, MZGram::Material::SectionBarBg());
 	}, raw->lifetime());
 
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(

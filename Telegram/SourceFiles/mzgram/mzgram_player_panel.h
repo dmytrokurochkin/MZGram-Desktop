@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_audio_msg_id.h"
 #include "mzgram/mzgram_player_scheme.h"
 #include "ui/effects/animations.h"
+#include "mzgram/mzgram_player_library_rules.h"
+#include "ui/abstract_button.h"
 #include "ui/rp_widget.h"
 #include "ui/text/text.h"
 
@@ -68,6 +70,10 @@ public:
 	[[nodiscard]] rpl::producer<> musicRequests() const {
 		return _musicRequests.events();
 	}
+	// A click on the name of the artist.
+	[[nodiscard]] rpl::producer<QueueTrack> artistRequests() const {
+		return _artistRequests.events();
+	}
 
 protected:
 	void resizeEvent(QResizeEvent *e) override;
@@ -83,6 +89,7 @@ private:
 	void setupSeek();
 	void setupControls();
 	void setupVolume();
+	void setupActions();
 	void setupTabs();
 	void setupQueue();
 
@@ -92,11 +99,13 @@ private:
 	void refreshNearby();
 	void refreshModes();
 	void refreshVolume();
+	void refreshActions();
 	void refreshLyrics();
 	void refreshQueue();
 	void extendQueue();
 	void scrollToCurrent();
 	void showMenu();
+	[[nodiscard]] QueueTrack unified() const;
 
 	void coverChanged();
 	void showCover(QImage cover);
@@ -107,6 +116,7 @@ private:
 	[[nodiscard]] Tab shownTab() const;
 	void updateLayout();
 	void layoutHeader();
+	void layoutArtistLink();
 	void layoutColumn(QRect inner);
 	void layoutControls(QRect inner, float64 ratio);
 	void layoutTabs(QRect rect, bool withSpeed);
@@ -142,6 +152,9 @@ private:
 	const not_null<SchemeButton*> _next;
 	const not_null<SchemeButton*> _repeat;
 	const not_null<SchemeButton*> _speed;
+	const not_null<SchemeButton*> _favorite;
+	const not_null<SchemeButton*> _download;
+	const not_null<Ui::AbstractButton*> _artistLink;
 	const not_null<SchemeButton*> _volume;
 	const not_null<SchemeLine*> _volumeLine;
 	const std::array<not_null<SchemeButton*>, kTabs> _tabs;
@@ -175,6 +188,9 @@ private:
 	crl::time _duration = 0;
 	crl::time _seekPosition = -1;
 	bool _playing = false;
+	bool _favoriteNow = false;
+	bool _downloadable = false;
+	bool _downloadedNow = false;
 
 	Tab _tab = Tab::None;
 	bool _narrow = false;
@@ -192,6 +208,7 @@ private:
 
 	rpl::event_stream<> _closeRequests;
 	rpl::event_stream<> _musicRequests;
+	rpl::event_stream<QueueTrack> _artistRequests;
 
 };
 

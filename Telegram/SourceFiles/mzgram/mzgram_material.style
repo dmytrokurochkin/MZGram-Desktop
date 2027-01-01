@@ -27,6 +27,11 @@ mzMaterialFocusWidth: 2px;
 // Settings cards and rows (matching Android SectionCardRecyclerView + M3ListItems).
 mzMaterialCardMargin: margins(14px, 4px, 14px, 4px);
 mzMaterialCardInset: 6px;
+
+// News: a card for every post.
+mzMaterialNewsCardMargin: margins(14px, 4px, 14px, 4px);
+mzMaterialNewsCardPadding: margins(14px, 12px, 14px, 12px);
+mzMaterialNewsUserpicSkip: 12px;
 mzMaterialCardInnerPadding: 16px;
 mzMaterialCardRadius: 18px;
 mzMaterialInnerCornerRadius: 4px;
@@ -109,6 +114,14 @@ mzMaterialSliderStopDot: 3px;
 // Search pill.
 mzMaterialSearchHeight: 36px;
 mzMaterialSearchRadius: 18px;
+// No shadows at the edges of a divider.
+mzMaterialNoDividerTop: icon {{ "box_divider_top", transparent }};
+mzMaterialNoDividerBottom: icon {{ "box_divider_bottom", transparent }};
+
+// The search in dialogs, its padding is inside of the margin.
+mzMaterialSearchPillRadius: 20px;
+mzMaterialSearchPillMargin: margins(14px, 4px, 14px, 4px);
+mzMaterialSearchPillPadding: margins(18px, 8px, 18px, 8px);
 mzMaterialSearchMargin: margins(12px, 8px, 12px, 8px);
 
 // Chat list rows, folder rail, side menu.
@@ -129,6 +142,11 @@ mzMaterialFiltersButtonTextOnly: SideBarButton(windowFiltersButtonTextOnly) {
 	textBgActive: transparent;
 }
 mzMaterialFiltersButtonIconsOnly: SideBarButton(windowFiltersButtonIconsOnly) {
+	textBg: transparent;
+	textBgActive: transparent;
+}
+mzMaterialFiltersMainMenu: SideBarButton(windowFiltersMainMenu) {
+	icon: icon {{ "dialogs/dialogs_menu", sideBarIconFg }};
 	textBg: transparent;
 	textBgActive: transparent;
 }

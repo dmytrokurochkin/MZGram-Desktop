@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_members.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include <rpl/combine.h>
 #include "boxes/peers/add_participants_box.h"
 #include "data/data_user.h"
@@ -188,8 +189,8 @@ object_ptr<Ui::FlatLabel> Members::setupTitle() {
 		tr::lng_chat_status_members(
 			lt_count_decimal,
 			MembersCountValue(_peer) | tr::to_count(),
-			tr::upper),
-		tr::lng_channel_admins(tr::upper));
+			MZGram::Material::Caps),
+		tr::lng_channel_admins(MZGram::Material::Caps));
 	rpl::duplicate(text) | rpl::on_next([=](const QString &v) {
 		_openMembers->setAccessibleName(v);
 	}, _openMembers->lifetime());

@@ -106,7 +106,12 @@ FiltersMenu::FiltersMenu(
 : _session(session)
 , _parent(parent)
 , _outer(_parent)
-, _menu(&_outer, TextWithEntities(), st::windowFiltersMainMenu)
+, _menu(
+	&_outer,
+	TextWithEntities(),
+	(MZGram::Material::Enabled() // MZGram: the tone of the rail.
+		? st::mzMaterialFiltersMainMenu
+		: st::windowFiltersMainMenu))
 , _scroll(&_outer)
 , _container(
 	_scroll.setOwnedWidget(
@@ -130,6 +135,9 @@ FiltersMenu::~FiltersMenu() = default;
 void FiltersMenu::setup() {
 	setupDragAndDrop();
 	setupMainMenuIcon();
+	if (MZGram::Material::Enabled()) { // MZGram: the tone of the rail is seen.
+		_menu.setAttribute(Qt::WA_OpaquePaintEvent, false);
+	}
 	_menu.setIsMenuButton(true);
 	_menu.setAccessibleName(tr::lng_main_menu(tr::now));
 

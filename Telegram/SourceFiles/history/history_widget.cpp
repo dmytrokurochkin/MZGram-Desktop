@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_widget.h"
 
+#include "mzgram/mzgram_material_text.h"
 #include "api/api_bot.h"
 #include "api/api_chat_participants.h"
 #include "api/api_compose_with_ai.h"
@@ -328,19 +329,19 @@ HistoryWidget::HistoryWidget(
 	st::historyDiscardRichDraftButton))
 , _unblock(
 	this,
-	tr::lng_unblock_button(tr::now, tr::upper),
+	tr::lng_unblock_button(tr::now, MZGram::Material::Caps),
 	st::historyUnblock)
 , _botStart(
 	this,
-	tr::lng_bot_start(tr::now, tr::upper),
+	tr::lng_bot_start(tr::now, MZGram::Material::Caps),
 	st::historyComposeButton)
 , _joinChannel(
 	this,
-	tr::lng_profile_join_channel(tr::now, tr::upper),
+	tr::lng_profile_join_channel(tr::now, MZGram::Material::Caps),
 	st::historyComposeButton)
 , _muteUnmute(
 	this,
-	tr::lng_channel_mute(tr::now, tr::upper),
+	tr::lng_channel_mute(tr::now, MZGram::Material::Caps),
 	st::historyComposeButton)
 , _reportMessages(this, QString(), st::historyComposeButton)
 , _attachToggle(this, st::historyAttach)
@@ -3752,7 +3753,7 @@ void HistoryWidget::showHistory(
 	initFieldAutocomplete();
 
 	if (_peer) {
-		_unblock->setText(Ui::Text::Upper((_peer->isUser()
+		_unblock->setText(MZGram::Material::Caps((_peer->isUser()
 			&& _peer->asUser()->isBot()
 			&& !_peer->asUser()->isSupport())
 				? tr::lng_restart_button(tr::now)
@@ -11935,8 +11936,8 @@ void HistoryWidget::updateTopBarSelection(bool keepFocus) {
 			tr::now,
 			lt_count,
 			selectedState.count,
-			tr::upper)
-		: tr::lng_report_messages_none(tr::now, tr::upper));
+			MZGram::Material::Caps)
+		: tr::lng_report_messages_none(tr::now, MZGram::Material::Caps));
 	updateControlsVisibility();
 	updateHistoryGeometry();
 	if (!keepFocus

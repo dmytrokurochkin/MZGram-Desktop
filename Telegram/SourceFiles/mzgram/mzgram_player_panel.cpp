@@ -26,7 +26,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mzgram/mzgram_lang.h"
 #include "mzgram/mzgram_options.h"
 #include "mzgram/mzgram_player_controls.h"
+#include "mzgram/mzgram_player_downloads.h"
 #include "mzgram/mzgram_player_engine.h"
+#include "mzgram/mzgram_player_library.h"
 #include "mzgram/mzgram_player_lyrics_view.h"
 #include "mzgram/mzgram_player_rules.h"
 #include "mzgram/mzgram_player_track_info.h"
@@ -408,6 +410,17 @@ Panel::Panel(
 	&_scheme,
 	SegmentLook(),
 	Glyph::Speed))
+, _favorite(Ui::CreateChild<SchemeButton>(
+	this,
+	&_scheme,
+	HeaderLook(),
+	Glyph::Star))
+, _download(Ui::CreateChild<SchemeButton>(
+	this,
+	&_scheme,
+	HeaderLook(),
+	Glyph::Download))
+, _artistLink(Ui::CreateChild<Ui::AbstractButton>(this))
 , _volume(Ui::CreateChild<SchemeButton>(
 	this,
 	&_scheme,
@@ -443,6 +456,7 @@ Panel::Panel(
 	setupSeek();
 	setupControls();
 	setupVolume();
+	setupActions();
 	setupTabs();
 	setupQueue();
 	_about = _aboutScroll->setOwnedWidget(object_ptr<About>(_aboutScroll));
@@ -523,15 +537,104 @@ void Panel::showMenu() {
 	_menu = base::make_unique_q<Ui::PopupMenu>(
 		this,
 		st::popupMenuWithIcons);
-	if (const auto unified = Engine::Instance().trackForAudioId(_track)) {
-		FillQueueTrackMenu(_menu.get(), _controller, *unified);
+	const auto track = unified();
+	if (track.valid()) {
+		FillQueueTrackMenu(_menu.get(), _controller, track);
 	} else {
 		FillTrackMenu(_menu.get(), _controller, _track);
 	}
+	if (track.isYouTube() && PlayerYouTube()) {
+		_menu->addAction(TrNow("player_start_radio"), [=] {
+			Engine::Instance().startRadio(track, TrNow("player_start_radio"));
+		}, &st::menuIconSoundSelect);
+	}
+	if (!track.displayArtist().isEmpty()) {
+		_menu->addAction(
+			TrNow("player_go_to_artist").arg(track.displayArtist()),
+			[=] { _artistRequests.fire_copy(track); },
+			&st::menuIconProfile);
+	}
+	auto order = std::make_unique<Ui::PopupMenu>(
+		_menu.get(),
+		st::popupMenuWithIcons);
+	FillOrderMenu(order.get());
+	_menu->addAction(
+		TrNow("player_order"),
+		std::move(order),
+		&st::menuIconOrderNumber);
 	_menu->addAction(TrNow("player_close"), [] {
 		Instance()->stopAndClose();
 	}, &st::menuIconCancel);
 	_menu->popup(QCursor::pos());
+}
+
+QueueTrack Panel::unified() const {
+	return _track
+		? Engine::Instance().trackFromTelegram(_track)
+		: QueueTrack();
+}
+
+void Panel::setupActions() {
+	_favorite->setClickedCallback([=] {
+		const auto track = unified();
+		if (track.valid()) {
+			Library::Instance().toggleFavorite(track);
+			refreshActions();
+		}
+	});
+	SetButtonName(_favorite, [=] {
+		return TrNow(_favoriteNow ? "player_unfavorite" : "player_favorite");
+	});
+	_download->setClickedCallback([=] {
+		TriggerDownloadTrack(_controller, unified());
+	});
+	SetButtonName(_download, [=] {
+		return TrNow(_downloadedNow
+			? "player_downloaded_badge"
+			: "player_download");
+	});
+	_artistLink->setClickedCallback([=] {
+		_artistRequests.fire(unified());
+	});
+	_artistLink->setPointerCursor(true);
+	_artistLink->events(
+	) | rpl::on_next([=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
+			update();
+		}
+	}, _artistLink->lifetime());
+	rpl::merge(
+		Library::Instance().libraryChanges(),
+		Library::Instance().playlistsChanges(),
+		DownloadManager::Instance().changes()
+	) | rpl::on_next([=] {
+		refreshActions();
+	}, lifetime());
+	_favorite->show();
+}
+
+void Panel::refreshActions() {
+	const auto track = unified();
+	_favoriteNow = track.valid()
+		&& Library::Instance().isFavorite(track.id);
+	_favorite->setGlyph(_favoriteNow ? Glyph::StarFilled : Glyph::Star);
+	_favorite->setActive(_favoriteNow);
+	_favorite->setAccessibleName(TrNow(_favoriteNow
+		? "player_unfavorite"
+		: "player_favorite"));
+	const auto downloadable = track.isYouTube() && PlayerYouTube();
+	_downloadedNow = downloadable
+		&& DownloadManager::Instance().isDownloaded(track.videoId);
+	_download->setGlyph(_downloadedNow ? Glyph::Done : Glyph::Download);
+	_download->setAccessibleName(TrNow(_downloadedNow
+		? "player_downloaded_badge"
+		: "player_download"));
+	if (_downloadable != downloadable) {
+		_downloadable = downloadable;
+		updateLayout();
+	}
+	_artistLink->setAccessibleName(
+		TrNow("player_go_to_artist").arg(track.displayArtist()));
 }
 
 void Panel::setupSeek() {
@@ -860,6 +963,8 @@ void Panel::refreshTrack() {
 			: TrNow("player_source_local");
 		const auto name = !ext->sourceLabel.isEmpty()
 			? ext->sourceLabel
+			: !Engine::Instance().queue().sourceName().isEmpty()
+			? Engine::Instance().queue().sourceName()
 			: TrNow("player_music");
 		_from->setSource(label, name, false);
 		_from->setVisible(true);
@@ -872,6 +977,7 @@ void Panel::refreshTrack() {
 	refreshInfo();
 	refreshQueue();
 	refreshNearby();
+	refreshActions();
 	updateLayout();
 	update();
 }
@@ -901,7 +1007,10 @@ void Panel::refreshState(const TrackState &state) {
 		return;
 	}
 	const auto document = state.id.audio();
-	const auto loading = document && document->loading();
+	// A track that plays while it loads is an ordinary playing track.
+	const auto loading = document
+		&& document->loading()
+		&& ::Media::Player::IsStoppedOrStopping(state.state);
 	if (loading) {
 		_progress->updateLoadingState(document->progress());
 	} else {
@@ -1288,9 +1397,37 @@ void Panel::updateLayout() {
 	}) {
 		*rect = style::rtlrect(*rect, outer);
 	}
+	layoutArtistLink();
 	if (!_queueScrolled) {
 		scrollToCurrent();
 	}
+}
+
+void Panel::layoutArtistLink() {
+	const auto small = (_compact == 1.);
+	const auto shown = !_artist.isEmpty() && (small || _compact == 0.);
+	_artistLink->setVisible(shown);
+	if (!shown) {
+		return;
+	}
+	const auto &style = small
+		? st::mzPlayerArtistSmallStyle
+		: st::mzPlayerArtistStyle;
+	const auto &names = small ? _smallNamesRect : _namesRect;
+	const auto &text = small ? _artistSmall : _artist;
+	const auto height = style.font->height;
+	const auto title = st::mzPlayerTitleSmallStyle.font->height;
+	const auto top = small
+		? (names.y() + (names.height() - title - height) / 2 + title)
+		: (names.y() + names.height() - height);
+	const auto width = std::min(text.maxWidth(), names.width());
+	const auto centered = !small && (_coverRect.width() < names.width());
+	const auto left = centered
+		? (names.x() + (names.width() - width) / 2)
+		: style::RightToLeft()
+		? (names.x() + names.width() - width)
+		: names.x();
+	_artistLink->setGeometry(left, top, width, height);
 }
 
 void Panel::layoutHeader() {
@@ -1307,6 +1444,9 @@ void Panel::layoutHeader() {
 		st::mzPlayerFromWidth);
 	_from->resize(from, button);
 	_from->move((outer - from) / 2, top);
+	if (_narrow) {
+		_favorite->moveToLeft(skip + button, top, outer);
+	}
 }
 
 void Panel::layoutColumn(QRect inner) {
@@ -1433,6 +1573,7 @@ void Panel::layoutControls(QRect inner, float64 ratio) {
 	_speed->setVisible(speed);
 	_volume->setVisible(!_narrow);
 	_volumeLine->setVisible(!_narrow);
+	_download->setVisible(!_narrow && _downloadable);
 	const auto actions = QRect(
 		inner.x(),
 		top,
@@ -1444,11 +1585,19 @@ void Panel::layoutControls(QRect inner, float64 ratio) {
 	}
 	const auto pill = speed ? SegmentWidth(_speed->text()) : 0;
 	const auto skip = speed ? st::mzPlayerCoverSkip : 0;
+	const auto buttons = _favorite->width()
+		+ (_downloadable ? _download->width() : 0)
+		+ st::mzPlayerCoverSkip;
+	const auto fixed = buttons + pill + skip + _volume->width();
 	const auto line = std::min(
 		st::mzPlayerVolumeLineWidth,
-		std::max(actions.width() - pill - skip - _volume->width(), 1));
-	x = actions.x()
-		+ (actions.width() - pill - skip - _volume->width() - line) / 2;
+		std::max(actions.width() - fixed, 1));
+	x = actions.x() + (actions.width() - fixed - line) / 2;
+	const auto buttonTop = top
+		+ (actions.height() - _favorite->height()) / 2;
+	_favorite->moveToLeft(x, buttonTop, outer);
+	_download->moveToLeft(x + _favorite->width(), buttonTop, outer);
+	x += buttons;
 	_speed->setJoined(false, false);
 	_speed->setBodyWidth(std::max(pill, 1));
 	_speed->moveToLeft(x, top, outer);
@@ -1606,6 +1755,9 @@ void Panel::paintCover(QPainter &p) {
 }
 
 void Panel::paintNames(QPainter &p) {
+	const auto artistColor = ToColor(_artistLink->isOver()
+		? _scheme.primary
+		: _scheme.onSurfaceVariant);
 	const auto big = std::clamp(1. - 2. * _compact, 0., 1.);
 	const auto small = std::clamp(2. * _compact - 1., 0., 1.);
 	const auto leading = style::RightToLeft()
@@ -1629,7 +1781,7 @@ void Panel::paintNames(QPainter &p) {
 			_namesRect.width(),
 			lines,
 			align);
-		p.setPen(ToColor(_scheme.onSurfaceVariant));
+		p.setPen(artistColor);
 		_artist.drawElided(
 			p,
 			_namesRect.x(),
@@ -1654,7 +1806,7 @@ void Panel::paintNames(QPainter &p) {
 			_smallNamesRect.width(),
 			1,
 			leading);
-		p.setPen(ToColor(_scheme.onSurfaceVariant));
+		p.setPen(artistColor);
 		if (artist) {
 			_artistSmall.drawElided(
 				p,
